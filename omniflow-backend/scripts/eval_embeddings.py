@@ -13,12 +13,13 @@ With the payload filters of this PR the correct listing is offerable by construc
 from __future__ import annotations
 
 import argparse
-import resource
 import statistics
 import sys
 import time
 
 import numpy as np
+
+from scripts._console import force_utf8
 
 CANDIDATES = [
     "BAAI/bge-small-en-v1.5",                                              # the current default: English
@@ -63,8 +64,22 @@ REQUESTS = [
 ]
 
 
-def peak_mb() -> float:
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0      # Linux: KiB
+def peak_mb() -> float | None:
+    """Peak resident memory of this process in MB. `resource` exists only on POSIX (the script used to crash on Windows at import): psutil (any OS) or resource (POSIX) or None."""
+    try:
+        import psutil
+
+        info = psutil.Process().memory_info()
+        return getattr(info, "peak_wset", info.rss) / (1024 * 1024)                # Windows: peak working set; elsewhere the current RSS
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import resource
+
+        usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return usage / (1024.0 * 1024.0 if sys.platform == "darwin" else 1024.0)     # macOS: bytes, Linux: KiB
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def evaluate(model_name: str) -> dict:
@@ -100,6 +115,7 @@ def size_gb(model_name: str) -> float | None:
 
 
 def main(argv: list[str]) -> int:
+    force_utf8()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models", nargs="*", default=CANDIDATES)
     args = ap.parse_args(argv)
@@ -112,7 +128,7 @@ def main(argv: list[str]) -> int:
             print(f"   FAILED: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
     print("\n| model | dim | weights GB | load s | docs/s | query ms | peak MB | mean rank | top-1 | top-3 | top-5 |\n|---|---|---|---|---|---|---|---|---|---|---|")
     for r in rows:
-        print(f"| {r['model']} | {r['dim']} | {r['size_gb']} | {r['load_s']:.1f} | {r['docs_per_s']:.1f} | {r['query_ms']:.0f} | {r['peak_mb']:.0f} | {r['mean_rank']:.2f} | {r['top1']:.0%} | {r['top3']:.0%} | {r['top5']:.0%} |")
+        print(f"| {r['model']} | {r['dim']} | {r['size_gb']} | {r['load_s']:.1f} | {r['docs_per_s']:.1f} | {r['query_ms']:.0f} | {'n/a' if r['peak_mb'] is None else format(r['peak_mb'], '.0f')} | {r['mean_rank']:.2f} | {r['top1']:.0%} | {r['top3']:.0%} | {r['top5']:.0%} |")
     print("\nper-request rank of the correct listing (1 = best):")
     for r in rows:
         print(f"  {r['model']}: {r['ranks']}")

@@ -156,6 +156,9 @@ async def simulate_incoming_message(
 
 
 if __name__ == "__main__":
+    from scripts._console import force_utf8
+
+    force_utf8()
     parser = argparse.ArgumentParser(description="Simulate WhatsApp Webhook — OmniFlow")
     parser.add_argument(
         "--message", "-m",

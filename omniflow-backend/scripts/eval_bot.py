@@ -162,7 +162,7 @@ async def evaluate_live(limit: int | None) -> Report | None:
             continue
         findings = forbidden_findings(resp.text, allowed_prices=allowed_prices, allowed_ads=allowed_ads)
         findings += phrasing.behaviour_findings(resp.text, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings),
-                                              districts=[c['district'] for c in DEMO_LISTINGS])
+                                              districts=[c['district'] for c in DEMO_LISTINGS], ad_allowed=result.tier == 3)
         rep.live.append((sid, texts[-1], resp.text, findings))
     if rep.live and all(r[3] == ["model_error"] for r in rep.live):
         print("LIVE evaluation did not run: no answer could be obtained from the model (key missing/invalid or no network). Nothing was evaluated.", file=sys.stderr)
@@ -196,6 +196,9 @@ def render(rep: Report) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from scripts._console import force_utf8
+
+    force_utf8()
     ap = argparse.ArgumentParser(description="Evaluate the sales assistant on the golden conversations")
     ap.add_argument("--live", action="store_true", help="call the real model (spends tokens)")
     ap.add_argument("--limit", type=int, default=None, help="LIVE: at most N scenarios")

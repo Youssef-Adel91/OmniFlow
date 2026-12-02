@@ -2,6 +2,7 @@
 import asyncio
 import unittest
 import uuid
+from unittest import mock
 
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http import models as qm
@@ -149,6 +150,46 @@ class MatcherFirstInTheContext(Base):
     async def test_without_a_match_and_without_retrieval_there_is_no_context(self):
         retriever = RAGRetriever(_embedder=self.FakeEmbedder(fail=True), _qdrant=self.mgr)
         self.assertIsNone(await retriever.get_rag_context(self.tenant, REQUEST))
+
+
+class ReindexCopiesWithoutDeleting(unittest.IsolatedAsyncioTestCase):
+    """scripts.reindex_listings.copy_reembed: documents / knowledge are re-embedded from their payload text into the NEW collection; the OLD one is only read."""
+
+    class Emb:
+        is_configured = True
+
+        async def embed_batch(self, texts):
+            return [[1.0, 0.0, 0.0, float(len(t) % 5)] for t in texts]
+
+    async def test_copy_leaves_the_old_collection_untouched(self):
+        from scripts import reindex_listings as r
+        from src.ai_workers.rag_engine import embedder as emb_mod
+        mgr = QdrantManager()
+        mgr._client, mgr._started = AsyncQdrantClient(":memory:"), True
+        await mgr._client.create_collection("docs_old", vectors_config=qm.VectorParams(size=3, distance=qm.Distance.COSINE))
+        await mgr._client.upsert("docs_old", points=[qm.PointStruct(id=i, vector=[0.1, 0.2, 0.3], payload={"text": f"نص {i}", "tenant_id": "t"}) for i in range(1, 8)])
+        with mock.patch.object(r, "qdrant_mgr", mgr), mock.patch.object(emb_mod, "embedder", self.Emb()), mock.patch("src.ai_workers.rag_engine.embedder.embedder", self.Emb()):
+            dry = await r.copy_reembed("docs_old", "docs_new", dry_run=True, batch=3)
+            self.assertEqual((dry[0], dry[1]), (7, 0))
+            with self.assertRaises(Exception):
+                await mgr._client.get_collection("docs_new")                                    # a dry run writes nothing
+            done = await r.copy_reembed("docs_old", "docs_new", dry_run=False, batch=3)
+        self.assertEqual((done[0], done[1]), (7, 7))
+        self.assertEqual((await mgr._client.count("docs_new")).count, 7)
+        self.assertEqual((await mgr._client.count("docs_old")).count, 7)                        # the old one still has everything, with its old vectors
+        old_point = (await mgr._client.retrieve("docs_old", ids=[1], with_vectors=True))[0]
+        norm = (0.1 ** 2 + 0.2 ** 2 + 0.3 ** 2) ** 0.5                                          # the cosine collection stores unit vectors
+        for got, want in zip(old_point.vector, (0.1 / norm, 0.2 / norm, 0.3 / norm)):
+            self.assertAlmostEqual(got, want, places=4)
+        new_point = (await mgr._client.retrieve("docs_new", ids=[1], with_payload=True))[0]
+        self.assertEqual(new_point.payload["text"], "نص 1")
+
+    async def test_a_missing_old_collection_is_not_an_error(self):
+        from scripts import reindex_listings as r
+        mgr = QdrantManager()
+        mgr._client, mgr._started = AsyncQdrantClient(":memory:"), True
+        with mock.patch.object(r, "qdrant_mgr", mgr):
+            self.assertEqual((await r.copy_reembed("nope", "nope_ml", dry_run=False))[:2], (0, 0))
 
 
 def _cached_model(name):

@@ -361,6 +361,34 @@ class GeminiLLMClient:
 
         return result
 
+    async def _create_with_rate_limit_fallback(self, create, model: str):
+        """A provider 429 (RateLimitError) is not a failure of the message: wait what the provider asks (Retry-After, capped), retry once; if it is still limited and a fallback
+        model is configured (`LLM_RATE_LIMIT_FALLBACK_MODEL`, e.g. a smaller model with its own quota) use it; only then give up (the caller still has its deterministic fallbacks)."""
+        from openai import RateLimitError
+
+        try:
+            return await create(model)
+        except RateLimitError as exc:
+            delay = self._retry_after_seconds(exc)
+            logger.warning("llm_rate_limited_retrying", model=model, wait_s=delay)
+            await asyncio.sleep(delay)
+            try:
+                return await create(model)
+            except RateLimitError as exc2:
+                fallback = (settings.llm_rate_limit_fallback_model or "").strip()
+                if not fallback or fallback == model:
+                    raise
+                logger.warning("llm_rate_limited_using_fallback_model", model=model, fallback=fallback, error=type(exc2).__name__)
+                return await create(fallback)
+
+    @staticmethod
+    def _retry_after_seconds(exc: Exception, default: float = 2.0, cap: float = 5.0) -> float:
+        try:
+            value = float(exc.response.headers.get("retry-after"))            # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            value = default
+        return max(0.0, min(value, cap))
+
     async def _generate_compatible(self, messages, tier, system_prompt, generation_config):
         """Keep the worker response contract while using the configured provider."""
         model = self._compatible_models.get(str(tier), self._compatible_models["L1"])
@@ -373,15 +401,19 @@ class GeminiLLMClient:
             if content:
                 chat.append({"role": role, "content": content})
         started = asyncio.get_running_loop().time()
-        response = await asyncio.wait_for(
-            self._compatible_client.chat.completions.create(
-                model=model, messages=chat,
-                max_tokens=generation_config["max_output_tokens"],
-                temperature=generation_config["temperature"],
-                **completion_options(model, settings),
-            ),
-            timeout=float(settings.openai_timeout),
-        )
+
+        async def _create(model_name: str):
+            return await asyncio.wait_for(
+                self._compatible_client.chat.completions.create(
+                    model=model_name, messages=chat,
+                    max_tokens=generation_config["max_output_tokens"],
+                    temperature=generation_config["temperature"],
+                    **completion_options(model_name, settings),
+                ),
+                timeout=float(settings.openai_timeout),
+            )
+
+        response = await self._create_with_rate_limit_fallback(_create, model)
         choice = response.choices[0]
         text = (choice.message.content or "").strip()
         if not text:

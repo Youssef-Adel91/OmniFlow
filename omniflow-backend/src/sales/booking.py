@@ -12,7 +12,7 @@ caller asks again (never guesses a time).
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Sequence
 from zoneinfo import ZoneInfo
 
@@ -44,8 +44,38 @@ def _hm(s: str) -> tuple[int, int]:
     return int(h), int(m)
 
 
-def generate_slots(now: datetime, cfg: dict[str, Any], busy: Sequence[datetime] = (), *, exclude: Sequence[datetime] = ()) -> list[datetime]:
-    """Aware UTC datetimes to offer. `cfg` keys: viewing_hours{days,timezone}, slot_minutes, days_ahead, min_notice_hours, max_parallel_viewings."""
+_TOMORROW = re.compile(r"(?<![\w؀-ۿ])(?:بكره|بكرا|غدا|tomorrow)(?![\w؀-ۿ])")
+
+
+def mentions_tomorrow(text: str | None) -> bool:
+    return bool(_TOMORROW.search(_light(text or "")))
+
+
+def tomorrow_target(now: datetime, tz_name: str = "Asia/Riyadh", days_cfg: dict[str, Any] | None = None) -> date:
+    """The calendar day «بكره» means: tomorrow in the OFFICE's timezone (Asia/Riyadh by default — never the server's or UTC), and if that day has no viewing hours (Friday and
+    Saturday by default, or whatever the office closed) the first working day after it."""
+    tz = _zone(tz_name)
+    day = now.astimezone(tz).date() + timedelta(days=1)
+    for _ in range(8):
+        key = DAYS[(day.weekday() + 1) % 7]
+        if bool(days_cfg.get(key)) if days_cfg is not None else key not in ("fri", "sat"):
+            return day
+        day += timedelta(days=1)
+    return now.astimezone(tz).date() + timedelta(days=1)
+
+
+def tomorrow_intro(now: datetime, tz_name: str, target: date) -> str:
+    tz = _zone(tz_name)
+    real_tomorrow = now.astimezone(tz).date() + timedelta(days=1)
+    if target == real_tomorrow:
+        return "تمام! هذي مواعيد بكره المتاحة للمعاينة، اختر رقم الموعد المناسب:"
+    key = DAYS[(real_tomorrow.weekday() + 1) % 7]
+    return f"بكره يوم {DAY_AR[key]} وهو خارج أوقات المعاينة، هذي أقرب المواعيد المتاحة بعده، اختر رقم الموعد المناسب:"
+
+
+def generate_slots(now: datetime, cfg: dict[str, Any], busy: Sequence[datetime] = (), *, exclude: Sequence[datetime] = (), from_date: date | None = None) -> list[datetime]:
+    """Aware UTC datetimes to offer. `cfg` keys: viewing_hours{days,timezone}, slot_minutes, days_ahead, min_notice_hours, max_parallel_viewings.
+    `from_date` (an office-local calendar day): nothing earlier than that day is offered — «بكره» starts at tomorrow's first working day."""
     hours = cfg.get("viewing_hours") or {}
     days = hours["days"] if "days" in hours else DEFAULT_VIEWING_DAYS          # an explicit {} means "closed all week": no slots
     tz = _zone(hours.get("timezone") or cfg.get("timezone") or "Asia/Riyadh")
@@ -56,7 +86,8 @@ def generate_slots(now: datetime, cfg: dict[str, Any], busy: Sequence[datetime] 
     skip = {e.astimezone(timezone.utc) for e in exclude}
     local_now = now.astimezone(tz)
     chosen: list[datetime] = []
-    for offset in range(0, int(cfg.get("days_ahead", 5)) + 1):
+    first = max(0, (from_date - local_now.date()).days) if from_date else 0
+    for offset in range(first, first + int(cfg.get("days_ahead", 5)) + 1):
         day = (local_now + timedelta(days=offset)).date()
         key = DAYS[(day.weekday() + 1) % 7]
         free: list[datetime] = []
@@ -128,7 +159,7 @@ def _is_yes(text: str) -> bool:
     return t in {_light(w) for w in _YES}
 
 
-def parse_choice(text: str, slots: Sequence[datetime], tz_name: str = "Asia/Riyadh") -> int | None:
+def parse_choice(text: str, slots: Sequence[datetime], tz_name: str = "Asia/Riyadh", *, now: datetime | None = None, days_cfg: dict[str, Any] | None = None) -> int | None:
     """Index into `slots` the customer picked, or None when it cannot be told for sure."""
     if not slots:
         return None
@@ -149,6 +180,11 @@ def parse_choice(text: str, slots: Sequence[datetime], tz_name: str = "Asia/Riya
     tz = _zone(tz_name)
     locs = [s.astimezone(tz) for s in slots]
     cand = list(range(len(slots)))
+    if now is not None and mentions_tomorrow(t):                  # «بكره الساعة 5»: tomorrow in the office's timezone (or the first working day after it)
+        target = tomorrow_target(now, tz_name, days_cfg)
+        cand = [i for i in cand if locs[i].date() == target]
+        if not cand:
+            return None
     day_key = next((k for k, words in _DAY_WORDS.items() if any(re.search(rf"(?<![\w؀-ۿ])(?:ال)?{re.escape(w.removeprefix('ال'))}", t) for w in words)), None)
     if day_key:
         cand = [i for i in cand if DAYS[(locs[i].weekday() + 1) % 7] == day_key]

@@ -81,6 +81,15 @@ def _tenant_collection(tenant_id: str | uuid.UUID) -> str:
     return f"t_{clean_id}_listings{settings.qdrant_collection_suffix}"
 
 
+def shared_knowledge_collection() -> str:
+    """The shared knowledge base, in the CURRENT embedding space (the suffix names the space: see settings.qdrant_collection_suffix)."""
+    return f"{settings.qdrant_shared_knowledge_collection}{settings.qdrant_collection_suffix}"
+
+
+def semantic_cache_collection() -> str:
+    return f"{settings.qdrant_semantic_cache_collection}{settings.qdrant_collection_suffix}"
+
+
 def tenant_documents_collection(tenant_id: str | uuid.UUID) -> str:
     """
     Build the per-tenant Knowledge Base collection name (SRS §4.2).
@@ -93,7 +102,7 @@ def tenant_documents_collection(tenant_id: str | uuid.UUID) -> str:
     re-index can never wipe the tenant's uploaded knowledge.
     """
     clean_id = str(tenant_id).replace("-", "")
-    return f"tenant_{clean_id}_documents"
+    return f"tenant_{clean_id}_documents{settings.qdrant_collection_suffix}"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -373,7 +382,7 @@ class QdrantManager:
 
         try:
             response = await self._c.query_points(
-                collection_name=settings.qdrant_shared_knowledge_collection,
+                collection_name=shared_knowledge_collection(),
                 query=query_vector,
                 query_filter=search_filter,
                 limit=limit,
@@ -410,7 +419,7 @@ class QdrantManager:
 
         try:
             response = await self._c.query_points(
-                collection_name=settings.qdrant_semantic_cache_collection,
+                collection_name=semantic_cache_collection(),
                 query=query_vector,
                 query_filter=self._tenant_filter(tenant_id),
                 limit=1,

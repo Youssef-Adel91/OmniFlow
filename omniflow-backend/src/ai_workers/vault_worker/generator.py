@@ -38,6 +38,9 @@ class PaymentEvent(BaseModel):
     metadata: dict = {}
 
 
+PaymentEvent.model_rebuild(_types_namespace={"uuid": uuid})        # complete whatever module name / launcher runs this file (see shared/events/routing.py)
+
+
 class VaultGeneratorWorker(BaseKafkaConsumer):
     def __init__(self) -> None:
         super().__init__(

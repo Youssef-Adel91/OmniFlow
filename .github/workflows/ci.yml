@@ -1,7 +1,8 @@
 # CI: backend and frontend run in PARALLEL, with real PostgreSQL 16 + Redis so the DB / RLS / Redis tests run (they used to be skipped).
 #
 # WHERE IT RUNS (switchable, no workflow edit needed):
-#   - default: GitHub-hosted `ubuntu-latest`
+#   - TEMPORARY DEFAULT: `self-hosted` (the GitHub account is billing-locked, so GitHub-hosted jobs do not start). When billing is fixed, set the repository variable
+#     CI_RUNNER = ubuntu-latest (or change the 4 `|| 'self-hosted'` defaults below back to 'ubuntu-latest').
 #   - repository variable  CI_RUNNER = self-hosted   -> every job runs on the self-hosted Windows runner instead (Settings -> Secrets and variables -> Actions -> Variables)
 #   - manual run (workflow_dispatch) has a `runner` input that overrides the variable for that run
 #   On the self-hosted Windows runner there is no Docker: the PostgreSQL/Redis tests skip there (as they always did) and coverage is reported, not enforced.
@@ -35,7 +36,7 @@ env:
 
 jobs:
   changes:
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'self-hosted' }}
     timeout-minutes: 5
     outputs:
       backend: ${{ steps.f.outputs.backend || steps.f_win.outputs.backend }}
@@ -70,7 +71,7 @@ jobs:
 
   secrets:
     # Always runs (cheap, ~1 min): a leaked secret can come in with any file.
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'self-hosted' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +88,7 @@ jobs:
   backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'self-hosted' }}
     timeout-minutes: 25
     defaults:
       run:
@@ -159,7 +160,7 @@ jobs:
   frontend:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'self-hosted' }}
     timeout-minutes: 25
     defaults:
       run:

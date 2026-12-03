@@ -46,3 +46,19 @@ test("voice replies are an explicit office toggle and the voice label is only fo
   assert.match(chat, /isAudio && msg\.mediaUrl/);
   assert.match(chat, /رد صوتي من المساعد/);
 });
+
+test("the contact-card toggle is an explicit office setting (off unless turned on)", () => {
+  const ai = read("src/components/settings/AiSection.tsx");
+  assert.match(ai, /contact_card_enabled/);
+  assert.match(ai, /Boolean\(bd\.contact_card_enabled\)/);
+  assert.match(read("src/lib/api/settings.ts"), /contact_card_enabled\?: boolean/);
+});
+
+test("no critical/high advisory versions in the lockfile (cross-spawn, follow-redirects, zod)", () => {
+  const lock = JSON.parse(readFileSync(join(__dirname, "../package-lock.json"), "utf8")).packages;
+  const ver = (name) => lock[`node_modules/${name}`].version.split(".").map(Number);
+  const atLeast = (name, min) => { const v = ver(name), m = min.split(".").map(Number); for (let i = 0; i < 3; i++) { if (v[i] !== m[i]) return v[i] > m[i]; } return true; };
+  assert.ok(atLeast("cross-spawn", "7.0.5"), "cross-spawn must be >= 7.0.5 (ReDoS, critical)");
+  assert.ok(atLeast("follow-redirects", "1.15.6"), "follow-redirects must be >= 1.15.6");
+  assert.ok(atLeast("zod", "3.22.3"), "zod must be >= 3.22.3 (ReDoS)");
+});

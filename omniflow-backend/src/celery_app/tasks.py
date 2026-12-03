@@ -199,9 +199,9 @@ def vcard_reminder_check(self) -> dict[str, Any]:  # noqa: ANN001
 
 
 async def _vcard_reminder_check_async() -> dict[str, Any]:
-    if not settings.feature_vcard_gatekeeper:
+    if not (settings.feature_vcard_gatekeeper and settings.feature_vcard_reminders):
         logger.info("vcard_reminder_check_skipped", reason="feature disabled")
-        return {"skipped": True, "reason": "FEATURE_VCARD_GATEKEEPER is off"}
+        return {"skipped": True, "reason": "FEATURE_VCARD_REMINDERS is off (the assistant no longer asks customers to confirm saving the card)"}
 
     from src.shared.kafka.producer import KafkaProducerManager
 

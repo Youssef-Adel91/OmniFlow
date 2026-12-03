@@ -117,6 +117,8 @@ class AiBehavior(BaseModel):
     constraints: Constraints = Field(default_factory=Constraints)
     # Voice-note replies (TTS) are OFF unless the office turns them on here; a customer who wrote text gets text.
     voice_replies_enabled: bool = False
+    # Send our WhatsApp contact card as a SEPARATE message after the real reply to a new customer. OFF unless the office turns it on; it never replaces or delays an answer.
+    contact_card_enabled: bool = False
 
     @field_validator("quick_replies")
     @classmethod

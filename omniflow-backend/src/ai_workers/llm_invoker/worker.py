@@ -197,6 +197,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         )
         self._outbound_producer = KafkaProducerManager()
         self._analytics_producer = KafkaProducerManager()
+        self._replied_events: set = set()          # event ids that got a real reply (bounded below) — the contact card only ever follows a reply
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -232,6 +233,36 @@ class LLMInvokerWorker(BaseKafkaConsumer):
     # ── Core processing ───────────────────────────────────────────────────────
 
     async def process_message(self, record: ConsumerRecord) -> None:
+        """Answer the customer; then, only if the office opted in, send the contact card as a separate message AFTER the real reply."""
+        await self._process_message(record)
+        await self._maybe_send_contact_card(record)
+
+    async def _maybe_send_contact_card(self, record: ConsumerRecord) -> None:
+        try:
+            raw = record.value.decode("utf-8") if isinstance(record.value, bytes) else record.value
+            decision = RoutingDecision.model_validate_json(raw)
+            event = decision.event
+            if event.event_id not in self._replied_events:                        # nothing was sent to this customer for this message: no card either
+                return
+            self._replied_events.discard(event.event_id)
+            if not (settings.feature_vcard_gatekeeper and str(event.channel) == "whatsapp"):
+                return
+            state = (decision.session_state or {}).get("vcard_state") or getattr(event, "vcard_state", None)
+            if str(getattr(state, "value", state) or "STATE_NEW") != "STATE_NEW":
+                return                                                              # already sent once: never repeat it
+            from src.shared.services import tenant_prefs
+
+            prefs = await tenant_prefs.get_prefs(decision.tenant_id)
+            if not (prefs.get("ai_behavior") or {}).get("contact_card_enabled"):
+                return
+            card = decision.model_copy(update={"target_tier": RoutingTier.VCARD_GATEKEEPER, "route_reason": "contact_card_after_reply", "skip_llm": True})
+            await self._outbound_producer.publish(topic=settings.kafka_topic_vcard_gatekeeper, event=card,
+                                                  key=RoutingDecision.kafka_key(decision.tenant_id, event.platform_user_id),
+                                                  headers={"tenant_id": str(decision.tenant_id), "channel": str(event.channel), "tier": "VCARD"})
+        except Exception as exc:  # noqa: BLE001 — the card is a courtesy: never fail (or retry) the customer's message because of it
+            logger.warning("contact_card_after_reply_failed", error=type(exc).__name__)
+
+    async def _process_message(self, record: ConsumerRecord) -> None:
         """
         Process a single RoutingDecision from Kafka.
 
@@ -324,7 +355,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             # preferences (status -> ESCALATED, round-robin assignment, handoff / out-of-hours message). Previously
             # this was a bare `return`: the conversation stayed AI_ACTIVE and the customer got no reply at all.
             if decision.target_tier == RoutingTier.HUMAN_ESCALATION and decision.conversation_id:
-                await self._handoff_to_human(decision, decision.route_reason or "", log)
+                fallback = None
+                if (decision.route_reason or "").startswith("tenant_handoff_keyword"):
+                    from src.sales import intents
+
+                    fallback = intents.REPLIES_AR["human_request"]          # the customer ASKED for a person: he always gets an answer, even if the office configured no handoff message
+                await self._handoff_to_human(decision, decision.route_reason or "", log, fallback_text=fallback)
             return
 
         if tier == RoutingTier.L0_SEMANTIC_CACHE and "vcard" in (decision.route_reason or "").lower() and not _vcard_thanks_applies(decision):
@@ -479,6 +515,16 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                 last_exc = exc
                 log.warning("llm_invoker_call_failed", attempt=attempt + 1, error=str(exc)[:200])
 
+        if llm_response is None and sales_match is not None and sales_match.listings:
+            # The model failed (timeout, rate limit, outage) but the deterministic database match has the answer: send THAT — the customer gets his properties, not an apology.
+            from src.sales import matcher as sales_matcher
+
+            await credits.release(tenant_id, quota)
+            log.warning("llm_invoker_model_failed_answering_from_inventory", error=str(last_exc)[:200] if last_exc else None)
+            await self._publish_outbound(decision=decision, text=sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad), llm_response=None,
+                                         latency_ms=int((asyncio.get_event_loop().time() - start_ns) * 1000))
+            return
+
         if llm_response is None:
             await credits.release(tenant_id, quota)             # no AI answer was produced → no quota spent
             log.error("llm_invoker_fallback_after_retry", tier=tier, error=str(last_exc)[:200] if last_exc else None)
@@ -504,7 +550,8 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         if sales_addendum is not None and not llm_response.was_blocked:
             from src.sales import output_guard
 
-            findings = output_guard.vet_answer(llm_response.text, context=f"{system_prompt}\n{rag_context or ''}\n{gemini_messages}")
+            customer_said = [event.text_content] + [str(m.get("content") or "") for m in history if m.get("role") not in ("model",) and m.get("sender_type") not in ("ai_bot", "model")]
+            findings = output_guard.vet_answer(llm_response.text, context=f"{system_prompt}\n{rag_context or ''}\n{gemini_messages}", customer_texts=customer_said)
             from src.sales import matcher as sales_matcher
 
             deterministic = sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad) if sales_match is not None and sales_match.listings else ""
@@ -524,7 +571,9 @@ class LLMInvokerWorker(BaseKafkaConsumer):
 
                 earlier = [str(m.get("content") or "") for m in history if m.get("role") == "model"]
                 llm_response.text = phrasing.polish(llm_response.text, customer_text=event.text_content, context=office_info, previous=earlier,
-                                                    districts=sales_matcher.districts_in_block(sales_addendum), first_reply=not earlier)
+                                                    districts=sales_matcher.districts_in_block(sales_addendum), first_reply=not earlier,
+                                                    keep_ad_numbers=bool(sales_match is not None and sales_show_ad),
+                                                    only_one_ok=bool(sales_match is not None and sales_match.tier == 1 and len(sales_match.listings) == 1))
                 if claimed:
                     log.warning("llm_invoker_unverified_service_claim", services=claimed)
                     handoff_after_reply = "unverified_service"
@@ -608,6 +657,9 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         The text transcript is always preserved for Smart Inbox display.
         """
         event = decision.event
+        if len(self._replied_events) > 1000:
+            self._replied_events.clear()
+        self._replied_events.add(event.event_id)
 
         # ── Sprint 14: TTS / Voice Note synthesis ─────────────────────────────
         final_message_type = "text"
@@ -672,7 +724,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             },
         )
 
-    async def _handoff_to_human(self, decision: RoutingDecision, reason: str, log, *, send_text: bool = True) -> None:
+    async def _handoff_to_human(self, decision: RoutingDecision, reason: str, log, *, send_text: bool = True, fallback_text: str | None = None) -> None:
         """Escalate per the tenant's handoff preferences (status, assignment, handoff / out-of-hours message to the customer)."""
         if not decision.conversation_id:
             return
@@ -685,8 +737,9 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                     tenant_id=decision.tenant_id, event_type="conversation_update",
                     data={"id": str(decision.conversation_id), "status": ConversationStatus.ESCALATED.value, "is_ai_active": False,
                           "assigned_agent_id": str(result.agent_id) if result.agent_id else None})
-                if result.text and send_text:
-                    await self._publish_outbound(decision=decision, text=result.text, llm_response=None, latency_ms=0)
+                text = result.text or fallback_text
+                if text and send_text:
+                    await self._publish_outbound(decision=decision, text=text, llm_response=None, latency_ms=0)
         except Exception as exc:  # noqa: BLE001 - a handoff problem must not poison the Kafka message
             log.error("llm_invoker_handoff_failed", error=str(exc)[:200])
 

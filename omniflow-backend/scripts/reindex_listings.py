@@ -19,6 +19,7 @@ import uuid
 
 from sqlalchemy import select
 
+from scripts._console import force_utf8
 from src.shared.core.config import get_settings
 from src.shared.core.enums import ListingStatus
 from src.shared.db.models import PropertyListing, Tenant
@@ -60,12 +61,58 @@ async def reindex_tenant(tenant_id: uuid.UUID, *, batch: int, dry_run: bool) -> 
     return len(listings), done, "ok"
 
 
+async def copy_reembed(old_name: str, new_name: str, *, dry_run: bool, batch: int = 64) -> tuple[int, int, str]:
+    """Documents / shared knowledge are not in PostgreSQL as vectors, but every point's payload carries its `text`: re-embed that text from the OLD collection into the NEW one
+    (same point ids and payloads). The old collection is only READ."""
+    from qdrant_client.http import models as qm
+
+    from src.ai_workers.rag_engine.embedder import embedder
+
+    client = qdrant_mgr._c
+    try:
+        await client.get_collection(old_name)
+    except Exception:  # noqa: BLE001
+        return 0, 0, f"no old collection {old_name}"
+    if not embedder.is_configured:
+        await asyncio.to_thread(embedder.configure)
+    total = done = 0
+    offset = None
+    created = False
+    while True:
+        points, offset = await client.scroll(old_name, limit=batch, offset=offset, with_payload=True, with_vectors=False)
+        if not points:
+            break
+        total += len(points)
+        if dry_run:
+            if offset is None:
+                break
+            continue
+        rows = [(p, str((p.payload or {}).get("text") or (p.payload or {}).get("summary") or "").strip()) for p in points]
+        rows = [(p, t) for p, t in rows if t]
+        if rows:
+            vectors = await embedder.embed_batch([t for _p, t in rows])
+            if not created:
+                try:
+                    await client.get_collection(new_name)
+                except Exception:  # noqa: BLE001
+                    await client.create_collection(new_name, vectors_config=qm.VectorParams(size=len(vectors[0]), distance=qm.Distance.COSINE))
+                created = True
+            await client.upsert(new_name, points=[qm.PointStruct(id=p.id, vector=v, payload=p.payload) for (p, _t), v in zip(rows, vectors)])
+            done += len(rows)
+        if offset is None:
+            break
+    return total, done, "dry-run" if dry_run else "ok"
+
+
 async def main(argv: list[str]) -> int:
+    force_utf8()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     group = ap.add_mutually_exclusive_group(required=True)
     group.add_argument("--tenant", help="one tenant id")
     group.add_argument("--all", action="store_true", help="every tenant")
     ap.add_argument("--batch", type=int, default=50)
+    ap.add_argument("--documents", action="store_true", help="also copy each tenant's knowledge documents (re-embedded) into the new collection")
+    ap.add_argument("--shared-knowledge", action="store_true", help="also copy the shared knowledge base (re-embedded) into the new collection")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     if args.all:
@@ -80,6 +127,19 @@ async def main(argv: list[str]) -> int:
         total, done, note = await reindex_tenant(tid, batch=args.batch, dry_run=args.dry_run)
         print(f"{tid}: listings={total} indexed={done} {note}")
         bad += note.startswith(("REFUSED", "FAILED"))
+        if args.documents and settings.qdrant_collection_suffix:
+            from src.shared.qdrant_client.client import tenant_documents_collection
+
+            await qdrant_mgr.ensure_started()
+            old = tenant_documents_collection(tid)[: -len(settings.qdrant_collection_suffix)]
+            t2, d2, n2 = await copy_reembed(old, tenant_documents_collection(tid), dry_run=args.dry_run)
+            print(f"  documents: points={t2} copied={d2} {n2}")
+    if args.shared_knowledge and settings.qdrant_collection_suffix:
+        from src.shared.qdrant_client.client import shared_knowledge_collection
+
+        await qdrant_mgr.ensure_started()
+        t3, d3, n3 = await copy_reembed(settings.qdrant_shared_knowledge_collection, shared_knowledge_collection(), dry_run=args.dry_run)
+        print(f"shared knowledge: points={t3} copied={d3} {n3}")
     return 1 if bad else 0
 
 

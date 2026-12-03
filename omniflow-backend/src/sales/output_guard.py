@@ -58,9 +58,22 @@ def _numbers_in(*texts: str) -> tuple[set[int], set[str]]:
     return prices, ads
 
 
-def vet_answer(answer: str, *, context: str) -> list[str]:
-    """Findings for `answer` given the full context the model saw (system prompt + inventory + retrieved text + customer words). Empty list = send it."""
+def customer_amounts(customer_texts) -> set[int]:
+    """The amounts the CUSTOMER himself named («تحت مليون», «800 ألف», «بين 700 و900 ألف»), as riyal integers. Echoing his own budget back («ضمن ميزانيتك 1,000,000 ريال») is not an invented price."""
+    from src.sales.qualification import extract_budget
+
+    out: set[int] = set()
+    for text in customer_texts or ():
+        lo, hi = extract_budget(str(text or ""))
+        out.update(int(v) for v in (lo, hi) if v)
+    return out
+
+
+def vet_answer(answer: str, *, context: str, customer_texts=()) -> list[str]:
+    """Findings for `answer` given the full context the model saw (system prompt + inventory + retrieved text + customer words). Empty list = send it.
+    `customer_texts`: what the customer wrote — an amount he named himself may be repeated back."""
     prices, ads = _numbers_in(context)
+    prices |= customer_amounts(customer_texts)
     found = forbidden_findings(answer, allowed_prices=prices, allowed_ads=ads)
     if "phone_leak" in found:                          # the company's OWN number may be in its context (contact details it is meant to share)
         ctx_digits = re.sub(r"\D", "", (context or "").translate(_AR))

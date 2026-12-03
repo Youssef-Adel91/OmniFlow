@@ -202,6 +202,24 @@ class SameMessageSameAnswer(CreditsBase):
         prompt = self.llm.await_args.kwargs["system_prompt"]
         self.assertIn("تعذّر الآن الوصول إلى مخزون العقارات", prompt)
 
+    async def test_a_model_failure_or_rate_limit_is_answered_from_the_inventory_not_an_apology(self):
+        from src.ai_workers.llm_invoker import worker as invoker
+        from src.shared.core.config import get_settings
+        worker, decision = self.make(tier="L1")
+        decision.event.text_content = MESSAGE
+        self.llm.side_effect = RuntimeError("429 rate limited")                                       # both attempts fail
+        res = matcher.match_cards(INVENTORY, qual(), require_focus=True)
+        hres = hook.HookResult(system_addendum=hook.build_addendum(qual(), res, None, last_text=MESSAGE, first_contact=True, show_ad_number=False), event="qualified", match=res, show_ad_number=False)
+        for p in (patch.object(get_settings(), "feature_sales_closing", True), patch.object(hook, "before_llm", AsyncMock(return_value=hres)), patch.object(hook, "after_reply", AsyncMock()),
+                  patch.object(invoker, "get_company_context", AsyncMock(return_value=""))):
+            p.start()
+            self.addCleanup(p.stop)
+        await self.run_one(worker, decision)
+        text = worker._publish_outbound.await_args.kwargs["text"]
+        self.assertIn("شقة في حي النرجس، 850,000 ريال", text)
+        self.assertNotEqual(text, invoker._L0_RESPONSES["llm_unavailable_fallback"])
+        worker._handoff_to_human.assert_not_awaited()                                                  # the customer got his answer: nobody is pulled in
+
     async def test_a_guard_block_is_answered_from_the_match_not_the_generic_fallback(self):
         from src.ai_workers.llm_invoker import client
         from src.ai_workers.llm_invoker.client import LLMResponse

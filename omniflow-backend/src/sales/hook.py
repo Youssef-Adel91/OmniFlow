@@ -179,6 +179,9 @@ async def _before_llm(decision, now: datetime, qualify: bool = True) -> HookResu
         if pending and route not in ("booking_cancel", "booking_reschedule", "opt_out"):
             await _set_booking_state(tenant_id, conversation_id, None)         # the one-shot question was answered with something else: forget it
             state = None
+        if route == "change_or_listing":
+            await _set_booking_state(tenant_id, conversation_id, {"pending": "change_or_listing"})
+            return HookResult(reply=intents.REPLIES_AR["change_or_listing"], event="change_or_listing")
         if route == "cancel_choice":
             await _set_booking_state(tenant_id, conversation_id, {"pending": "cancel_choice"})
             return HookResult(reply=intents.REPLIES_AR["cancel_choice"], event="cancel_choice")
@@ -259,7 +262,7 @@ async def _before_llm(decision, now: datetime, qualify: bool = True) -> HookResu
         if route == "pause":                                           # asked for time / objects / is just looking: remember what he said, answer in one short sentence, ask nothing
             replies = phrasing.PAUSE_REPLIES_AR
             return HookResult(reply=replies[len(texts) % len(replies)], event="pause")
-        show_ad_number = not first_contact or phrasing.asks_for_ad_number(text)
+        show_ad_number = not first_contact or phrasing.asks_for_ad_number(text) or match.tier == 3          # a different-district alternative needs its reference number to be identifiable
         return HookResult(system_addendum=build_addendum(q, match, ask, last_text=text, first_contact=first_contact, show_ad_number=show_ad_number), event="qualified",
                           match=match, show_ad_number=show_ad_number)
 
@@ -310,8 +313,8 @@ def build_addendum(q: dict[str, Any], match: matcher.MatchResult, ask: tuple[str
              "- نسّق الرد هكذا: السلام (إن وُجد) في سطر عادي بلا نقطة أو شرطة، ثم الوصف في جملة أو سطرين، ثم السؤال في سطر مستقل في آخر الرد.",
              "- عند عرض أكثر من عقار اكتب كل عقار في سطر مستقل بلا شرطات (-) في بدايته أو بين أجزائه، أو اكتبها بجملة واحدة طبيعية."]
     if match.listings:
-        lines.append("- العقارات المذكورة أعلاه هي الوحيدة المتاحة لهذا العميل الآن، ومرتبة بحسب طلبه: اعرضها ولا تقل «هذه الوحدة غير متوفرة» ولا «غير متوفرة في قائمتنا المعتمدة»، "
-                     "ولا تعرض أي عقار أو سعر أو نوع آخر غير المذكور أعلاه (حتى لو ورد في مصدر آخر).")
+        lines.append("- العقارات المذكورة أعلاه هي المتاحة لهذا العميل الآن، ومرتبة بحسب طلبه: اعرضها ولا تقل «هذه الوحدة غير متوفرة» ولا «غير متوفرة في قائمتنا المعتمدة»، "
+                     "ولا تعرض أي عقار أو سعر أو نوع آخر غير المذكور أعلاه (حتى لو ورد في مصدر آخر). لا تصف أي عقار بأنه «الوحيد» أو «الوحدة الوحيدة المتوفرة».")
         if match.tier == 4:
             lines.append(f"- كل عقار أعلاه {matcher.OVER_BUDGET_PHRASE}: ابدأ بقول ذلك صراحة، ولا تقترح أي شيء أغلى منه.")
     elif match.reason != "need_info":
@@ -341,7 +344,7 @@ async def _booking_turn(route, session, state, ap, text, sales, customer, conver
     tz = sales["viewing_hours"].get("timezone", "Asia/Riyadh")
     if route == "booking_answer" and state and state.get("slots"):          # an offer is open: the customer answers it
         slots = [datetime.fromisoformat(x) for x in state["slots"]]
-        idx = booking.parse_choice(text, slots, tz)
+        idx = booking.parse_choice(text, slots, tz, now=now, days_cfg=sales["viewing_hours"].get("days"))
         if idx is not None:
             return await _book(session, sales, customer, conversation_id, channel, slots[idx], now, replace=state.get("replace"))
         if booking.wants_other_slots(text):
@@ -370,12 +373,13 @@ async def _booking_turn(route, session, state, ap, text, sales, customer, conver
             return HookResult(reply="تم إلغاء موعد المعاينة. إذا حبيت نحجز موعد ثاني قل لي 🤝", event="booking_cancelled")
         return None
     if route in ("booking_start", "booking_reschedule"):
-        slots = booking.generate_slots(now, sales, await _busy_starts(session, tenant_id, now, sales["days_ahead"]))
+        target = booking.tomorrow_target(now, tz, sales["viewing_hours"].get("days")) if booking.mentions_tomorrow(text) else None     # «بكره» = tomorrow in Asia/Riyadh (or the office's zone)
+        slots = booking.generate_slots(now, sales, await _busy_starts(session, tenant_id, now, sales["days_ahead"]), from_date=target)
         if not slots:
             return HookResult(reply="ما عندي مواعيد متاحة حاليًا، بحوّلك لأحد المستشارين يرتب لك الموعد.", handoff_reason="no_slots", event="booking_no_slots")
         await _set_booking_state(tenant_id, conversation_id, {"slots": [x.isoformat() for x in slots], "misses": 0,
                                                               "replace": str(ap.appointment_id) if (ap and route == "booking_reschedule") else None})
-        return HookResult(reply=booking.format_offer(slots, tz), event="booking_offer")
+        return HookResult(reply=booking.format_offer(slots, tz, intro=booking.tomorrow_intro(now, tz, target) if target else None), event="booking_offer")
     return None
 
 
@@ -409,7 +413,7 @@ async def _book(session, sales, customer, conversation_id, channel, slot, now, *
     deal = await pipeline.ensure_deal(session, tenant_id, customer.customer_id, conversation_id=conversation_id, channel=channel)
     await pipeline.advance(session, deal, "viewing")
     await pipeline.cancel_followups(session, tenant_id, conversation_id=conversation_id, reason="viewing_booked")
-    await _set_booking_state(tenant_id, conversation_id, None)
+    await _set_booking_state(tenant_id, conversation_id, {"pending": "after_booking"})        # so a bare «غيرها» right after the confirmation is understood (and asked about), not sent to the model
     await _notify_staff(session, ap, customer, "موعد معاينة جديد", f"{booking.format_slot(slot, tz)} — {qualification.public_summary(customer.qualification or {})}")
     return HookResult(reply=booking.format_confirmation(slot, tz, sales.get("viewing_location_note") or None), event="booking_done")
 

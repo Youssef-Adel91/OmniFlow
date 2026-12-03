@@ -170,6 +170,7 @@ export interface AiBehavior {
   quick_replies: string[];
   constraints: AiConstraints;
   voice_replies_enabled?: boolean;
+  contact_card_enabled?: boolean;
 }
 export interface IdentityPrefs { language: "ar" | "en"; timezone: string; currency: string }
 

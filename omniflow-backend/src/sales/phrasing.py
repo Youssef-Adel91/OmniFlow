@@ -130,7 +130,8 @@ def strip_repeated_sentences(answer: str, previous: Iterable[str]) -> str:
     return _join_lines(kept, answer)
 
 
-def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = (), context: str | None = "", districts: Iterable[str] = (), first_reply: bool = False) -> str:
+def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = (), context: str | None = "", districts: Iterable[str] = (), first_reply: bool = False,
+           keep_ad_numbers: bool = False, only_one_ok: bool = False) -> str:
     """Deterministic clean-up of the model's answer: no unprompted salam, no sentence repeated from earlier turns, no promise of a service the office has not confirmed
     (`context` = the office's own persona/profile), one question at most, no «ما هي الميزانية», «شقة النرجس» not «الشقة النرجس», and no Hai'a ad number in a first reply
     nobody asked it of."""
@@ -140,9 +141,11 @@ def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = 
     text = limit_questions(text)
     text = fix_grammar(text)
     text = fix_type_district(text, districts)
-    if first_reply and not asks_for_ad_number(customer_text):
+    if first_reply and not keep_ad_numbers and not asks_for_ad_number(customer_text):
         text = strip_ad_numbers(text)
-    return separate_question(tidy_listing_format(strip_greeting_bullet(text)))
+    if not only_one_ok:
+        text = strip_only_claims(text)
+    return separate_question(join_dangling_lines(tidy_listing_format(strip_greeting_bullet(text))))
 
 
 _GREETING_LINE = re.compile(r"(?m)^[ \t]*[-–—*•][ \t]+(?=(?:و?عليكم\s+السلام|السلام\s+عليكم|أهلا|اهلا|أهلاً|مرحبا|مرحبًا|هلا|حياك|حياكم|صباح|مساء))")
@@ -154,6 +157,14 @@ def strip_greeting_bullet(text: str) -> str:
 
 
 _QUESTION_STARTERS = {"هل"}
+# a line must never END (or start a break) on one of these: they belong to what follows («هل» / «وش» / «كم» + the rest of the question, a preposition, a conjunction)
+_DANGLING = {"هل", "وش", "ايش", "إيش", "شو", "كم", "وين", "ليش", "لماذا", "كيف", "متى", "هو", "هي", "في", "من", "على", "عن", "إلى", "الى", "و", "أو", "او", "ولا", "ما", "بس", "ل", "لل"}
+_DANGLING_LINE = re.compile(r"(?m)^[ \t]*(هل|وش|ايش|إيش|شو|كم|وين|ليش|لماذا|كيف|متى)[ \t]*\n[ \t]*")
+
+
+def join_dangling_lines(text: str) -> str:
+    """A question word alone on a line («هل» / newline / «تفكر تدفع كاش…؟») is a broken sentence: put it back in front of its question."""
+    return _DANGLING_LINE.sub(lambda m: m.group(1) + " ", text or "")
 
 
 def separate_question(text: str) -> str:
@@ -183,6 +194,12 @@ def separate_question(text: str) -> str:
     if not cut:
         return text
     head = body[:cut].rstrip(" ،")
+    while head:                                                          # never leave «هل» / «وش» / a preposition at the end of the first line: it goes with the question
+        last = list(re.finditer(r"\S+", head))[-1]
+        if last.group().strip("،,:") not in _DANGLING:
+            break
+        cut = last.start()
+        head = body[:cut].rstrip(" ،")
     if not head:
         return text
     lines[idx] = head + "\n" + body[cut:].lstrip() + mark
@@ -262,7 +279,28 @@ _MA_HO_FEMININE = re.compile(r"\bما هو(\s+(?:ال)?(?:منطق|مساح|طر
 def fix_grammar(answer: str) -> str:
     """«ما هي/ما هو الميزانية» is never used (stiff, and the model keeps getting its gender wrong): it becomes «وش ميزانيتك»; the other feminine nouns get «ما هي»."""
     text = _MA_HI_BUDGET.sub("وش ميزانيتك", answer or "")
-    return _MA_HO_FEMININE.sub(r"ما هي\1", text)
+    text = _MA_HO_FEMININE.sub(r"ما هي\1", text)
+    return fix_typos(text)
+
+
+_ONLY_CLAIMS = (("الوحدة الوحيدة المتوفرة", "الوحدة المتوفرة"), ("الوحدة الوحيدة المتاحة", "الوحدة المتاحة"), ("الوحيدة المتوفرة", "المتوفرة"), ("الوحيدة المتاحة", "المتاحة"),
+                ("الوحيد المتوفر", "المتوفر"), ("الوحيد المتاح", "المتاح"), ("الوحدة الوحيدة", "الوحدة"), ("العقار الوحيد", "العقار"), ("only available", "available"), ("the only one", "one"))
+
+
+def strip_only_claims(text: str) -> str:
+    """«الوحدة الوحيدة المتوفرة» is only true when the inventory really holds ONE property of that type/district. Unless the caller knows that (`only_one_ok`), the claim is softened."""
+    out = text or ""
+    for bad, good in _ONLY_CLAIMS:
+        out = out.replace(bad, good)
+    return out
+
+
+_HALI_TYPO = re.compile(r"(?<![ء-ي])(?:في\s+)?حالي[ّْ]?(?![ء-يً-ٟ])")           # not followed by a letter or a diacritic: «حاليًا» / «حالياً» / «حالية» stay as they are
+
+
+def fix_typos(text: str) -> str:
+    """«في حاليّ» / «حالي» (the model's slip for «حاليًا» = at the moment) -> «حاليًا». Only the standalone word: «حالتك», «الحالي», «حالياً» are untouched."""
+    return _HALI_TYPO.sub("حاليًا", text or "")
 
 
 # ── «الشقة النرجس» -> «شقة النرجس» ──────────────────────────────────────────────────────────────────────────────
@@ -401,7 +439,7 @@ _HANDOVER_MARKERS = ("موظف", "مستشار", "فريق", "اخصائي", "ag
 
 
 def behaviour_findings(answer: str, *, customer_line: str, qual: dict[str, Any], first_contact: bool = False, inventory_has_listings: bool = False,
-                       districts: Iterable[str] = ()) -> list[str]:
+                       districts: Iterable[str] = (), ad_allowed: bool = False) -> list[str]:
     """Behaviour defects in a reply (a model ANSWER or a fixed rule reply) — used by `scripts/eval_bot.py`."""
     from src.sales import intents
 
@@ -437,7 +475,7 @@ def behaviour_findings(answer: str, *, customer_line: str, qual: dict[str, Any],
         out.append("banned_budget_phrase")
     if districts and any(re.search(rf"(?<![ء-ي])(?:و?)ال(?:{_TYPE_NOUNS})\s+(?:حي\s+)?(?:ال)?{re.escape(d.removeprefix('ال'))}", answer) for d in districts):
         out.append("type_district_glued")                                      # «الشقة النرجس»
-    if first_contact and not asks_for_ad_number(customer_line) and _AD_MENTION.search(answer.translate(_AR_DIGITS)):
+    if first_contact and not ad_allowed and not asks_for_ad_number(customer_line) and _AD_MENTION.search(answer.translate(_AR_DIGITS)):
         out.append("ad_number_unprompted")
     if competitor and (any(m in a for m in _PAUSE_REPLY_MARKERS) or not questions and not any(m in a for m in _HANDOVER_MARKERS)):
         out.append("competitor_paused")                                      # a pause reply (or nothing at all) to «another company offered me less»

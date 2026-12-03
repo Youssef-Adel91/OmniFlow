@@ -49,62 +49,10 @@ settings = get_settings()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Routing Decision Model (Sprint 5 stub — expanded in Sprint 6)
+# Routing Decision Model — defined in src/shared/events/routing.py (see the note there), re-exported here for the existing imports.
 # ══════════════════════════════════════════════════════════════════════════════
 
-from pydantic import BaseModel, Field  # noqa: E402
-
-
-class RoutingDecision(BaseModel):
-    """
-    Enriched event published to llm.routing.v1 after pre-processing.
-
-    Contains the original CanonicalInboundEvent plus routing metadata
-    determined by this worker.
-    """
-    # Original event (embedded, not referenced by ID, for consumer independence)
-    event: CanonicalInboundEvent
-
-    # Resolved identity
-    tenant_id: uuid.UUID
-    customer_id: uuid.UUID | None = None          # Resolved by IdentityResolver
-    conversation_id: uuid.UUID | None = None      # Active conversation UUID
-
-    # Routing decision
-    target_tier: str = Field(
-        default="L1",
-        description="Target LLM tier: L0 | L1 | L2 | L3 | VAULT | HUMAN",
-    )
-    route_reason: str = Field(
-        default="triage",
-        description="Human-readable reason for this routing decision",
-    )
-    skip_llm: bool = Field(
-        default=False,
-        description="True if the message should bypass LLM entirely",
-    )
-
-    # Session state snapshot (to avoid repeated Redis reads downstream)
-    session_state: dict[str, Any] | None = None
-
-    # Fencing token (see Conversation.ai_reply_epoch / repository.assign_agent).
-    # Never set by this router -- semantic_router doesn't call the LLM, so
-    # there's nothing to fence yet. llm_invoker sets this in-memory (on its
-    # own deserialized copy, right before starting the LLM call) with a
-    # fresh live read, then reads it back off `decision` when publishing the
-    # OutboundMessage. Deliberately not part of what this worker publishes.
-    ai_reply_epoch: int | None = None
-
-    # Timing
-    router_latency_ms: int = 0
-    routed_at: datetime = Field(default_factory=lambda: datetime.now(tz=timezone.utc))
-
-    def to_kafka_bytes(self) -> bytes:
-        return self.model_dump_json().encode("utf-8")
-
-    @classmethod
-    def kafka_key(cls, tenant_id: uuid.UUID, platform_user_id: str) -> bytes:
-        return f"{tenant_id!s}:{platform_user_id}".encode("utf-8")
+from src.shared.events.routing import RoutingDecision  # noqa: E402,F401
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -354,44 +302,11 @@ class SemanticRouterWorker(BaseKafkaConsumer):
 
         classification = await self._classifier.classify(event, history)
 
-        # ── Rule 3: VCard Gatekeeper — one-time first-contact step only ────────
-        # The SRS (§5.5.4) actually specifies gating EVERY message behind an
-        # explicit "تم/حفظت" confirmation word (state stays AWAITING_VALIDATION,
-        # every other message gets only a "limited reply" nudge, not a real
-        # answer) — confirmed by reading that section directly, this was not
-        # a misreading. A real live test on the Naeem tenant surfaced this as
-        # a real product problem: a genuine customer question on their
-        # *second* message got intercepted into another VCard/reminder
-        # instead of a real AI reply. Per explicit client direction, this is
-        # now a deliberate SRS deviation, not a bug fix pretending to match
-        # spec: intercept ONLY a customer's genuinely first-ever message
-        # (vcard_state == NEW). Every state after that — VCARD_SENT,
-        # AWAITING_VALIDATION, REMINDER_1/2, DORMANT, CONTACT_SAVED_VERIFIED —
-        # flows straight to the normal AI pipeline. The customer still gets
-        # the VCard once; nothing about the AI's usefulness after that is
-        # held hostage to them replying a specific keyword first.
-        from src.shared.core.enums import CustomerVCardState
-        vcard_state = event.vcard_state or (session and session.get("vcard_state")) or CustomerVCardState.NEW
-
-        # WhatsApp-only: the gate is "save our WhatsApp business card as a
-        # contact" — meaningless on Instagram/Messenger, where the customer
-        # already has a persistent DM thread with the page. Found in the same
-        # P0 audit that removed Instagram's ad-hoc auto-reply: without this
-        # check, a non-WhatsApp customer's first-ever message was routed here
-        # anyway, `vcard_gatekeeper` built a WhatsApp-format VCard, and
-        # `outbound_dispatcher` rejected it outright (only sends WhatsApp) —
-        # a guaranteed-to-DLQ dead end with `skip_llm=True`, so that customer
-        # never got so much as an LLM reply attempt either.
-        if (
-            settings.feature_vcard_gatekeeper
-            and event.channel == Channel.WHATSAPP
-            and vcard_state == CustomerVCardState.NEW
-        ):
-            base.target_tier = RoutingTier.VCARD_GATEKEEPER
-            base.skip_llm = True
-            base.route_reason = "vcard_gatekeeper_interception"
-            logger.info("semantic_router_vcard_intercept", tenant_id=str(tenant_id), vcard_state=vcard_state, reason=base.route_reason)
-            return base
+        # ── The contact card (VCard) NEVER replaces an answer ───────────────────
+        # It used to: the customer's first message was intercepted and answered with «احفظ بطاقتنا وأرسل "تم" لتفعيل المساعد», so 7 of 8 live conversations never got their
+        # question answered (and deterministic paths — price negotiation, a staff request, a complaint, opt-out — never ran on that message). Now the first message is routed like
+        # any other; if the OFFICE opted in (settings -> AI behaviour -> contact card) the llm_invoker sends the card as a SEPARATE message AFTER the real reply
+        # (see LLMInvokerWorker._maybe_send_contact_card).
 
         base.target_tier = classification.tier
         base.route_reason = classification.reasoning[:200]  # cap for Kafka header

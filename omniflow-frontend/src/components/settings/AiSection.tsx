@@ -92,6 +92,7 @@ export default function AiSection({ locale, settings, behavior, onSettings, onBe
               <Toggle checked={c.ask_budget_early} onChange={(v) => setC("ask_budget_early", v)} label="يسأل عن الميزانية والموقع مبكرًا" />
             </fieldset>
             <Toggle checked={Boolean(bd.voice_replies_enabled)} onChange={(v) => beh.setDraft({ ...bd, voice_replies_enabled: v })} label="ردود صوتية (رسائل صوتية من المساعد)" hint="مغلقة افتراضيًا: العميل الذي يكتب نصًا يصله نص. فعّلها فقط إذا أردت أن يرد المساعد بملاحظة صوتية عند اللزوم." />
+            <Toggle checked={Boolean(bd.contact_card_enabled)} onChange={(v) => beh.setDraft({ ...bd, contact_card_enabled: v })} label="إرسال بطاقة الاتصال للعميل الجديد (واتساب)" hint="مغلقة افتراضيًا. عند التفعيل تصل البطاقة كرسالة منفصلة بعد الرد الحقيقي على أول رسالة، ولا تحجب أي رد ولا تطلب من العميل كلمة معيّنة." />
             <Field label="رسالة الترحيب (اختياري)" htmlFor="ai-welcome" hint="يبدأ بها المساعد مع العميل الجديد بصياغته الخاصة.">
               <textarea id="ai-welcome" rows={2} maxLength={500} value={bd.welcome_message} onChange={(e) => beh.setDraft({ ...bd, welcome_message: e.target.value })} className={inputClass} />
             </Field>

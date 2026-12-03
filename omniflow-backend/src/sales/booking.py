@@ -64,12 +64,16 @@ def tomorrow_target(now: datetime, tz_name: str = "Asia/Riyadh", days_cfg: dict[
     return now.astimezone(tz).date() + timedelta(days=1)
 
 
-def tomorrow_intro(now: datetime, tz_name: str, target: date) -> str:
+def tomorrow_intro(now: datetime, tz_name: str, target: date, lang: str = "ar") -> str:
     tz = _zone(tz_name)
     real_tomorrow = now.astimezone(tz).date() + timedelta(days=1)
+    key = DAYS[(real_tomorrow.weekday() + 1) % 7]
+    if lang == "en":
+        if target == real_tomorrow:
+            return "Great! These are tomorrow's available viewing times, please choose a number:"
+        return f"Tomorrow is {DAY_EN[key]}, outside viewing hours; these are the nearest available times after it, please choose a number:"
     if target == real_tomorrow:
         return "تمام! هذي مواعيد بكره المتاحة للمعاينة، اختر رقم الموعد المناسب:"
-    key = DAYS[(real_tomorrow.weekday() + 1) % 7]
     return f"بكره يوم {DAY_AR[key]} وهو خارج أوقات المعاينة، هذي أقرب المواعيد المتاحة بعده، اختر رقم الموعد المناسب:"
 
 
@@ -119,22 +123,38 @@ def _hour_label(dt: datetime) -> str:
     return f"{h}:{dt.minute:02d} {'ص' if dt.hour < 12 else 'م'}"
 
 
-def format_slot(dt: datetime, tz_name: str = "Asia/Riyadh") -> str:
+DAY_EN = {"sun": "Sunday", "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday", "fri": "Friday", "sat": "Saturday"}
+MONTH_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+
+
+def format_slot(dt: datetime, tz_name: str = "Asia/Riyadh", lang: str = "ar") -> str:
     loc = dt.astimezone(_zone(tz_name))
+    if lang == "en":
+        return f"{DAY_EN[DAYS[(loc.weekday() + 1) % 7]]} {loc.day} {MONTH_EN[loc.month - 1]} – {loc.strftime('%I:%M %p').lstrip('0')}"
     return f"{DAY_AR[DAYS[(loc.weekday() + 1) % 7]]} {loc.day} {MONTH_AR[loc.month - 1]} – {_hour_label(loc)}"
 
 
-def format_offer(slots: Sequence[datetime], tz_name: str = "Asia/Riyadh", *, intro: str | None = None) -> str:
-    lines = [intro or "تمام! هذي المواعيد المتاحة للمعاينة، اختر رقم الموعد المناسب:"]
-    lines += [f"{i}) {format_slot(s, tz_name)}" for i, s in enumerate(slots, 1)]
-    lines.append("وإذا ما يناسبك أي منها قل لي «غيرها» وأعرض عليك مواعيد ثانية.")
+def format_offer(slots: Sequence[datetime], tz_name: str = "Asia/Riyadh", *, intro: str | None = None, lang: str = "ar") -> str:
+    en = lang == "en"
+    lines = [intro or ("Great! These are the available viewing times, please choose a number:" if en else "تمام! هذي المواعيد المتاحة للمعاينة، اختر رقم الموعد المناسب:")]
+    lines += [f"{i}) {format_slot(s, tz_name, lang)}" for i, s in enumerate(slots, 1)]
+    lines.append("If none of these suits you, just say «other times» and I'll show you more." if en else "وإذا ما يناسبك أي منها قل لي «غيرها» وأعرض عليك مواعيد ثانية.")
     return "\n".join(lines)
 
 
-def format_confirmation(dt: datetime, tz_name: str = "Asia/Riyadh", location: str | None = None) -> str:
+def format_confirmation(dt: datetime, tz_name: str = "Asia/Riyadh", location: str | None = None, ad_number: str | None = None, lang: str = "ar") -> str:
+    if lang == "en":
+        out = f"Your viewing is booked for {format_slot(dt, tz_name, 'en')}."
+        if location:
+            out += f"\nLocation: {location}"
+        if ad_number:
+            out += f"\nProperty advertisement number: {ad_number}"
+        return out + "\nWe'll send you a reminder before the time; if you need to change or cancel it, just tell me."
     out = f"تم حجز موعد المعاينة يوم {format_slot(dt, tz_name)}."
     if location:
         out += f"\nالموقع: {location}"
+    if ad_number:
+        out += f"\nرقم إعلان الهيئة للعقار: {ad_number}"                 # the one place (besides an explicit request) where the number is given
     return out + "\nسنرسل لك تذكيرًا قبل الموعد، وإذا احتجت تغييره أو إلغاءه قل لي بس."
 
 

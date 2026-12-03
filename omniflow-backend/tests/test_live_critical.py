@@ -284,17 +284,20 @@ class Carried(unittest.TestCase):
         self.assertIn("invented_price", output_guard.vet_answer("عندنا فيلا بـ 2,400,000 ريال", context="شقة 850,000 ريال", customer_texts=["ابغى شقة تحت مليون"]))
         self.assertIn("invented_price", output_guard.vet_answer("ميزانيتك 1,000,000 ريال", context="شقة 850,000 ريال", customer_texts=[]))        # nobody said it
 
-    def test_a_different_district_alternative_may_carry_its_reference_number(self):
+    def test_the_ad_number_is_never_given_unprompted_even_for_a_different_district(self):
+        """(Round 6 reverses the round-5 tier-3 exception: the number is given ONLY when the customer asks, or in the viewing confirmation.)"""
         ans = "ما لقيت في الملقا، هذا بديل في النرجس، رقم إعلان الهيئة 7100000001"
         self.assertIn("ad_number_unprompted", phrasing.behaviour_findings(ans, customer_line="ابغى شقة في الملقا", qual={}, first_contact=True))
-        self.assertNotIn("ad_number_unprompted", phrasing.behaviour_findings(ans, customer_line="ابغى شقة في الملقا", qual={}, first_contact=True, ad_allowed=True))
-        self.assertIn("7100000001", phrasing.polish(ans, customer_text="ابغى شقة في الملقا", first_reply=True, keep_ad_numbers=True))
+        self.assertIn("ad_number_unprompted", phrasing.behaviour_findings(ans, customer_line="ابغى شقة في الملقا", qual={}, first_contact=False))
         self.assertNotIn("7100000001", phrasing.polish(ans, customer_text="ابغى شقة في الملقا", first_reply=True))
+        self.assertNotIn("7100000001", phrasing.polish(ans, customer_text="ابغى شقة في الملقا", first_reply=False))
 
-    def test_the_hook_shows_the_ad_number_for_a_district_alternative(self):
+    def test_the_hook_does_not_show_the_ad_number_unless_asked(self):
         import inspect
         from src.sales import hook
-        self.assertIn("match.tier == 3", inspect.getsource(hook._before_llm))
+        src = inspect.getsource(hook._before_llm)
+        self.assertIn("show_ad_number = phrasing.asks_for_ad_number(text)", src)
+        self.assertNotIn("match.tier == 3", src)
 
 
 class RateLimitFallback(unittest.IsolatedAsyncioTestCase):

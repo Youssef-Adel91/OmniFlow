@@ -62,3 +62,11 @@ test("no critical/high advisory versions in the lockfile (cross-spawn, follow-re
   assert.ok(atLeast("follow-redirects", "1.15.6"), "follow-redirects must be >= 1.15.6");
   assert.ok(atLeast("zod", "3.22.3"), "zod must be >= 3.22.3 (ReDoS)");
 });
+
+test("the service-question mode is an office setting: confirm_and_notify (default) or handoff_and_stop", () => {
+  const card = read("src/components/settings/SalesCard.tsx");
+  assert.match(card, /service_question_mode \?\? "confirm_and_notify"/);
+  assert.match(card, /value="confirm_and_notify"/);
+  assert.match(card, /value="handoff_and_stop"/);
+  assert.match(read("src/lib/api/settings.ts"), /service_question_mode\?: "confirm_and_notify" \| "handoff_and_stop"/);
+});

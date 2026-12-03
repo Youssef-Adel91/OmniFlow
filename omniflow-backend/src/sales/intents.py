@@ -166,6 +166,7 @@ REPLIES_AR = {
     "human_request": "أكيد، حوّلتك الآن إلى أحد موظفينا ليتواصل معك مباشرة 🤝",
     "competitor": "فهمتك. وش تفاصيل العرض اللي جاك (نوع العقار والحي والسعر)؟ أبغى أشوف إذا عندنا شيء قريب منه أو أحوّلك لمستشار يخدمك أكثر.",
     "service_question": "سؤال مهم، وما أحب أعطيك معلومة غير مؤكدة. أحد موظفينا يأكد لك التفاصيل ويتواصل معك بخصوصه، وحوّلتك له الآن 🤝",
+    "service_question_notify": "سؤال مهم، وما أحب أعطيك معلومة غير مؤكدة. أحد موظفينا يأكد لك التفاصيل ويتواصل معك بخصوصها، وأبلغته الآن. وأنا موجود لأي سؤال ثاني 🤝",
     "pause": "خذ راحتك، وإذا احتجت أي شيء أنا موجود.",
     "negotiation": "أكيد، موضوع السعر والتفاوض يتولاه أحد مستشارينا. سجّلتُ طلبك وسأحوّلك له الآن ليتواصل معك.",
 }
@@ -218,6 +219,9 @@ def route_turn(text: str, *, booking_open: bool = False, has_appointment: bool =
         if _BARE_CHANGE.fullmatch(t):
             return "change_or_listing"                   # a bare «غيرها» right after the booking confirmation: the viewing, or another property? ask — never guess
     if pending == "change_or_listing" and has_appointment:
+        if (qualification.extract_from_text(text).get("viewing_requested") and not _CHOICE_APPOINTMENT.search(t)
+                and not re.search(r"(خيارات|ثاني|ثانيه|عقار اخر|وحده اخري)", t)):
+            return "booking_existing"                    # «ابغى اشوفها بكره» with a viewing already booked: show it (keep / change), never «اكتب أبغى معاينة»
         if _CHOICE_APPOINTMENT.search(t) or re.search(r"(الوقت|الساعه|اليوم)", t):
             return "booking_reschedule"                  # the answer to the question: the viewing
         if re.search(r"(عقار|وحده|شقه|فيلا|ارض|خيارات|ثاني|ثانيه|اشوف|اعرض|مواصفات)", t):

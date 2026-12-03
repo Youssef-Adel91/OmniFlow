@@ -197,7 +197,7 @@ def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = 
         text = strip_only_claims(text)
     text = strip_booking_prompt(text, has_appointment=has_appointment)
     text = normalize_type_words(text)
-    return separate_question(join_dangling_lines(tidy_listing_format(strip_greeting_bullet(text))))
+    return separate_question(drop_bare_type_fragment(join_dangling_lines(tidy_listing_format(strip_greeting_bullet(text)))))
 
 
 _GREETING_LINE = re.compile(r"(?m)^[ \t]*[-–—*•][ \t]+(?=(?:و?عليكم\s+السلام|السلام\s+عليكم|أهلا|اهلا|أهلاً|مرحبا|مرحبًا|هلا|حياك|حياكم|صباح|مساء))")
@@ -434,6 +434,34 @@ def fix_typos(text: str) -> str:
 
 # ── «الشقة النرجس» -> «شقة النرجس» ──────────────────────────────────────────────────────────────────────────────
 _TYPE_NOUNS = "شقة|شقه|فيلا|ارض|أرض|مكتب|محل|عمارة|عماره|استوديو|مستودع"
+
+
+_BARE_NOUN = rf"(?:ال)?(?:{_TYPE_NOUNS})"
+_LEAD_BULLET = r"(?:[-–—*•]\s*)?"
+_ASKS = (r"(?:هل|وش|ايش|إيش|شو|كم|وين|ليش|كيف|متى|تبغى|تبغاه|تبي|تحب|تدور|تدوّر|تفضّل|تفضل|تفكر|عندك|في\s+أي|الشراء|العقار|الدفع|طريقة|عدد|ما\s+هو|ما\s+هي|"
+         + "|".join(re.escape(v[:-1]) for vs in QUESTION_VARIANTS_AR.values() for v in vs) + r")")
+_NOUN_ONLY_LINE = re.compile(rf"^[ \t]*{_LEAD_BULLET}{_BARE_NOUN}[ \t]*[،,:.\-–!؟?]*[ \t]*[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]*[ \t]*$")
+_NOUN_LEAD_IN = re.compile(rf"^([ \t]*{_LEAD_BULLET}){_BARE_NOUN}[ \t]*[،,:.\-–][ \t]*(?=\S)|^([ \t]*{_LEAD_BULLET}){_BARE_NOUN}[ \t]+(?={_ASKS})")
+
+
+def drop_bare_type_fragment(text: str) -> str:
+    """A property-type noun standing alone is not a sentence («شقة» / «وش ميزانيتك تقريبًا؟»): the reply is the question only, or a full sentence. Removes a line that is just the noun
+    (when something else follows) and a bare noun glued in front of a question («شقة، وش ميزانيتك تقريبًا؟»). A noun that starts a real sentence («شقة في حي النرجس…») is untouched."""
+    lines = (text or "").split("\n")
+    if sum(1 for ln in lines if ln.strip()) < 2 and not any(_NOUN_LEAD_IN.match(ln) for ln in lines):
+        return text
+    out: list[str] = []
+    for i, ln in enumerate(lines):
+        if _NOUN_ONLY_LINE.match(ln) and any(x.strip() for x in lines[i + 1:]):
+            continue
+        m = _NOUN_LEAD_IN.match(ln)
+        if m:
+            rest = ln[m.end():]
+            if re.match(rf"\s*{_ASKS}", rest) and re.search(r"[؟?]\s*$", rest):
+                ln = (m.group(1) or m.group(2) or "") + rest.lstrip()
+        out.append(ln)
+    return "\n".join(out)
+
 
 
 def fix_type_district(answer: str, districts: Iterable[str]) -> str:

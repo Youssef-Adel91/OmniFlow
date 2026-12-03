@@ -616,13 +616,18 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
 
             await channel_health.mark_auth_failed(
                 msg.tenant_id, "whatsapp" if msg.channel == Channel.WHATSAPP else ("facebook" if msg.channel == Channel.MESSENGER else "instagram"), str(exc))
+            from src.channel_adapters.meta_errors import fields_from_exception, redact
+
+            token_label = "WHATSAPP_TOKEN_INVALID" if msg.channel == Channel.WHATSAPP else "META_TOKEN_INVALID"
+            log.warning(token_label, channel=str(msg.channel), tenant_id=str(msg.tenant_id), phone_number_id=creds.phone_number_id if creds else None,
+                        action="no_retry_reconnect_the_channel_or_rotate_the_token", **fields_from_exception(exc))
             log.error(
                 "outbound_auth_failure_no_retry",
-                error=str(exc),
+                error=redact(exc),
                 phone_number_id=creds.phone_number_id if creds else None,
                 action="message_sent_to_dlq_rotate_token",
             )
-            raise  # BaseKafkaConsumer DLQ handler takes over after max_retries
+            raise  # the consumer sees retryable=False on the auth errors: straight to the DLQ, no retries
 
         except (WhatsAppInvalidRecipientError, MetaInvalidRecipientError) as exc:
             # Recipient not on WhatsApp — permanent failure, don't retry
@@ -643,10 +648,13 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
 
         except Exception as exc:
             # Transient error — BaseKafkaConsumer will retry with backoff
+            from src.channel_adapters.meta_errors import fields_from_exception, redact
+
             log.error(
                 "outbound_send_error",
-                error=str(exc),
+                error=redact(exc),
                 exc_type=type(exc).__name__,
+                **fields_from_exception(exc),
             )
             if persisted_msg_id:
                 await update_message_delivery_status(

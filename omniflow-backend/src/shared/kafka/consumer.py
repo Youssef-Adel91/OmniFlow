@@ -272,6 +272,9 @@ class BaseKafkaConsumer(ABC):
                     exc_type=type(exc).__name__,
                     worker=self.__class__.__name__,
                 )
+                if getattr(exc, "retryable", True) is False:
+                    logger.warning("kafka_consumer_non_retryable_error", topic=record.topic, offset=record.offset, exc_type=type(exc).__name__, worker=self.__class__.__name__)
+                    break                     # e.g. an expired access token: retrying only repeats the same refusal; the record goes to the DLQ now
                 if attempt < self.max_retries:
                     backoff = self.retry_backoff_ms * (2 ** (attempt - 1)) / 1000
                     await asyncio.sleep(backoff)

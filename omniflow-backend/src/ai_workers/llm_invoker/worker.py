@@ -891,6 +891,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                             select(Message.text_content)
                             .where(
                                 Message.conversation_id == decision.conversation_id,
+                                Message.conversation_id.in_(select(Conversation.conversation_id).where(Conversation.tenant_id == decision.tenant_id)),
                                 Message.sender_type == "customer",
                                 Message.text_content.is_not(None),
                             )

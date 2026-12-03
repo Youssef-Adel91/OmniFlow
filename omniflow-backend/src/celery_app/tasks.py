@@ -123,7 +123,9 @@ async def _sla_escalation_check_async() -> dict[str, Any]:
             )
         )
 
-        stale_at = func.coalesce(Conversation.last_message_at, Conversation.updated_at)
+        # conversations.last_message_at is TIMESTAMP WITHOUT TIME ZONE holding naive UTC (updated_at is timestamptz). Mixing them made the bound cutoff a naive
+        # parameter and asyncpg raised "can't subtract offset-naive and offset-aware datetimes" on every run. Convert the naive column to timestamptz in SQL.
+        stale_at = func.coalesce(func.timezone("UTC", Conversation.last_message_at), Conversation.updated_at)
 
         rows = (
             await session.execute(
@@ -249,7 +251,7 @@ async def _vip_followup_check_async() -> dict[str, Any]:
     async with get_system_session() as session:
         # Latest activity per customer, NULL when they never had a conversation.
         last_activity = (
-            select(func.max(Conversation.last_message_at))
+            select(func.timezone("UTC", func.max(Conversation.last_message_at)))   # naive-UTC column -> timestamptz (compared with an aware cutoff)
             .where(Conversation.customer_id == Customer.customer_id)
             .correlate(Customer)
             .scalar_subquery()

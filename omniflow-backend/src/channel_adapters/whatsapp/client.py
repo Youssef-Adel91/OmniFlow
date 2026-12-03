@@ -111,7 +111,7 @@ class WhatsAppClient:
         if self._http:
             return
         self._http = httpx.AsyncClient(
-            base_url=f"{_GRAPH_BASE}/{_API_VERSION}",
+            base_url=f"{settings.graph_base_url}/{_API_VERSION}",
             timeout=httpx.Timeout(
                 connect=5.0,
                 read=_TIMEOUT_SECONDS,

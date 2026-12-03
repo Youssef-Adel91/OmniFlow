@@ -300,6 +300,25 @@ class ImportFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(await self.listings()), 2)
         self.assertEqual(self.storage.objects, {})
 
+    async def test_a_claim_that_loses_the_race_against_the_commit_is_retried_not_dropped(self):
+        """The background task can claim a moment BEFORE the request's commit is visible (claim finds no queued row) and then read the state AFTER it (now queued): the job used to be
+        dropped and stayed «queued» forever (a rare stuck import)."""
+        real_claim, calls = svc._claim, []
+
+        async def claim_that_loses_once(session, import_id):
+            calls.append(1)
+            if len(calls) == 1:
+                return False                      # the row was not yet «queued» for this transaction; by the time the state is read it is
+            return await real_claim(session, import_id)
+
+        async with client_for(self.app) as c:
+            up = await self.upload(c, make_csv("شقة,الرياض,,1000,100,Q1"))
+            await c.post(f"{BASE}/{up['import_id']}/validate", json={"mapping": self.mapping_of(up)})
+            with patch.object(svc, "_claim", claim_that_loses_once):
+                job = await self.commit(c, up["import_id"])
+        self.assertEqual((job["status"], job["created"]), ("completed", 1))
+        self.assertGreaterEqual(len(calls), 2)
+
     async def test_only_one_import_runs_at_a_time_and_commit_needs_validation(self):
         async with client_for(self.app) as c:
             up = await self.upload(c, make_csv("شقة,الرياض,,1,1,Z1"))

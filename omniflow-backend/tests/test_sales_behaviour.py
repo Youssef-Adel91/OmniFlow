@@ -502,7 +502,8 @@ class WordingAndAdNumber(unittest.TestCase):
         card = {"listing_id": "1", "rega_ad_number": "7100000001", "type": "apartment", "type_ar": "شقة", "city": "الرياض", "district": "النرجس", "price": 850000.0, "area_sqm": None,
                 "bedrooms": 3, "bathrooms": None, "map_url": None, "summary": ""}
         res = matcher.MatchResult([card], 1, "")
-        self.assertIn("7100000001", matcher.format_block(res))
+        self.assertIn("7100000001", matcher.format_block(res, show_ad_number=True))
+        self.assertNotIn("7100000001", matcher.format_block(res))                  # safe default: hidden
         hidden = matcher.format_block(res, show_ad_number=False)
         self.assertNotIn("7100000001", hidden)
         self.assertIn("لا تذكر رقم إعلان الهيئة", hidden)

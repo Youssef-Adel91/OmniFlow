@@ -71,7 +71,7 @@ class PageReport:
 
 
 def _graph() -> str:
-    return f"https://graph.facebook.com/{get_settings().meta_graph_api_version}"
+    return f"{get_settings().graph_base_url}/{get_settings().meta_graph_api_version}"
 
 
 async def inspect_page(page_id: str, page_token: str, *, has_instagram: bool, client: httpx.AsyncClient | None = None) -> PageReport:

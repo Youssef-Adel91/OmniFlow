@@ -140,6 +140,7 @@ Generated from `omniflow-backend/src/shared/core/config.py` (the `Settings` clas
 | `META_APP_SECRET` | secret | optional | yes |  |
 | `META_ES_CONFIG_ID` | str | optional | yes |  |
 | `META_GRAPH_API_VERSION` | str | optional | yes |  |
+| `META_GRAPH_BASE_URL` | str | optional | yes | Development only: points outbound Meta calls at a local stub (`python -m scripts.outbound_stub`, e.g. `http://127.0.0.1:9090`) so the bot runs end to end with nothing sent to a real customer. Refused outside `APP_ENV=development` and for non-local hosts. |
 | `META_INSTAGRAM_PAGE_ACCESS_TOKEN` | secret | optional | yes | Meta Page Access Token — env: META_INSTAGRAM_PAGE_ACCESS_TOKEN |
 | `META_INSTAGRAM_PAGE_ID` | str | optional | yes |  |
 | `META_INSTAGRAM_VERIFY_TOKEN` | secret | optional | yes |  |

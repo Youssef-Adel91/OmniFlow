@@ -260,8 +260,11 @@ class PromptAssemblyTests(unittest.TestCase):
 
     def test_listing_facts_are_injected_and_only_those(self):
         text = self.addendum(q.qualify(["ابغى شقة"]), [self.LISTING])
-        for fact in ("850,000 ريال", "النرجس", "7100012345", "maps.google.com", "استخدم هذه الحقائق فقط"):
+        for fact in ("850,000 ريال", "النرجس", "maps.google.com", "استخدم هذه الحقائق فقط"):
             self.assertIn(fact, text)
+        self.assertNotIn("7100012345", text)           # the ad number is NOT in the block by default (safe default): only when the customer asked
+        res = matcher.MatchResult([self.LISTING], 1, "")
+        self.assertIn("7100012345", build_addendum(q.qualify(["ابغى شقة"]), res, None, show_ad_number=True))
 
     def test_no_match_tells_the_model_not_to_invent(self):
         text = self.addendum(q.qualify(["ابغى فيلا"]))

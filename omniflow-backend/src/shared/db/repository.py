@@ -37,7 +37,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Generic, TypeVar
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -95,6 +95,25 @@ class BaseRepository(Generic[ModelT, CreateSchemaT, UpdateSchemaT]):
         self.model = model
         self.session = session
 
+    # ── Tenant scope (defence in depth) ───────────────────────────────────────
+    # RLS is the primary guard, but a database role with BYPASSRLS (the development superuser, a system session) sees every tenant's rows. So every read ALSO carries an explicit
+    # `tenant_id = <the session's tenant>` condition. The tenant comes from the session itself (set by get_tenant_session); a system session has none and is not narrowed.
+    @property
+    def _tenant_id(self) -> uuid.UUID | None:
+        return self.session.info.get("tenant_id")
+
+    def _scope(self, stmt: Any, model: Any = None) -> Any:
+        col = getattr(model if model is not None else self.model, "tenant_id", None)
+        tid = self._tenant_id
+        return stmt.where(col == tid) if tid is not None and col is not None else stmt
+
+    def _message_scope(self) -> Any:
+        """Messages carry no tenant_id of their own: they belong to the tenant of their conversation."""
+        tid = self._tenant_id
+        if tid is None:
+            return true()
+        return Message.conversation_id.in_(select(Conversation.conversation_id).where(Conversation.tenant_id == tid))
+
     # ── READ ──────────────────────────────────────────────────────────────────
 
     async def get(self, pk: uuid.UUID) -> ModelT | None:
@@ -105,7 +124,7 @@ class BaseRepository(Generic[ModelT, CreateSchemaT, UpdateSchemaT]):
         — this is intentional: the caller cannot distinguish "not found" from
         "access denied", which is the desired security behaviour).
         """
-        stmt = select(self.model).where(self._pk_column() == pk)
+        stmt = self._scope(select(self.model).where(self._pk_column() == pk))
         result = await self.session.scalars(stmt)
         return result.first()
 
@@ -142,8 +161,8 @@ class BaseRepository(Generic[ModelT, CreateSchemaT, UpdateSchemaT]):
             filters — {column_name: value} equality conditions
         """
         limit = min(limit, 200)
-        stmt = select(self.model)
-        count_stmt = select(func.count()).select_from(self.model)
+        stmt = self._scope(select(self.model))
+        count_stmt = self._scope(select(func.count()).select_from(self.model))
 
         if filters:
             for col_name, value in filters.items():
@@ -163,9 +182,9 @@ class BaseRepository(Generic[ModelT, CreateSchemaT, UpdateSchemaT]):
 
     async def exists(self, pk: uuid.UUID) -> bool:
         """Return True if a row with this PK is visible to the current tenant."""
-        stmt = select(func.count()).select_from(self.model).where(
+        stmt = self._scope(select(func.count()).select_from(self.model).where(
             self._pk_column() == pk
-        )
+        ))
         count = await self.session.scalar(stmt)
         return (count or 0) > 0
 
@@ -256,11 +275,11 @@ class CustomerRepository(
         Look up a customer by their E.164 phone number.
         Used by the Identity Resolution worker after receiving an inbound event.
         """
-        stmt = select(Customer).where(Customer.unified_phone == unified_phone)
+        stmt = self._scope(select(Customer).where(Customer.unified_phone == unified_phone))
         result = await self.session.scalars(stmt)
         return result.first()
 
-    async def get_by_identity(self, key: str, channel: str | None = None) -> Customer | None:
+    async def get_by_identity(self, key: str, channel: str | None = None, *, tenant_id: uuid.UUID | None = None) -> Customer | None:
         """
         Find a customer by any identity: the messaging contact key (`unified_phone`), the real phone
         (`phone_e164`) or, for Instagram/Messenger, the platform user id stored per channel.
@@ -268,7 +287,10 @@ class CustomerRepository(
         conds = [Customer.unified_phone == key, Customer.phone_e164 == key]
         if channel:
             conds.append(Customer.channel_user_ids[channel].as_string() == key)
-        stmt = select(Customer).where(or_(*conds)).order_by(Customer.created_at).limit(1)
+        stmt = self._scope(select(Customer).where(or_(*conds)))
+        if tenant_id is not None:
+            stmt = stmt.where(Customer.tenant_id == tenant_id)            # an explicit tenant (the one the channel resolved to) is applied even on a session that has none
+        stmt = stmt.order_by(Customer.created_at).limit(1)
         return (await self.session.scalars(stmt)).first()
 
     async def get_or_create_by_phone(
@@ -288,7 +310,7 @@ class CustomerRepository(
         """
         from src.shared.services.bulk_import.phone import is_e164
 
-        existing = await self.get_by_identity(unified_phone, channel)
+        existing = await self.get_by_identity(unified_phone, channel, tenant_id=tenant_id)
         if existing is not None:
             if channel and channel != "whatsapp" and not is_e164(unified_phone) \
                     and (existing.channel_user_ids or {}).get(channel) != unified_phone:
@@ -434,8 +456,8 @@ class ConversationRepository(
         from src.shared.db.models import Customer as CustomerModel
 
         limit = min(limit, 200)
-        stmt = select(Conversation)
-        count_stmt = select(func.count()).select_from(Conversation)
+        stmt = self._scope(select(Conversation))
+        count_stmt = self._scope(select(func.count()).select_from(Conversation))
 
         # ── Standard equality filters (status, etc.) ───────────────────────────
         if filters:
@@ -526,14 +548,13 @@ class ConversationRepository(
             message_limit   — max messages to load (most recent N via subquery).
                               For full history, use the message cursor endpoint.
         """
-        stmt = (
+        stmt = self._scope(
             select(Conversation)
             .where(Conversation.conversation_id == conversation_id)
-            .options(
-                selectinload(Conversation.messages),
-                selectinload(Conversation.customer),
-                selectinload(Conversation.assigned_agent),
-            )
+        ).options(
+            selectinload(Conversation.messages),
+            selectinload(Conversation.customer),
+            selectinload(Conversation.assigned_agent),
         )
         result = await self.session.scalars(stmt)
         return result.first()
@@ -546,7 +567,7 @@ class ConversationRepository(
         Used by the AI worker to resume context after a customer re-engages.
         """
         stmt = (
-            select(Conversation)
+            self._scope(select(Conversation))
             .where(
                 Conversation.customer_id == customer_id,
                 Conversation.status.in_(  # type: ignore[attr-defined]
@@ -580,6 +601,7 @@ class ConversationRepository(
         # Messenger used to be stored as "instagram": adopt such a conversation (same customer, same page-scoped id) instead of starting a second thread.
         accepted = [channel, Channel.INSTAGRAM] if channel == Channel.MESSENGER else [channel]
         stmt = select(Conversation).where(
+            Conversation.tenant_id == tenant_id,                      # the tenant the channel resolved to — never a conversation of another tenant that shares a customer key
             Conversation.customer_id == customer_id,
             Conversation.channel.in_([str(c.value if hasattr(c, "value") else c) for c in accepted]),
             Conversation.platform_conversation_id == platform_conversation_id,
@@ -912,7 +934,7 @@ class ConversationRepository(
         """
         subq = (
             select(Message)
-            .where(Message.conversation_id == conversation_id)
+            .where(Message.conversation_id == conversation_id, self._message_scope())
             .order_by(Message.created_at.desc())  # type: ignore[attr-defined]
             .limit(n)
             .subquery()
@@ -1006,9 +1028,9 @@ class PropertyListingRepository(
         self, rega_ad_number: str
     ) -> PropertyListing | None:
         """Look up a listing by its REGA advertisement number (tenant-scoped)."""
-        stmt = select(PropertyListing).where(
+        stmt = self._scope(select(PropertyListing).where(
             PropertyListing.rega_ad_number == rega_ad_number
-        )
+        ))
         result = await self.session.scalars(stmt)
         return result.first()
 

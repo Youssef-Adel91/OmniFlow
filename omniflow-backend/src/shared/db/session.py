@@ -118,6 +118,8 @@ async def _set_rls_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> None:
     an unvalidated string.
     """
     validated = uuid.UUID(str(tenant_id))
+    # Repositories add an explicit `tenant_id = ...` to their queries from this (RLS alone is not enough on a BYPASSRLS role). A system session is deliberately not narrowed.
+    session.info["tenant_id"] = None if validated == SYSTEM_TENANT_ID else validated
     await session.execute(
         _SET_TENANT_SQL,
         {"guc": RLS_GUC, "tenant_id": str(validated)},

@@ -101,8 +101,8 @@ class DifferenceNotice(unittest.TestCase):
     def test_other_district(self):
         res, n = self.notice({"property_type": "apartment", "district": "التجمع", "budget_max": 1_000_000.0})
         self.assertEqual(res.tier, 3)
-        self.assertEqual(n, "ما لقيت في التجمع، هذا بديل في حي النرجس.")
-        self.assertEqual(self.notice({"property_type": "apartment", "district": "التجمع", "budget_max": 1_000_000.0}, "en")[1], "I couldn't find one in التجمع; this is an alternative in النرجس.")
+        self.assertEqual(n, "حاليًا ما عندنا شي في التجمع بنفس المواصفات، هذي أقرب الخيارات:")           # the fixed sentence (demo polish), written by the code
+        self.assertEqual(self.notice({"property_type": "apartment", "district": "التجمع", "budget_max": 1_000_000.0}, "en")[1], "We don't currently have anything in التجمع with the same specs; these are the closest options:")
 
     def test_other_number_of_rooms(self):
         res, n = self.notice({"property_type": "apartment", "district": "النرجس", "rooms": 4, "budget_max": 1_000_000.0})
@@ -286,7 +286,8 @@ class InvokerRound6(CreditsBase):
         res = matcher.match_cards([card(1, "apartment", "النرجس", 850_000, 3)], {"property_type": "apartment", "district": "التجمع", "budget_max": 1_000_000.0})
         text, _ = await self.go("عندنا شقة في حي النرجس بسعر 850,000 ريال. تحب أرتب لك معاينة؟", customer_text="ابغى شقة في التجمع تحت مليون", match=res,
                                 requested={"property_type": "apartment", "district": "التجمع", "budget_max": 1_000_000.0})
-        self.assertIn("ما لقيت في التجمع، هذا بديل في حي النرجس.", text)
+        self.assertTrue(text.startswith("حاليًا ما عندنا شي في التجمع بنفس المواصفات، هذي أقرب الخيارات:"), text)
+        self.assertIn("شقة في حي النرجس", text)
         self.assertNotRegex(text, r"\d{10}")                                                         # and no ad number
 
     async def test_no_notice_when_the_model_already_said_it_or_the_match_is_exact(self):

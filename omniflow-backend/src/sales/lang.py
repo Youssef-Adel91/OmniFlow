@@ -32,7 +32,7 @@ REPLIES_EN = {
     "service_question": "Good question, and I don't want to give you unconfirmed information. One of our team will confirm the details and contact you about it, and I've handed you over to them now 🤝",
     "service_question_notify": "Good question, and I don't want to give you unconfirmed information. One of our team will confirm the details with you, and I've let them know. Meanwhile I'm still here to help 🤝",
     "pause": "Take your time, and if you need anything I'm here.",
-    "negotiation": "Of course, price and negotiation are handled by one of our advisors. I've noted your request and I'm passing you to them now so they can contact you.",
+    "negotiation": "Understood, price and negotiation are handled by one of our advisors. I've noted your request and I'm passing you to them now so they can contact you.",
 }
 PAUSE_REPLIES_EN = ("Take your time, and if you need anything I'm here.", "No problem, think it over, I'm at your service whenever you like.",
                     "No rush at all, come back to me whenever you're ready.", "Whenever suits you, we're ready when you decide.")

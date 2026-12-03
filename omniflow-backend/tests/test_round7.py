@@ -81,9 +81,7 @@ class RequestedPlace(unittest.TestCase):
         qual = q.qualify(["عايز شقة 2 اوضة في التجمع تحت 2 مليون"], known_districts=["النرجس"])
         res = matcher.match_cards(INVENTORY, qual)
         self.assertEqual(res.listings[0]["district"], "النرجس")
-        notice = matcher.difference_notice(res, qual)
-        self.assertIn("التجمع", notice)
-        self.assertIn("النرجس", notice)
+        self.assertEqual(matcher.difference_notice(res, qual), "حاليًا ما عندنا شي في التجمع بنفس المواصفات، هذي أقرب الخيارات:")
 
     def test_a_bare_alternative_word_from_the_model_is_not_a_statement_of_the_difference(self):
         qual = q.qualify(["عايز شقة في التجمع"], known_districts=["النرجس"])
@@ -143,6 +141,62 @@ class PriceQuestionAfterBudget(unittest.TestCase):
         self.assertFalse(LLMInvokerWorker._contradicts_inventory("The cheapest villa is 1,950,000 SAR, above your budget.", res))
 
 
+# ══ demo polish ═══════════════════════════════════════════════════════════════════════════════════════════════════
+DEMO_SENTENCE = "حاليًا ما عندنا شي في التجمع بنفس المواصفات، هذي أقرب الخيارات:"
+DEMO_REQUEST = "شقة 2 اوضة في التجمع تحت 2 مليون"
+
+
+class DemoPolishPure(unittest.TestCase):
+    def test_the_fixed_sentence_for_a_district_with_nothing_in_it_is_exactly_this(self):
+        qual = q.qualify([DEMO_REQUEST], known_districts=["النرجس", "الياسمين"])
+        res = matcher.match_cards(INVENTORY, qual)
+        self.assertEqual(res.listings[0]["district"], "النرجس")
+        self.assertEqual(matcher.difference_notice(res, qual), DEMO_SENTENCE)
+
+    def test_the_same_sentence_for_a_known_district_that_has_no_match_and_in_english(self):
+        qual = q.qualify(["ابغى شقة في الياسمين"], known_districts=["النرجس", "الياسمين"])
+        res = matcher.match_cards([c for c in INVENTORY if c["district"] != "الياسمين"], qual)
+        self.assertEqual(matcher.difference_notice(res, qual), "حاليًا ما عندنا شي في الياسمين بنفس المواصفات، هذي أقرب الخيارات:")
+        self.assertTrue(matcher.difference_notice(res, qual, lang="en").startswith("We don't currently have anything in الياسمين"))
+
+    def test_he_is_never_asked_which_district_when_he_named_one(self):
+        qual = q.qualify([DEMO_REQUEST], known_districts=["النرجس", "الياسمين"])
+        for asked in ((), ("budget",), ("budget", "purpose")):
+            nxt = q.next_question(qual, already_asked=asked)
+            self.assertTrue(nxt is None or nxt[0] != "district", asked)
+        self.assertEqual(q.next_question(qual)[0], "purpose")          # something else is missing: ask THAT (budget is given here)
+        self.assertEqual(phrasing.drop_district_question("عندنا شقة في النرجس.\nفي أي حي تفضّل؟"), "عندنا شقة في النرجس.")
+        self.assertEqual(phrasing.drop_district_question("عندنا شقة.\nوش ميزانيتك؟"), "عندنا شقة.\nوش ميزانيتك؟")
+
+    def test_negotiation_reply_does_not_start_with_akeed(self):
+        from src.sales import intents
+        self.assertTrue(intents.REPLIES_AR["negotiation"].startswith("تمام، موضوع السعر يتولاه أحد مستشارينا"))
+        for text in (*intents.REPLIES_AR.values(),):
+            pass
+        self.assertNotIn("أكيد", intents.REPLIES_AR["negotiation"])
+        self.assertNotIn("Of course", lang.REPLIES_EN["negotiation"])
+
+    def test_the_booking_confirmation_keeps_its_ad_number_and_is_exempt_from_the_unprompted_check(self):
+        from datetime import datetime, timezone
+        from scripts import eval_bot
+        from src.sales import booking
+
+        for lg in ("ar", "en"):
+            msg = booking.format_confirmation(datetime(2026, 12, 5, 7, 0, tzinfo=timezone.utc), ad_number=AD, lang=lg)
+            self.assertIn(AD, msg)                                                       # still given: required by the regulator
+            self.assertTrue(eval_bot.is_booking_confirmation(msg))
+            if lg == "en":
+                self.assertIn("ad_number_unprompted", phrasing.behaviour_findings(msg, customer_line="2", qual={}, first_contact=False))   # the raw check would raise a false alarm
+            self.assertEqual(eval_bot.scan_reply(msg, customer_line="2", qual={}, first_contact=False), [])
+        self.assertIn("ad_number_unprompted", eval_bot.scan_reply(f"عندنا شقة، رقم إعلان الهيئة {AD}", customer_line="كم السعر", qual={}, first_contact=False))   # anything else is still caught
+
+    def test_dump_rdb_is_not_tracked(self):
+        with open(os.path.join(BACKEND, ".gitignore"), encoding="utf-8") as fh:
+            self.assertIn("dump.rdb", fh.read().split())
+        tracked = subprocess.run(["git", "ls-files", "dump.rdb"], cwd=BACKEND, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(tracked, "")
+
+
 # ══ the whole reply path (worker) ════════════════════════════════════════════════════════════════════════════════
 try:
     from tests.test_credits import CreditsBase, InvokerQuotaTests
@@ -190,8 +244,7 @@ class WorkerReplyPath(CreditsBase):
 
     async def test_a_customer_for_an_unknown_district_is_told_the_property_is_elsewhere_whatever_the_model_says(self):
         out = await self.answer("عايز شقة 2 اوضة في التجمع تحت 2 مليون", "عندنا شقة مميزة بسعر 850,000 ريال وقريبة من الخدمات. تحب أرتب لك معاينة؟")
-        self.assertIn("التجمع", out)
-        self.assertIn("النرجس", out)
+        self.assertTrue(out.startswith(DEMO_SENTENCE), out)
         self.assertIn("850,000", out)
 
     async def test_english_reply_is_tidied(self):
@@ -205,6 +258,19 @@ class WorkerReplyPath(CreditsBase):
         self.assertIn("1,950,000", out)
         self.assertIn("above your budget", out)
         self.assertNotIn("no villa", out.lower())
+
+    async def test_the_demo_request_opens_with_the_fixed_sentence_and_never_asks_which_district(self):
+        out = await self.answer(DEMO_REQUEST, "عندنا شقة مميزة في حي النرجس بسعر 850,000 ريال. في أي حي تفضّل؟ وش ميزانيتك؟")
+        self.assertTrue(out.startswith(DEMO_SENTENCE), out)
+        self.assertEqual(out.count("ما عندنا شي في التجمع"), 1)
+        self.assertNotIn("في أي حي", out)
+        self.assertIn("850,000", out)
+
+    async def test_the_fixed_sentence_is_not_doubled_when_the_model_said_it_too(self):
+        out = await self.answer(DEMO_REQUEST, "ما لقيت في التجمع شي مطابق. عندنا شقة في حي النرجس بسعر 850,000 ريال. تحب أرتب لك معاينة؟")
+        self.assertTrue(out.startswith(DEMO_SENTENCE), out)
+        self.assertNotIn("ما لقيت في التجمع", out)
+        self.assertIn("850,000", out)
 
 
 # ══ 5. local outbound stub ═══════════════════════════════════════════════════════════════════════════════════════

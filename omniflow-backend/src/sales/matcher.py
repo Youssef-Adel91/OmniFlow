@@ -301,12 +301,29 @@ def difference_needles(result: MatchResult, requested: dict[str, Any] | None) ->
     return out
 
 
+NO_DISTRICT_AR = "حاليًا ما عندنا شي في {place} بنفس المواصفات، هذي أقرب الخيارات:"
+NO_DISTRICT_EN = "We don't currently have anything in {place} with the same specs; these are the closest options:"
+
+
+def place_missing(result: MatchResult, requested: dict[str, Any] | None) -> str | None:
+    """The district / place the customer asked for when NONE of the offered listings is in it, else None."""
+    r = requested or {}
+    shown = [str(c.get("district") or "") for c in result.listings if c.get("district")]
+    want = str(r.get("district") or r.get("requested_place") or "").strip()
+    if result.listings and want and shown and not any(want.removeprefix("ال").lower() in d.lower() for d in shown):
+        return want
+    return None
+
+
 def difference_notice(result: MatchResult, requested: dict[str, Any] | None, *, lang: str = "ar") -> str:
     """ONE short sentence saying HOW the offered property differs from what the customer asked for (other district, other number of bedrooms, other type, above the budget).
     Empty when the first listing is exactly what he asked for. Deterministic: built from the match and the recorded request, never from the model."""
     r = requested or {}
     if not result.listings:
         return ""
+    place = place_missing(result, r)
+    if place:                                   # the customer named a district and there is nothing in it: ONE fixed sentence, written here, never by the model
+        return (NO_DISTRICT_EN if lang == "en" else NO_DISTRICT_AR).format(place=place)
     ar_parts: list[str] = []
     en_parts: list[str] = []
     shown_districts = [str(c.get("district") or "") for c in result.listings if c.get("district")]

@@ -594,7 +594,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                     llm_response.text = deterministic or sales_lang.SAFE_FALLBACK_EN
                 elif sales_match is not None and sales_match.listings:
                     # the offered property differs from the request (district / bedrooms / type / above budget): ONE short, deterministic sentence says so
-                    llm_response.text = phrasing.ensure_difference_notice(llm_response.text, sales_matcher.difference_notice(sales_match, sales_requested, lang=L), sales_matcher.difference_needles(sales_match, sales_requested) if L == "ar" else ())
+                    missing_place = sales_matcher.place_missing(sales_match, sales_requested)
+                    llm_response.text = phrasing.ensure_difference_notice(llm_response.text, sales_matcher.difference_notice(sales_match, sales_requested, lang=L),
+                                                                          sales_matcher.difference_needles(sales_match, sales_requested) if L == "ar" else ((missing_place.removeprefix("ال"),) if missing_place else ()),
+                                                                          force=bool(missing_place))
+                    if sales_requested and (sales_requested.get("district") or sales_requested.get("requested_place")):
+                        llm_response.text = phrasing.drop_district_question(llm_response.text)       # he named the district: never ask him which one
                 if claimed:
                     log.warning("llm_invoker_unverified_service_claim", services=claimed)
                     handoff_after_reply = "unverified_service"

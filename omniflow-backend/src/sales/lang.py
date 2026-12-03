@@ -81,10 +81,32 @@ _QUESTION_START = r"(?:Would|Do|Does|Did|Are|Is|Can|Could|Shall|Should|Will|Have
 _STUCK_QUESTION = re.compile(rf"(?<=[\w)])[ \t]+(?={_QUESTION_START}\b[^.!?\n]*\?[ \t]*$)")
 
 
-def tidy_english(text: str, listing_types: Iterable[str] = ()) -> str:
+_ROOMS_AR = re.compile(r"(?<![ء-ي])(\d+)\s*(?:غرف(?:ة|تين)?|غرفتين)(?![ء-ي])")
+_DATA_LABELS = {"price", "location", "area", "size", "bedrooms", "bedroom", "bathrooms", "district", "type", "details", "note", "summary", "viewing", "map", "address", "advertisement number",
+                "ad number", "rega"}
+_LEAD_LABEL = re.compile(r"^(?P<ws>[ \t]*)(?P<w>[A-Za-z][A-Za-z\-' ]{1,28}):[ \t]+(?=\S)")
+
+
+def strip_stray_label(text: str, listing_types: Iterable[str] = (), districts: Iterable[str] = ()) -> str:
+    """An English word + colon at the very start of the reply that is not part of the data («Shuttered: apartment in Narjis…» — the model's slip) is removed. A heading about the listings
+    («Apartments available:» ends the line, handled elsewhere), a type word, a district name and the data labels (Price:, Location:…) stay."""
+    first, nl, rest = (text or "").partition("\n")
+    m = _LEAD_LABEL.match(first)
+    if not m:
+        return text
+    word = m.group("w").strip().lower()
+    known = {TYPE_EN.get(t, str(t)).lower() for t in listing_types} | {PLURAL_EN.get(t, "").lower() for t in listing_types} | {str(d).lower() for d in districts}
+    if word in _DATA_LABELS or word in known or any(k and k in word for k in known):
+        return text
+    return first[m.end():] + nl + rest
+
+
+def tidy_english(text: str, listing_types: Iterable[str] = (), districts: Iterable[str] = ()) -> str:
     """For an English customer, whatever the model wrote: Arabic punctuation (« ، » « ؟ ») becomes ASCII, a heading that names the wrong kind of property («Shops available:» over apartments)
     is corrected (or becomes a neutral one when the listings are of several types), and the closing question goes on a line of its own."""
     out = (text or "").replace("،", ",").replace("؟", "?").replace("؛", ";")
+    out = _ROOMS_AR.sub(lambda m: f"{m.group(1)} bedroom" + ("" if m.group(1) == "1" else "s"), out)           # «3 غرف» in an English reply: «3 bedrooms»
+    out = strip_stray_label(out, listing_types, districts)
     out = re.sub(r"(?<=[A-Za-z]),(?=[A-Za-z])", ", ", out)
     types = [t for t in dict.fromkeys(listing_types) if t]
     if types:

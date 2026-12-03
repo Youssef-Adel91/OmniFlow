@@ -166,6 +166,22 @@ def extract_district(text: str, known: Iterable[str] = ()) -> str | None:
     return None
 
 
+_PLACE_STOP = {norm_text(w) for w in (
+    "الرياض", "جدة", "جده", "الدمام", "مكة", "مكه", "المدينة", "المدينه", "الخبر", "الاسبوع", "الأسبوع", "الشهر", "السنة", "السنه", "المستقبل", "الاخر", "الآخر", "الحدود", "الوقت",
+    "الميزانية", "الميزانيه", "الاقرب", "الأقرب", "الحين", "الان", "الآن", "الصباح", "المساء", "الظهر", "العصر", "الليل", "البداية", "النهاية", "المجمل", "العموم", "الغالب")}
+_PLACE_AFTER_FI = re.compile(r"(?:^|\s)(?:في|فى|ب)\s*(ال[ء-ي]{3,}(?:\s+(?:الخامس|الأول|الاول|الثاني|الثالث|الرابع|السادس|السابع))?)")
+
+
+def extract_requested_place(text: str) -> str | None:
+    """A place the customer asked for that is NOT one of the tenant's districts («في التجمع»): kept apart from `district` (no matching, no score) only so the reply can say the offered
+    property is in another district. Nothing else uses it."""
+    for m in _PLACE_AFTER_FI.finditer((text or "").translate(_AR_DIGITS)):
+        cand = m.group(1).strip()
+        if norm_text(cand.split()[0]) not in _PLACE_STOP:
+            return cand
+    return None
+
+
 def extract_from_text(text: str, known_districts: Iterable[str] = ()) -> dict[str, Any]:
     """Everything this ONE message tells us. Missing = key absent."""
     raw = text or ""
@@ -186,6 +202,10 @@ def extract_from_text(text: str, known_districts: Iterable[str] = ()) -> dict[st
     d = extract_district(raw, known_districts)
     if d:
         out["district"] = d
+    else:
+        place = extract_requested_place(raw)
+        if place:
+            out["requested_place"] = place
     for purpose, words in _PURPOSE.items():
         if _has(norm, words):
             out["purpose"] = purpose

@@ -279,7 +279,7 @@ async def run_job(tenant_id: uuid.UUID, import_id: uuid.UUID) -> None:
                     totals = {"opted_in": 0, "opted_out": 0, **{k: int(v) for k, v in ((job.summary or {}).get("result") or {}).items()}}
                     break
                 state = await s.scalar(select(ImportJob.status).where(ImportJob.import_id == import_id))
-            if state not in ("validated", "failed") or attempt == 5:
+            if state not in ("validated", "failed", "queued") or attempt == 5:       # "queued": the commit became visible between the claim and this read, so retry
                 return
             await asyncio.sleep(0.5)
         table = base._table_from_json(await base.storage.get(rows_key))

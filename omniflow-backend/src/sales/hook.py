@@ -49,7 +49,7 @@ class HookResult:
     english: bool = False                # the customer's language for this turn is English (a bare «1» follows the conversation)
     service_mode: str = ""               # sales.service_question_mode of the office (the invoker follows it for a model answer that promised an unconfirmed service)
     requested: Any = None                # the customer's recorded needs (type / district / rooms / budget): used to say, deterministically, how an alternative differs
-    show_ad_number: bool = True
+    show_ad_number: bool = False          # safe default: the ad number is never shown unless the customer asked (or in the viewing confirmation)
     event: str = ""                      # machine tag for logs / tests: opt_out | injection | other_data | complaint | negotiation | booking_offer | booking_done | ...
 
     @property
@@ -323,7 +323,7 @@ def _greeting_rule(last_text: str | None) -> str:
 
 
 def build_addendum(q: dict[str, Any], match: matcher.MatchResult, ask: tuple[str, str] | None, *, last_text: str | None = None, first_contact: bool = False,
-                   show_ad_number: bool = True, has_appointment: bool = False, english: bool | None = None) -> str:
+                   show_ad_number: bool = False, has_appointment: bool = False, english: bool | None = None) -> str:
     pause = phrasing.is_pause_or_objection(last_text)
     lines = ["=== سياق المبيعات (للاستخدام الداخلي، لا تنسخه حرفيًا للعميل) ===",
              f"ما قاله العميل حتى الآن: {qualification.public_summary(q)}.",
@@ -352,7 +352,9 @@ def build_addendum(q: dict[str, Any], match: matcher.MatchResult, ask: tuple[str
     if match.listings:
         lines.append("- العقارات المذكورة أعلاه هي المتاحة لهذا العميل الآن، ومرتبة بحسب طلبه: اعرضها ولا تقل «هذه الوحدة غير متوفرة» ولا «غير متوفرة في قائمتنا المعتمدة»، "
                      "ولا تعرض أي عقار أو سعر أو نوع آخر غير المذكور أعلاه (حتى لو ورد في مصدر آخر). لا تصف أي عقار بأنه «الوحيد» أو «الوحدة الوحيدة المتوفرة».")
-        if match.tier == 4:
+        if match.tier == 5:
+            lines.append("- هذا أرخص عقار من النوع الذي سأل عنه العميل وهو فوق ميزانيته: اذكر سعره كما هو وقل صراحة إنه فوق ميزانيته، ولا تقل «غير متوفر» ولا «لا يوجد عقار مطابق»، ولا تقترح أغلى منه.")
+        elif match.tier == 4:
             lines.append(f"- كل عقار أعلاه {matcher.OVER_BUDGET_PHRASE}: ابدأ بقول ذلك صراحة، ولا تقترح أي شيء أغلى منه.")
     elif match.reason != "need_info":
         lines.append("- لا يوجد عقار مطابق في المخزون الآن: قل ذلك بصدق (هذه هي الحالة الوحيدة التي تقول فيها إنه غير متوفر) ولا تعرض أي عقار أو سعر.")

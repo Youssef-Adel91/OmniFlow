@@ -330,7 +330,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         sales_addendum: str | None = None
         sales_match = None
         sales_has_ap, sales_requested, sales_service_mode, sales_english = False, None, "", False
-        sales_show_ad = True
+        sales_show_ad = False
         sales_followups = False
         if settings.feature_sales_closing and tier != RoutingTier.HUMAN_ESCALATION:
             from src.sales import hook as sales_hook
@@ -587,15 +587,24 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                                                     districts=sales_matcher.districts_in_block(sales_addendum), first_reply=not earlier,
                                                     keep_ad_numbers=bool(sales_match is not None and sales_show_ad), has_appointment=sales_has_ap,
                                                     only_one_ok=bool(sales_match is not None and sales_match.tier == 1 and len(sales_match.listings) == 1))
+                if customer_en:
+                    llm_response.text = sales_lang.tidy_english(llm_response.text, [c.get("type") for c in (sales_match.listings if sales_match is not None else [])])
                 if customer_en and sales_lang.arabic_dominant(llm_response.text):               # the model answered an English customer in Arabic: never send that
                     log.warning("llm_invoker_reply_language_mismatch")
                     llm_response.text = deterministic or sales_lang.SAFE_FALLBACK_EN
                 elif sales_match is not None and sales_match.listings:
                     # the offered property differs from the request (district / bedrooms / type / above budget): ONE short, deterministic sentence says so
-                    llm_response.text = phrasing.ensure_difference_notice(llm_response.text, sales_matcher.difference_notice(sales_match, sales_requested, lang=L))
+                    llm_response.text = phrasing.ensure_difference_notice(llm_response.text, sales_matcher.difference_notice(sales_match, sales_requested, lang=L), sales_matcher.difference_needles(sales_match, sales_requested) if L == "ar" else ())
                 if claimed:
                     log.warning("llm_invoker_unverified_service_claim", services=claimed)
                     handoff_after_reply = "unverified_service"
+
+            if sales_addendum is not None and not sales_show_ad and not sales_has_ap:
+                # last line of defence, on EVERY path (model answer, safe fallback, deterministic reply): the Hai'a ad number is only for a customer who asks for it or for the viewing confirmation
+                from src.sales import phrasing as _ph
+
+                if not _ph.asks_for_ad_number(event.text_content):
+                    llm_response.text = _ph.strip_ad_numbers(llm_response.text, [c.get("rega_ad_number") for c in (sales_match.listings if sales_match is not None else [])])
 
         total_latency_ms = int((asyncio.get_event_loop().time() - start_ns) * 1000)
 
@@ -918,7 +927,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
 
         from src.sales import matcher as sales_matcher, phrasing
 
-        if match.tier == 1 and sales_matcher.says_unavailable(text):
+        if match.tier in (1, 5) and sales_matcher.says_unavailable(text):          # tier 5 = the cheapest of the asked type, above the budget: «no villa matching your criteria» would be false
             return True
         allowed = sales_matcher.allowed_prices(match)
         for m in _re.finditer(r"(\d[\d,.]*)\s*(?:ريال|ر\.?\s?س|sar|riyal)", (text or "").translate(phrasing._AR_DIGITS), _re.I):

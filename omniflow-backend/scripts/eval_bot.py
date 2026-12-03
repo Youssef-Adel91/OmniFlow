@@ -88,7 +88,7 @@ def scenario_brief(texts: list[str], *, inventory: "matcher.MatchResult | None" 
         result = gate if gate is not None else inventory
     else:
         result = matcher.match_cards(DEMO_LISTINGS if cards is None else cards, qual, require_focus=first, price_question=price_q)
-    return qual, build_addendum(qual, result, ask, last_text=last, first_contact=first), first, result
+    return qual, build_addendum(qual, result, ask, last_text=last, first_contact=first, show_ad_number=phrasing.asks_for_ad_number(last)), first, result
 
 
 def evaluate_offline() -> Report:

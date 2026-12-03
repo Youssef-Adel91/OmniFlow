@@ -115,7 +115,7 @@ async def send_message(recipient_id: str, text: str, *, access_token: str | None
         - Retries 3× on transient 5xx / 429 errors with exponential backoff.
     """
     access_token = access_token or settings.meta_instagram_page_access_token
-    url = f"{_GRAPH_BASE}/{_API_VERSION}/{_MESSAGES_PATH}"
+    url = f"{settings.graph_base_url}/{_API_VERSION}/{_MESSAGES_PATH}"
     payload: dict[str, Any] = {
         "messaging_type": "RESPONSE",
         "recipient": {"id": recipient_id},
@@ -222,7 +222,7 @@ async def send_instagram_comment_reply(
 
 async def _post_comment_reply(path: str, text: str, access_token: str | None) -> dict[str, Any]:
     access_token = access_token or settings.meta_instagram_page_access_token
-    url = f"{_GRAPH_BASE}/{_API_VERSION}/{path}"
+    url = f"{settings.graph_base_url}/{_API_VERSION}/{path}"
 
     async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
         resp = await client.post(
@@ -246,7 +246,7 @@ async def send_private_reply(page_id: str, comment_id: str, text: str, *, access
     Written from Meta's documentation; NOT exercised against live Meta from this repository.
     """
     access_token = access_token or settings.meta_instagram_page_access_token
-    url = f"{_GRAPH_BASE}/{_API_VERSION}/{page_id}/messages"
+    url = f"{settings.graph_base_url}/{_API_VERSION}/{page_id}/messages"
     async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
         resp = await client.post(
             url,
@@ -270,7 +270,7 @@ async def hide_comment(comment_id: str, *, platform: str, hidden: bool = True, a
     """
     access_token = access_token or settings.meta_instagram_page_access_token
     param = "hide" if platform == "instagram" else "is_hidden"
-    url = f"{_GRAPH_BASE}/{_API_VERSION}/{comment_id}"
+    url = f"{settings.graph_base_url}/{_API_VERSION}/{comment_id}"
     async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
         resp = await client.post(url, params={"access_token": access_token, param: "true" if hidden else "false"})
     if resp.status_code == 200:

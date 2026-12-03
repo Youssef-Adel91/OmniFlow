@@ -15,6 +15,7 @@ import re
 from typing import Any, Iterable
 
 _AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
+_TO_AR_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 
 
 def _norm(text: str | None) -> str:
@@ -339,13 +340,15 @@ _DIFFERENCE_MARKERS = ("ما لقيت", "ما لقينا", "ما وجدت", "ل�
                        "couldn't find", "could not find", "no exact", "closest", "alternative", "instead", "different", "above your budget", "not exactly")
 
 
-def ensure_difference_notice(text: str, notice: str) -> str:
+def ensure_difference_notice(text: str, notice: str, needles: Iterable[str] = ()) -> str:
     """When the offered property is NOT what the customer asked for (other district / bedrooms / type, above budget) the reply must say so in one short sentence. If the model already said
     it (any of the markers) nothing is added; otherwise the deterministic `notice` goes first (after a greeting line, if the reply starts with one)."""
     if not notice or not (text or "").strip():
         return text
     folded = text.lower()
-    if any(m.lower() in folded for m in _DIFFERENCE_MARKERS):
+    # the model "said it" only if it names what is different (the district / type the customer asked for): a bare «بديل» or «أقرب» is not a statement, so the rule adds the sentence itself
+    said_it = any(m.lower() in folded for m in _DIFFERENCE_MARKERS) and all(n.lower() in folded for n in needles if n)
+    if said_it:
         return text
     lines = text.split("\n")
     if lines and len(lines[0].split()) <= 4 and re.match(r"(?:و?عليكم|السلام|مرحب|أهل|اهل|هلا|حياك|hello|hi\b|hey|good)", lines[0].strip(), re.I) and len(lines) > 1:
@@ -375,7 +378,9 @@ def fix_type_district(answer: str, districts: Iterable[str]) -> str:
 
 # ── the Hai'a ad number is not for the first reply ───────────────────────────────────────────────────────────────
 _AD_ASK = ("رقم الاعلان", "رقم إعلان", "رقم الإعلان", "رقم الترخيص", "رقم الهيئه", "رقم الهيئة", "ترخيص", "ad number", "advertisement number", "license number", "licence number", "rega")
-_AD_MENTION = re.compile(r"(?:[،,\-–—(]\s*)?(?:رقم\s+(?:إعلان|اعلان|الإعلان|الاعلان)(?:\s+(?:الهيئة|الهيئه))?|ad(?:vertisement)?\s+(?:number|no\.?))\s*:?\s*\d{6,}\s*\)?[،,]?", re.I)
+_AD_LABEL = r"(?:رقم\s+(?:ال)?(?:إعلان|اعلان)(?:\s+(?:ال)?(?:هيئة|هيئه)(?:\s+(?:العامة|العامه)(?:\s+للعقار(?:ات)?)?)?)?(?:\s*\(?\s*(?:ريغا|ريقا|REGA)\s*\)?)?|رقم\s+(?:الترخيص|ترخيص\s+الإعلان)|ad(?:vertisement)?\s+(?:number|no\.?)|rega\s+(?:ad\s+)?(?:number|no\.?)|licen[cs]e\s+(?:number|no\.?))"
+_AD_MENTION = re.compile(r"(?:[،,\-–—(]\s*)?" + _AD_LABEL + r"\s*:?\s*\d{6,}\s*\)?[،,]?", re.I)
+_LEADING_DASH = re.compile(r"(?m)^[ \t]*[—–][ \t]+")
 
 
 def asks_for_ad_number(text: str | None) -> bool:
@@ -383,11 +388,19 @@ def asks_for_ad_number(text: str | None) -> bool:
     return bool(t) and any(_norm(w) in t for w in _AD_ASK)
 
 
-def strip_ad_numbers(answer: str) -> str:
-    """Remove «رقم إعلان الهيئة 7100000001» from a first reply nobody asked it of."""
+def strip_ad_numbers(answer: str, known: Iterable[str] = ()) -> str:
+    """Remove «رقم إعلان الهيئة 7100000001» (any wording of the label) from a reply nobody asked it of. `known` = the ad numbers of the listings the model was given: they are
+    removed wherever they appear, label or not (together with a dash the sentence was hanging on)."""
     out = _AD_MENTION.sub(" ", answer or "")
-    out = re.sub(r"\s+([،,.؟?!])", r"\1", out)
-    return re.sub(r"\s{2,}", " ", out).strip() or answer
+    for n in {str(k) for k in known if k}:
+        digits = [n, n.translate(_TO_AR_DIGITS)]
+        for d in digits:
+            out = re.sub(rf"(?:{_AD_LABEL}\s*:?\s*)?(?<!\d){re.escape(d)}(?!\d)\s*\)?", " ", out, flags=re.I)
+    if out != (answer or ""):
+        out = _LEADING_DASH.sub("", out)
+    out = re.sub(r"[ \t]+([،,.؟?!])", r"\1", out)
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    return out.strip() or answer
 
 
 # ── one question per reply ───────────────────────────────────────────────────────────────────────────────────────

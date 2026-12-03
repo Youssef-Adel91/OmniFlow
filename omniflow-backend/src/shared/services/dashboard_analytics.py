@@ -409,7 +409,7 @@ _AWAITING_SQL = text(
     SELECT c.conversation_id::text AS conversation_id, c.channel, c.status,
            coalesce(nullif(cu.display_name, ''), nullif(cu.whatsapp_profile_name, ''), '') AS name,
            cu.unified_phone AS phone,
-           extract(epoch FROM (now() - coalesce(c.last_message_at, c.created_at)))::bigint AS waiting_seconds
+           extract(epoch FROM (now() - coalesce(c.last_message_at AT TIME ZONE 'UTC', c.created_at)))::bigint AS waiting_seconds
     FROM conversations c JOIN customers cu ON cu.customer_id = c.customer_id
     WHERE c.tenant_id = :t AND c.status IN ('escalated', 'human_active')
       AND (CAST(:ch AS text) IS NULL OR c.channel = CAST(:ch AS text))

@@ -283,6 +283,9 @@ class Settings(BaseSettings):
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_graph_api_version: str = "v21.0"
+    # Where outbound Meta calls go. ONLY for local testing: in development it may point at a local stub (`python -m scripts.outbound_stub`, http://127.0.0.1:9090) so the whole
+    # bot can run end to end with nothing sent to a real customer. Any other value is refused outside development and for a non-local host.
+    meta_graph_base_url: str = "https://graph.facebook.com"
     feature_whatsapp_embedded_signup: bool = False   # OFF until Meta App Review / Tech Provider status is granted; endpoints answer 404 while off
     meta_es_config_id: str = ""                      # Embedded Signup configuration id (Facebook Login for Business); not a secret
     meta_whatsapp_phone_number_id: str = ""
@@ -500,6 +503,22 @@ class Settings(BaseSettings):
     rate_limit_webhook_per_min: int = 300
     rate_limit_api_per_min: int = 300         # per bearer token per minute (generous: an import wizard alone polls 40/min); nginx limit_req is the strict layer
     rate_limit_llm_per_min: int = 60
+
+    @model_validator(mode="after")
+    def validate_graph_base_url(self) -> "Settings":
+        """The Graph base URL carries every tenant's access token: it may differ from Meta's only in development and only for a local host."""
+        base = self.meta_graph_base_url.strip().rstrip("/")
+        if base != "https://graph.facebook.com":
+            from urllib.parse import urlparse
+
+            host = (urlparse(base).hostname or "").lower()
+            if self.app_env != "development" or host not in ("localhost", "127.0.0.1", "::1"):
+                raise ValueError("META_GRAPH_BASE_URL may only be changed in development, to a local stub (localhost / 127.0.0.1)")
+        return self
+
+    @property
+    def graph_base_url(self) -> str:
+        return self.meta_graph_base_url.strip().rstrip("/")
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":

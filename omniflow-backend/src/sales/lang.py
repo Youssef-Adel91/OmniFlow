@@ -4,6 +4,7 @@ Pure: no I/O."""
 from __future__ import annotations
 
 import re
+from typing import Iterable
 
 _ARABIC = re.compile(r"[؀-ۿݐ-ݿࢠ-ࣿ]")
 _LATIN = re.compile(r"[A-Za-z]")
@@ -71,3 +72,28 @@ def arabic_dominant(answer: str | None) -> bool:
     a = answer or ""
     ar, la = len(_ARABIC.findall(a)), len(_LATIN.findall(a))
     return ar > la
+
+
+# ── deterministic tidy-up of an ENGLISH reply ────────────────────────────────────────────────────────────────────
+PLURAL_EN = {"apartment": "Apartments", "villa": "Villas", "land": "Land plots", "office": "Offices", "commercial": "Commercial units", "warehouse": "Warehouses", "daily_rental": "Daily rentals"}
+_HEADING_EN = re.compile(r"(?im)^[ \t]*(?P<h>[A-Za-z][A-Za-z ]{2,30}?)[ \t]+(?:available|options|listings)[ \t]*:[ \t]*$")
+_QUESTION_START = r"(?:Would|Do|Does|Did|Are|Is|Can|Could|Shall|Should|Will|Have|Which|What|When|Where|Who|How|Want|Interested)"
+_STUCK_QUESTION = re.compile(rf"(?<=[\w)])[ \t]+(?={_QUESTION_START}\b[^.!?\n]*\?[ \t]*$)")
+
+
+def tidy_english(text: str, listing_types: Iterable[str] = ()) -> str:
+    """For an English customer, whatever the model wrote: Arabic punctuation (« ، » « ؟ ») becomes ASCII, a heading that names the wrong kind of property («Shops available:» over apartments)
+    is corrected (or becomes a neutral one when the listings are of several types), and the closing question goes on a line of its own."""
+    out = (text or "").replace("،", ",").replace("؟", "?").replace("؛", ";")
+    out = re.sub(r"(?<=[A-Za-z]),(?=[A-Za-z])", ", ", out)
+    types = [t for t in dict.fromkeys(listing_types) if t]
+    if types:
+        correct = PLURAL_EN.get(types[0], "Properties") if len(types) == 1 else "Properties"
+
+        def heading(m: re.Match) -> str:
+            h = m.group("h").strip().lower()
+            ok = {PLURAL_EN.get(t, "").lower() for t in types} | {"properties", "listings", "options"} | {TYPE_EN.get(t, t).lower() for t in types}
+            return m.group(0) if h in ok else f"{correct} available:"
+
+        out = _HEADING_EN.sub(heading, out)
+    return _STUCK_QUESTION.sub("\n", out)

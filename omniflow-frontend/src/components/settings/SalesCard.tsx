@@ -57,6 +57,13 @@ export default function SalesCard() {
       <fieldset disabled={!value.enabled} className="space-y-3 disabled:opacity-60">
         <label className="flex items-center gap-3 text-sm text-gray-100"><input type="checkbox" checked={value.ask_questions} onChange={(e) => set("ask_questions", e.target.checked)} />طرح أسئلة التأهيل (سؤال واحد في كل مرة)</label>
         {value.ask_questions && num("max_questions", "أقصى عدد أسئلة لكل محادثة", 0, 8)}
+        <label className="block text-sm text-gray-100" htmlFor="sales-service-mode">عند سؤال العميل عن خدمة غير مؤكدة (تمويل، نقل ملكية…)
+          <select id="sales-service-mode" value={value.service_question_mode ?? "confirm_and_notify"} onChange={(e) => set("service_question_mode", e.target.value as "confirm_and_notify" | "handoff_and_stop")}
+            className="mt-1 block w-full rounded-lg bg-[#0A0F1C] border border-white/15 px-3 py-2 text-sm">
+            <option value="confirm_and_notify">يجيب بأن الموظف سيؤكد، ويبلّغ الموظف، ويبقى المساعد نشطًا (الافتراضي)</option>
+            <option value="handoff_and_stop">يحوّل المحادثة للموظف ويتوقف المساعد</option>
+          </select>
+        </label>
         <label className="flex items-center gap-3 text-sm text-gray-100"><input type="checkbox" checked={value.booking_enabled} onChange={(e) => set("booking_enabled", e.target.checked)} />حجز المعاينات داخل المحادثة</label>
         {value.booking_enabled && (
           <div className="space-y-3 ps-6">

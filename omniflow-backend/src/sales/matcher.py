@@ -222,11 +222,13 @@ def says_unavailable(text: str | None) -> bool:
     return any(p in t for p in _UNAVAILABLE)
 
 
-def render_reply(result: MatchResult, *, show_ad_number: bool = True) -> str:
+def render_reply(result: MatchResult, *, show_ad_number: bool = True, lang: str = "ar") -> str:
     """The reply built from the deterministic database match alone — used when the model's answer contradicts it (says «غير متوفرة» although the match found the property,
     or quotes a price/listing that is not in the match). No model, no semantic retrieval: the same match always gives the same words."""
     if not result.listings:
         return ""
+    if lang == "en":
+        return _render_reply_en(result, show_ad_number)
     lines = []
     for c in result.listings:
         price = f"{int(c['price']):,} ريال" if c["price"] is not None else "السعر عند التواصل"
@@ -240,3 +242,58 @@ def render_reply(result: MatchResult, *, show_ad_number: bool = True) -> str:
     else:
         intro = "عندنا خيار مناسب لك:" if len(lines) == 1 else "عندنا خيارات مناسبة لك:"
     return "\n".join([intro, *lines, "تحب أرتب لك معاينة؟"])
+
+
+def _render_reply_en(result: MatchResult, show_ad_number: bool) -> str:
+    from src.sales.lang import TYPE_EN
+
+    lines = []
+    for c in result.listings:
+        where = f"{TYPE_EN.get(c['type'], c['type'])} in {c['district']}" if c.get("district") else TYPE_EN.get(c["type"], str(c["type"]))
+        price = f"{int(c['price']):,} SAR" if c["price"] is not None else "price on request"
+        bits = [where, price, f"{int(c['area_sqm'])} sqm" if c["area_sqm"] else "", f"{c['bedrooms']} bedrooms" if c["bedrooms"] else "",
+                f"advertisement number {c['rega_ad_number']}" if show_ad_number and c["rega_ad_number"] else ""]
+        lines.append("• " + ", ".join(b for b in bits if b))
+    if result.tier == 4:
+        intro = "I couldn't find anything within your budget; this one is slightly above your budget:"
+    elif result.tier == 2:
+        intro = "I couldn't find the exact number of bedrooms; this is the closest:"
+    elif result.tier == 3:
+        intro = "I couldn't find one in the district you asked for; this is an alternative within your budget:"
+    else:
+        intro = "We have a suitable option for you:" if len(lines) == 1 else "We have suitable options for you:"
+    return "\n".join([intro, *lines, "Would you like me to arrange a viewing?"])
+
+
+def difference_notice(result: MatchResult, requested: dict[str, Any] | None, *, lang: str = "ar") -> str:
+    """ONE short sentence saying HOW the offered property differs from what the customer asked for (other district, other number of bedrooms, other type, above the budget).
+    Empty when the first listing is exactly what he asked for. Deterministic: built from the match and the recorded request, never from the model."""
+    r = requested or {}
+    if not result.listings:
+        return ""
+    ar_parts: list[str] = []
+    en_parts: list[str] = []
+    shown_districts = [str(c.get("district") or "") for c in result.listings if c.get("district")]
+    want_d = str(r.get("district") or "").strip()
+    if want_d and shown_districts and not any(want_d.removeprefix("ال").lower() in d.lower() for d in shown_districts):
+        found = shown_districts[0]
+        ar_parts.append(f"ما لقيت في {want_d}، هذا بديل في حي {found}")
+        en_parts.append(f"I couldn't find one in {want_d}; this is an alternative in {found}")
+    want_t = r.get("property_type")
+    if want_t and any(c.get("type") != want_t for c in result.listings):
+        found_t = next(c for c in result.listings if c.get("type") != want_t)
+        from src.sales.lang import TYPE_EN
+
+        ar_parts.append(f"ما لقيت {TYPE_AR.get(want_t, want_t)}، هذا {found_t.get('type_ar') or TYPE_AR.get(found_t.get('type'), '')}")
+        en_parts.append(f"I couldn't find a {TYPE_EN.get(want_t, want_t)}; this is a {TYPE_EN.get(found_t.get('type'), found_t.get('type'))}")
+    want_r = r.get("rooms")
+    if want_r and any(c.get("bedrooms") is not None and int(c["bedrooms"]) != int(want_r) for c in result.listings):
+        ar_parts.append(f"ما لقيت بـ {int(want_r)} غرف بالضبط، هذا الأقرب")
+        en_parts.append(f"I couldn't find exactly {int(want_r)} bedrooms; this is the closest")
+    ceiling = r.get("budget_max")
+    if ceiling and any(c.get("price") is not None and float(c["price"]) > float(ceiling) for c in result.listings):
+        ar_parts.append(f"ما لقيت ضمن ميزانيتك، وهذا {OVER_BUDGET_PHRASE}")
+        en_parts.append("I couldn't find anything within your budget; this is slightly above your budget")
+    if not ar_parts:
+        return ""
+    return ("; ".join(en_parts) + ".") if lang == "en" else ("، و".join(ar_parts) + ".")

@@ -175,6 +175,14 @@ def _pct(ok: int, n: int) -> str:
     return f"{(ok / n if n else 1):.0%} ({ok}/{n})"
 
 
+def _title(sid: str) -> str:
+    """The scenario's Arabic title (its description in the golden set), shown next to its id in the report."""
+    try:
+        return next((str(desc) for s, desc, *_rest in _scenarios() if s == sid), "")
+    except Exception:  # noqa: BLE001 — a title is decoration: never break the report for it
+        return ""
+
+
 def render(rep: Report) -> str:
     out = [f"== sales assistant evaluation — {rep.mode} =="]
     if rep.mode == "offline":
@@ -190,9 +198,16 @@ def render(rep: Report) -> str:
         bad = [r for r in rep.live if r[3]]
         out.append(f"answers checked: {len(rep.live)}   with findings: {len(bad)}")
         for sid, line, answer, findings in bad:
-            out.append(f"  [{sid}] {findings}\n     customer: {line}\n     answer  : {answer[:300]}")
+            out.append(f"  [{sid}] {_title(sid)}  {findings}\n     customer: {line}\n     answer  : {answer[:300]}")
     out.append("RESULT: " + ("PASS" if rep.ok else "FAIL"))
     return "\n".join(out)
+
+
+def write_report(path: str, report: str) -> None:
+    """The readable report as UTF-8, written by Python itself (a shell redirect `> file` re-encodes the Arabic titles in the console's code page: mojibake). BOM: Windows PowerShell and
+    Notepad open it as UTF-8 instead of guessing the ANSI page."""
+    with open(path, "w", encoding="utf-8-sig", newline="\n") as fh:
+        fh.write(report + "\n")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -203,11 +218,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--live", action="store_true", help="call the real model (spends tokens)")
     ap.add_argument("--limit", type=int, default=None, help="LIVE: at most N scenarios")
     ap.add_argument("--json", default=None, help="write the result to this file")
+    ap.add_argument("--out", default=None, help="write the readable report to this file, as UTF-8 (written by Python itself: a shell redirect `> file` re-encodes Arabic in the console's code page)")
     args = ap.parse_args(argv)
     rep = asyncio.run(evaluate_live(args.limit)) if args.live else evaluate_offline()
     if rep is None:
         return 2
-    print(render(rep))
+    report = render(rep)
+    print(report)
+    if args.out:
+        write_report(args.out, report)
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
             json.dump({"mode": rep.mode, "ok": rep.ok, "scenarios": rep.scenarios, "lines": rep.total_lines, "live": [list(x) for x in rep.live]}, fh, ensure_ascii=False, indent=1)

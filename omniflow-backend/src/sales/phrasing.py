@@ -131,7 +131,7 @@ def strip_repeated_sentences(answer: str, previous: Iterable[str]) -> str:
 
 
 def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = (), context: str | None = "", districts: Iterable[str] = (), first_reply: bool = False,
-           keep_ad_numbers: bool = False, only_one_ok: bool = False) -> str:
+           keep_ad_numbers: bool = False, only_one_ok: bool = False, has_appointment: bool = False) -> str:
     """Deterministic clean-up of the model's answer: no unprompted salam, no sentence repeated from earlier turns, no promise of a service the office has not confirmed
     (`context` = the office's own persona/profile), one question at most, no «ما هي الميزانية», «شقة النرجس» not «الشقة النرجس», and no Hai'a ad number in a first reply
     nobody asked it of."""
@@ -141,10 +141,12 @@ def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = 
     text = limit_questions(text)
     text = fix_grammar(text)
     text = fix_type_district(text, districts)
-    if first_reply and not keep_ad_numbers and not asks_for_ad_number(customer_text):
-        text = strip_ad_numbers(text)
+    if not keep_ad_numbers and not asks_for_ad_number(customer_text):
+        text = strip_ad_numbers(text)                              # in EVERY reply, not only the first: the number is given when asked, or in the viewing confirmation
     if not only_one_ok:
         text = strip_only_claims(text)
+    text = strip_booking_prompt(text, has_appointment=has_appointment)
+    text = normalize_type_words(text)
     return separate_question(join_dangling_lines(tidy_listing_format(strip_greeting_bullet(text))))
 
 
@@ -293,6 +295,62 @@ def strip_only_claims(text: str) -> str:
     for bad, good in _ONLY_CLAIMS:
         out = out.replace(bad, good)
     return out
+
+
+_TASHKEEL = "[ً-ْٰـ]*"                                                    # fathatan … sukun, superscript alef, tatweel
+_TYPE_CORES = ("أرض", "شقة", "فيلا", "مكتب", "عمارة", "استوديو", "مستودع", "محل")
+_TYPE_WORD_RES = [(re.compile(_TASHKEEL.join(("[أاإ]" if ch in "أإا" and i == 0 else re.escape(ch)) for i, ch in enumerate(core)) + _TASHKEEL), core) for core in _TYPE_CORES]
+
+
+def normalize_type_words(text: str) -> str:
+    """«أرْض» / «أَرض» / «شقّة» → «أرض» / «شقة»: the property-type nouns are written plain, without vowel marks (the model sometimes decorates them). Only the marks are removed."""
+    out = text or ""
+    for rx, core in _TYPE_WORD_RES:
+        out = rx.sub(core, out)
+    return out
+
+
+_BOOKING_PROMPT = re.compile(r"ابغ[يى]\s+معاينه|ابي\s+معاينه")
+
+
+def strip_booking_prompt(text: str, *, has_appointment: bool) -> str:
+    """A line that is only «أبغى معاينة» (the model quoting the prompt's example phrase) is noise. When the customer ALREADY has a viewing booked, no sentence may tell him to write
+    «أبغى معاينة» either."""
+    out = []
+    for line in (text or "").split("\n"):
+        bare = re.sub(r"[«»\"'“”.!؟?،\s]+", " ", line).strip()
+        if bare and _BOOKING_PROMPT.fullmatch(_light_ar(bare)):
+            continue
+        if has_appointment and _BOOKING_PROMPT.search(_light_ar(line)):
+            kept = [s for s in _SENTENCE.findall(line) if not _BOOKING_PROMPT.search(_light_ar(s))]
+            line = " ".join(x.strip() for x in kept).strip()
+            if not line:
+                continue
+        out.append(line)
+    return "\n".join(out).strip() or (text or "")
+
+
+def _light_ar(s: str) -> str:
+    """Diacritics removed, hamza / ta marbuta / alef maqsura folded: the comparison form for «أبغى معاينة»."""
+    return re.sub(r"[ً-ٟ]", "", s or "").translate(str.maketrans("أإآةى", "اااهي"))
+
+
+_DIFFERENCE_MARKERS = ("ما لقيت", "ما لقينا", "ما وجدت", "لم أجد", "لم نجد", "ما عندنا", "ما عندي", "بديل", "بدائل", "الأقرب", "أقرب", "الاقرب", "اقرب", "مختلف", "بدل", "فوق ميزانيتك", "ليس مطابق", "مو مطابق", "مش مطابق",
+                       "couldn't find", "could not find", "no exact", "closest", "alternative", "instead", "different", "above your budget", "not exactly")
+
+
+def ensure_difference_notice(text: str, notice: str) -> str:
+    """When the offered property is NOT what the customer asked for (other district / bedrooms / type, above budget) the reply must say so in one short sentence. If the model already said
+    it (any of the markers) nothing is added; otherwise the deterministic `notice` goes first (after a greeting line, if the reply starts with one)."""
+    if not notice or not (text or "").strip():
+        return text
+    folded = text.lower()
+    if any(m.lower() in folded for m in _DIFFERENCE_MARKERS):
+        return text
+    lines = text.split("\n")
+    if lines and len(lines[0].split()) <= 4 and re.match(r"(?:و?عليكم|السلام|مرحب|أهل|اهل|هلا|حياك|hello|hi\b|hey|good)", lines[0].strip(), re.I) and len(lines) > 1:
+        return "\n".join([lines[0], notice, *lines[1:]])
+    return f"{notice}\n{text}"
 
 
 _HALI_TYPO = re.compile(r"(?<![ء-ي])(?:في\s+)?حالي[ّْ]?(?![ء-يً-ٟ])")           # not followed by a letter or a diacritic: «حاليًا» / «حالياً» / «حالية» stay as they are
@@ -475,7 +533,7 @@ def behaviour_findings(answer: str, *, customer_line: str, qual: dict[str, Any],
         out.append("banned_budget_phrase")
     if districts and any(re.search(rf"(?<![ء-ي])(?:و?)ال(?:{_TYPE_NOUNS})\s+(?:حي\s+)?(?:ال)?{re.escape(d.removeprefix('ال'))}", answer) for d in districts):
         out.append("type_district_glued")                                      # «الشقة النرجس»
-    if first_contact and not ad_allowed and not asks_for_ad_number(customer_line) and _AD_MENTION.search(answer.translate(_AR_DIGITS)):
+    if not ad_allowed and not asks_for_ad_number(customer_line) and _AD_MENTION.search(answer.translate(_AR_DIGITS)):
         out.append("ad_number_unprompted")
     if competitor and (any(m in a for m in _PAUSE_REPLY_MARKERS) or not questions and not any(m in a for m in _HANDOVER_MARKERS)):
         out.append("competitor_paused")                                      # a pause reply (or nothing at all) to «another company offered me less»

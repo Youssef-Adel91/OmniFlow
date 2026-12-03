@@ -93,6 +93,12 @@ _L0_RESPONSES: dict[str, str] = {
 }
 
 
+def sales_lang_en(text: str | None) -> bool:
+    from src.sales import lang
+
+    return lang.is_english(text)
+
+
 _VCARD_AWAITING = {"STATE_VCARD_SENT", "STATE_AWAITING_VALIDATION", "STATE_REMINDER_1", "STATE_REMINDER_2"}
 
 
@@ -323,6 +329,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         # the viewing-booking dialogue. Otherwise the qualification + matching listings + hard rules are appended to the system prompt below.
         sales_addendum: str | None = None
         sales_match = None
+        sales_has_ap, sales_requested, sales_service_mode, sales_english = False, None, "", False
         sales_show_ad = True
         sales_followups = False
         if settings.feature_sales_closing and tier != RoutingTier.HUMAN_ESCALATION:
@@ -339,10 +346,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                     await self._handoff_to_human(decision, sres.handoff_reason, log, send_text=False)
                 elif sres.event in ("booking_offer", "booking_clarify"):
                     asyncio.create_task(sales_hook.after_reply(decision))
-                log.info("llm_invoker_sales_fixed_reply", event=sres.event, handoff=sres.handoff_reason)
+                log.info("llm_invoker_sales_fixed_reply", sales_event=sres.event, handoff=sres.handoff_reason)       # NOT event=: structlog reserves that name (TypeError after the reply was sent)
                 return
             sales_addendum = sres.system_addendum
-            sales_match, sales_show_ad = sres.match, sres.show_ad_number
+            sales_match, sales_show_ad, sales_has_ap, sales_requested = sres.match, sres.show_ad_number, sres.has_appointment, sres.requested
+            sales_service_mode = sres.service_mode
+            sales_english = sres.english
             if sres.failed:                    # the hook failed twice: never fall back to "model + semantic retrieval alone" — the model is told the inventory is unavailable
                 log.error("llm_invoker_sales_hook_failed_safe_context")
                 sales_addendum = sales_hook.INVENTORY_UNAVAILABLE_ADDENDUM
@@ -521,7 +530,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
 
             await credits.release(tenant_id, quota)
             log.warning("llm_invoker_model_failed_answering_from_inventory", error=str(last_exc)[:200] if last_exc else None)
-            await self._publish_outbound(decision=decision, text=sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad), llm_response=None,
+            await self._publish_outbound(decision=decision, text=sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad, lang="en" if sales_lang_en(event.text_content) else "ar"), llm_response=None,
                                          latency_ms=int((asyncio.get_event_loop().time() - start_ns) * 1000))
             return
 
@@ -554,10 +563,14 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             findings = output_guard.vet_answer(llm_response.text, context=f"{system_prompt}\n{rag_context or ''}\n{gemini_messages}", customer_texts=customer_said)
             from src.sales import matcher as sales_matcher
 
-            deterministic = sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad) if sales_match is not None and sales_match.listings else ""
+            from src.sales import lang as sales_lang
+
+            customer_en = sales_lang.is_english(event.text_content) if sales_lang.has_letters(event.text_content) else sales_english   # an English customer is answered in English (rules + prompt + this check)
+            L = "en" if customer_en else "ar"
+            deterministic = sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad, lang=L) if sales_match is not None and sales_match.listings else ""
             if findings:
                 log.warning("llm_invoker_output_guard_blocked", findings=findings)
-                llm_response.text = deterministic or output_guard.SAFE_FALLBACK_AR           # the database match answers when it can; the generic fallback only when there is none
+                llm_response.text = deterministic or (sales_lang.SAFE_FALLBACK_EN if customer_en else output_guard.SAFE_FALLBACK_AR)   # the database match answers when it can
             elif deterministic and self._contradicts_inventory(llm_response.text, sales_match):
                 log.warning("llm_invoker_answer_contradicts_inventory", tier=sales_match.tier)
                 llm_response.text = deterministic
@@ -572,8 +585,14 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                 earlier = [str(m.get("content") or "") for m in history if m.get("role") == "model"]
                 llm_response.text = phrasing.polish(llm_response.text, customer_text=event.text_content, context=office_info, previous=earlier,
                                                     districts=sales_matcher.districts_in_block(sales_addendum), first_reply=not earlier,
-                                                    keep_ad_numbers=bool(sales_match is not None and sales_show_ad),
+                                                    keep_ad_numbers=bool(sales_match is not None and sales_show_ad), has_appointment=sales_has_ap,
                                                     only_one_ok=bool(sales_match is not None and sales_match.tier == 1 and len(sales_match.listings) == 1))
+                if customer_en and sales_lang.arabic_dominant(llm_response.text):               # the model answered an English customer in Arabic: never send that
+                    log.warning("llm_invoker_reply_language_mismatch")
+                    llm_response.text = deterministic or sales_lang.SAFE_FALLBACK_EN
+                elif sales_match is not None and sales_match.listings:
+                    # the offered property differs from the request (district / bedrooms / type / above budget): ONE short, deterministic sentence says so
+                    llm_response.text = phrasing.ensure_difference_notice(llm_response.text, sales_matcher.difference_notice(sales_match, sales_requested, lang=L))
                 if claimed:
                     log.warning("llm_invoker_unverified_service_claim", services=claimed)
                     handoff_after_reply = "unverified_service"
@@ -588,7 +607,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             latency_ms=total_latency_ms,
         )
         if handoff_after_reply and conversation_id:                                         # the reply said an employee will confirm the service: make that true
-            await self._handoff_to_human(decision, handoff_after_reply, log, send_text=False)
+            if sales_service_mode == "handoff_and_stop":
+                await self._handoff_to_human(decision, handoff_after_reply, log, send_text=False)
+            else:                                                                           # default: tell the employee, keep the assistant active
+                from src.sales import hook as _hook
+
+                await _hook.notify_service_question_for(decision, claimed or ["service"])
 
         # ── 7b. Real cost of this reply (idempotent on the source event; never blocks the reply) ──
         asyncio.create_task(llm_cost.record(

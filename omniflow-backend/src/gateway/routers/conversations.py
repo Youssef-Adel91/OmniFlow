@@ -809,7 +809,7 @@ async def _publish_sse_event(
         await redis.publish(channel, payload)
     except Exception as exc:
         # Non-fatal — the HTTP response is already formed; SSE is best-effort
-        logger.warning("sse_publish_failed", event=event_type, error=str(exc))
+        logger.warning("sse_publish_failed", sse_event=event_type, error=str(exc))
 
 
 async def _resolve_tenant_from_request(

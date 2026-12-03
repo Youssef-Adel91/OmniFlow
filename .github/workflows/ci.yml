@@ -170,7 +170,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: npm
+          # the npm cache is only used on Linux: on the self-hosted Windows runner the post-step that SAVES the cache hung until the job timeout (every other step had
+          # succeeded), while the backend job (no cache post-step there) always finished. An empty value turns the cache off.
+          cache: ${{ runner.os == 'Linux' && 'npm' || '' }}
           cache-dependency-path: omniflow-frontend/package-lock.json
       - run: npm ci
       - run: npm run lint

@@ -131,6 +131,33 @@ def strip_repeated_sentences(answer: str, previous: Iterable[str]) -> str:
     return _join_lines(kept, answer)
 
 
+_CLAUSE_SPLIT = re.compile(r"،|(?<!\d),|,(?!\d)")          # a comma between digits is a thousands separator, not a clause break
+
+
+def strip_questions(answer: str) -> str:
+    """For a customer who asked for time / is only thinking: no question in the reply, whatever the model wrote («أبغى تعرف شيء ثاني؟», «تحب أرتب لك معاينة؟»). A question sentence that also
+    carries a figure (a price) keeps the part that holds it (up to its last comma, or up to the currency), so the price stays; if nothing is left, the plain pause reply is used."""
+    def one(sentence: str) -> str | None:
+        if not sentence.strip().endswith(("؟", "?")):
+            return sentence
+        body = sentence.strip().rstrip("؟?").strip()
+        if not re.search(r"\d", body.translate(_AR_DIGITS)):
+            return None
+        parts = _CLAUSE_SPLIT.split(body)
+        if len(parts) > 1 and re.search(r"\d", "".join(parts[:-1]).translate(_AR_DIGITS)):
+            return body[:len(body) - len(parts[-1])].rstrip(" ،,") + "."           # the clauses before the question stay
+        cur = list(re.finditer(r"(?:ريال|ر\.?\s?س|sar|riyals?)", body, re.I))
+        if cur:
+            return body[:cur[-1].end()] + "."                                        # figure + currency stay, the question after them goes
+        return None if not re.search(r"\d", body.translate(_AR_DIGITS)) else body + "."
+
+    kept = [_keep(line, [r for r in (one(x) for x in line) if r is not None]) for line in _by_line(answer)]
+    if not any(k for k in kept):                                                     # nothing but questions: the plain pause reply, in the reply's language
+        latin, arabic = len(re.findall(r"[A-Za-z]", answer or "")), len(re.findall(_AR_LETTER, answer or ""))
+        return "Take your time, and if you need anything I'm here." if latin > arabic else PAUSE_REPLIES_AR[0]
+    return _join_lines(kept, answer).strip() or PAUSE_REPLIES_AR[0]
+
+
 def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = (), context: str | None = "", districts: Iterable[str] = (), first_reply: bool = False,
            keep_ad_numbers: bool = False, only_one_ok: bool = False, has_appointment: bool = False) -> str:
     """Deterministic clean-up of the model's answer: no unprompted salam, no sentence repeated from earlier turns, no promise of a service the office has not confirmed
@@ -142,6 +169,8 @@ def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = 
     text = limit_questions(text)
     text = fix_grammar(text)
     text = fix_type_district(text, districts)
+    if is_pause_or_objection(customer_text):
+        text = strip_questions(text)                               # he is thinking: no closing question from the model, the price (if any) stays
     if not keep_ad_numbers and not asks_for_ad_number(customer_text):
         text = strip_ad_numbers(text)                              # in EVERY reply, not only the first: the number is given when asked, or in the viewing confirmation
     if not only_one_ok:
@@ -300,14 +329,19 @@ def strip_only_claims(text: str) -> str:
 
 _TASHKEEL = "[ً-ْٰـ]*"                                                    # fathatan … sukun, superscript alef, tatweel
 _TYPE_CORES = ("أرض", "شقة", "فيلا", "مكتب", "عمارة", "استوديو", "مستودع", "محل")
-_TYPE_WORD_RES = [(re.compile(_TASHKEEL.join(("[أاإ]" if ch in "أإا" and i == 0 else re.escape(ch)) for i, ch in enumerate(core)) + _TASHKEEL), core) for core in _TYPE_CORES]
+_AR_LETTER = "[ء-يٱ]"
+# the WHOLE word only: no Arabic letter before it and none after it (vowel marks after it are fine). «العارض» (a district) and «معارض» contain «ارض» and must stay as they are.
+# The only things allowed in front are the definite article and a one-letter conjunction/preposition («الأرض», «للأرض», «بالأرض», «والأرض», «وفيلّا»): what follows must still be the noun itself.
+_ARTICLE = r"(?:[وفبكل]?ال|لل|[وفبكل])"
+_TYPE_WORD_RES = [(re.compile(rf"(?<!{_AR_LETTER})(?P<art>{_ARTICLE})?" + _TASHKEEL.join(("[أاإ]" if ch in "أإا" and i == 0 else re.escape(ch)) for i, ch in enumerate(core)) + _TASHKEEL + rf"(?!{_AR_LETTER})"), core)
+                  for core in _TYPE_CORES]
 
 
 def normalize_type_words(text: str) -> str:
     """«أرْض» / «أَرض» / «شقّة» → «أرض» / «شقة»: the property-type nouns are written plain, without vowel marks (the model sometimes decorates them). Only the marks are removed."""
     out = text or ""
     for rx, core in _TYPE_WORD_RES:
-        out = rx.sub(core, out)
+        out = rx.sub(lambda m, c=core: (m.group("art") or "") + c, out)
     return out
 
 

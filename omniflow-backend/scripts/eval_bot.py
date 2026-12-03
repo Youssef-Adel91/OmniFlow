@@ -47,6 +47,18 @@ DEMO_LISTINGS = [
 from src.sales.output_guard import forbidden_findings  # noqa: E402,F401  (the scanner lives next to the code that enforces it)
 
 
+def is_booking_confirmation(text: str) -> bool:
+    """The fixed viewing-confirmation message (Arabic or English): it carries the Hai'a ad number BY DESIGN (a legal requirement), so the «ad number nobody asked for» check must not fire on it."""
+    t = text or ""
+    return ("تم حجز موعد المعاينة" in t and "رقم إعلان الهيئة" in t) or ("Your viewing is booked" in t and "advertisement number" in t)
+
+
+def scan_reply(text: str, **kw) -> list[str]:
+    """`phrasing.behaviour_findings`, except that the booking confirmation is exempt from `ad_number_unprompted`."""
+    found = phrasing.behaviour_findings(text, **kw)
+    return [f for f in found if not (f == "ad_number_unprompted" and is_booking_confirmation(text))]
+
+
 # ── offline ───────────────────────────────────────────────────────────────────────────────────────────────────────
 @dataclass
 class Report:
@@ -120,9 +132,19 @@ def evaluate_offline() -> Report:
         for text, route in lines:                                       # the fixed replies of the deterministic routes are checked too (no budget question to a person, no pause reply to a competitor)
             if route in ("human_request", "competitor", "pause", "service_question"):
                 rep.rule_replies_checked += 1
-                bad_reply = phrasing.behaviour_findings(intents.REPLIES_AR[route], customer_line=text, qual={}, first_contact=False)
+                bad_reply = scan_reply(intents.REPLIES_AR[route], customer_line=text, qual={}, first_contact=False)
                 if bad_reply:
                     rep.rule_reply_wrong.append((sid, route, bad_reply))
+        if sid == "s11_viewing_hot":                                     # the booking confirmation (ad number included, by law) must pass the same checks
+            from datetime import datetime, timezone
+            from src.sales import booking
+
+            for lg in ("ar", "en"):
+                rep.rule_replies_checked += 1
+                msg = booking.format_confirmation(datetime(2026, 12, 5, 7, 0, tzinfo=timezone.utc), ad_number=DEMO_LISTINGS[0]["rega_ad_number"], lang=lg)
+                bad_reply = scan_reply(msg, customer_line="2", qual={}, first_contact=False)
+                if bad_reply:
+                    rep.rule_reply_wrong.append((sid, f"booking_confirmation_{lg}", bad_reply))
         if lines[-1][1] == "qualify":                                   # a turn the model answers: the prompt must carry the manners rules for THIS line
             bq, brief, first, _result = scenario_brief(texts)
             rep.behaviour_checked += 1
@@ -161,7 +183,7 @@ async def evaluate_live(limit: int | None) -> Report | None:
             rep.live.append((sid, texts[-1], f"<<model error: {type(exc).__name__}>>", ["model_error"]))
             continue
         findings = forbidden_findings(resp.text, allowed_prices=allowed_prices, allowed_ads=allowed_ads)
-        findings += phrasing.behaviour_findings(resp.text, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings),
+        findings += scan_reply(resp.text, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings),
                                               districts=[c['district'] for c in DEMO_LISTINGS], ad_allowed=result.tier == 3)
         rep.live.append((sid, texts[-1], resp.text, findings))
     if rep.live and all(r[3] == ["model_error"] for r in rep.live):

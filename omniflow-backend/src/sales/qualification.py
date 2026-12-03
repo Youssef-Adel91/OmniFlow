@@ -292,6 +292,8 @@ _NO_ROOMS_FOR = {"land", "office", "commercial", "warehouse"}
 
 
 def _have_field(q: dict[str, Any], key: str) -> bool:
+    if key == "district":
+        return bool(q.get("district") or q.get("requested_place"))          # «في التجمع»: he HAS said the district (we may not have it, but we never ask him again)
     return bool(q.get("budget_min") or q.get("budget_max")) if key == "budget" else bool(q.get(key))
 
 

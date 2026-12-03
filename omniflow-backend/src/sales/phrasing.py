@@ -340,14 +340,28 @@ _DIFFERENCE_MARKERS = ("ما لقيت", "ما لقينا", "ما وجدت", "ل�
                        "couldn't find", "could not find", "no exact", "closest", "alternative", "instead", "different", "above your budget", "not exactly")
 
 
-def ensure_difference_notice(text: str, notice: str, needles: Iterable[str] = ()) -> str:
+def drop_district_question(answer: str) -> str:
+    """The customer already NAMED the district: «في أي حي تفضّل؟» is removed from the reply (other questions stay)."""
+    lines = _by_line(answer)
+    kept = [_keep(line, [s for s in line if not (s.strip().endswith(("؟", "?")) and _FIELD_ASKED["district"].search(_norm(s)))]) for line in lines]
+    return _join_lines(kept, answer)
+
+
+def ensure_difference_notice(text: str, notice: str, needles: Iterable[str] = (), force: bool = False) -> str:
     """When the offered property is NOT what the customer asked for (other district / bedrooms / type, above budget) the reply must say so in one short sentence. If the model already said
     it (any of the markers) nothing is added; otherwise the deterministic `notice` goes first (after a greeting line, if the reply starts with one)."""
     if not notice or not (text or "").strip():
         return text
+    if force:
+        # the notice is a FIXED sentence: it opens the reply (after a greeting line); a sentence of the model's that says the same thing about that place is dropped, not repeated
+        if text.lstrip().startswith(notice):
+            return text
+        places = [n.lower() for n in needles if n]
+        kept = [_keep(line, [x for x in line if not (any(pl in x.lower() for pl in places) and any(m.lower() in x.lower() for m in _DIFFERENCE_MARKERS))]) for line in _by_line(text)]
+        text = _join_lines(kept, text) or text
     folded = text.lower()
     # the model "said it" only if it names what is different (the district / type the customer asked for): a bare «بديل» or «أقرب» is not a statement, so the rule adds the sentence itself
-    said_it = any(m.lower() in folded for m in _DIFFERENCE_MARKERS) and all(n.lower() in folded for n in needles if n)
+    said_it = not force and any(m.lower() in folded for m in _DIFFERENCE_MARKERS) and all(n.lower() in folded for n in needles if n)
     if said_it:
         return text
     lines = text.split("\n")

@@ -54,10 +54,15 @@ _RETRY_STATUSES: Final[frozenset[int]] = frozenset({429, 500, 502, 503, 504})
 
 class WhatsAppAPIError(Exception):
     """Base exception for WhatsApp API errors."""
-    def __init__(self, message: str, status_code: int = 0, error_code: int = 0) -> None:
+    retryable = True          # the Kafka consumer retries a send that failed this way (a transient failure); the auth error below says False
+
+    def __init__(self, message: str, status_code: int = 0, error_code: int = 0, *, error_subcode: int = 0, error_type: str = "", fbtrace_id: str = "") -> None:
         super().__init__(message)
         self.status_code = status_code
         self.error_code = error_code  # Meta's own error code
+        self.error_subcode = error_subcode
+        self.error_type = error_type
+        self.fbtrace_id = fbtrace_id
 
 
 class WhatsAppRateLimitError(WhatsAppAPIError):
@@ -65,7 +70,8 @@ class WhatsAppRateLimitError(WhatsAppAPIError):
 
 
 class WhatsAppAuthError(WhatsAppAPIError):
-    """401/403 — token expired or revoked. Do not retry."""
+    """401/403 or Graph error 190 (and 102 / 463 / 467) — token expired or revoked. Do not retry: it will not heal by itself."""
+    retryable = False
 
 
 class WhatsAppInvalidRecipientError(WhatsAppAPIError):
@@ -512,52 +518,41 @@ class WhatsAppClient:
 
     @staticmethod
     def _raise_for_status(response: httpx.Response, log: Any) -> None:
-        """Raise typed exception based on Meta HTTP status and error code."""
-        try:
-            body = response.json()
-            error_obj = body.get("error", {})
-            error_code = error_obj.get("code", 0)
-            error_msg = error_obj.get("message", response.text[:200])
-            fbtrace_id = error_obj.get("fbtrace_id", "")
-        except Exception:
-            error_code = 0
-            error_msg = response.text[:200]
-            fbtrace_id = ""
+        """Raise typed exception based on Meta HTTP status and error code. Logs the Graph error structured (status, code, subcode, type, fbtrace_id), never the token or a header."""
+        from src.channel_adapters.meta_errors import parse_graph_error
 
-        log.error(
-            "whatsapp_api_error",
-            status=response.status_code,
-            error_code=error_code,
-            error_msg=error_msg,
-            fbtrace_id=fbtrace_id,
-        )
+        err = parse_graph_error(response)
+        error_code, error_msg = err.code, err.message
+        extra = {"error_subcode": err.subcode, "error_type": err.type, "fbtrace_id": err.fbtrace_id}
+
+        log.error("whatsapp_api_error", **err.log_fields())
 
         if response.status_code == 429 or error_code == 130429:
             raise WhatsAppRateLimitError(
                 f"Meta rate limit: {error_msg}",
                 status_code=429,
-                error_code=error_code,
+                error_code=error_code, **extra,
             )
 
-        if response.status_code in (401, 403):
+        if response.status_code in (401, 403) or err.is_token_error():
             raise WhatsAppAuthError(
                 f"Meta auth failed (check access token): {error_msg}",
                 status_code=response.status_code,
-                error_code=error_code,
+                error_code=error_code, **extra,
             )
 
         if response.status_code == 400 and error_code == 131026:
             raise WhatsAppInvalidRecipientError(
                 f"Recipient not on WhatsApp: {error_msg}",
                 status_code=400,
-                error_code=error_code,
+                error_code=error_code, **extra,
             )
 
         # All other errors
         raise WhatsAppAPIError(
             f"Meta API error {response.status_code}/{error_code}: {error_msg}",
             status_code=response.status_code,
-            error_code=error_code,
+            error_code=error_code, **extra,
         )
 
 

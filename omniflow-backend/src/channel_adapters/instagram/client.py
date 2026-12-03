@@ -57,10 +57,15 @@ TOKEN_ERROR_CODES: Final[frozenset[int]] = frozenset({190, 102, 463, 467})
 class MetaAPIError(Exception):
     """Base exception for Meta Graph API errors."""
 
-    def __init__(self, message: str, status_code: int = 0, error_code: int = 0) -> None:
+    retryable = True
+
+    def __init__(self, message: str, status_code: int = 0, error_code: int = 0, *, error_subcode: int = 0, error_type: str = "", fbtrace_id: str = "") -> None:
         super().__init__(message)
         self.status_code = status_code
         self.error_code = error_code
+        self.error_subcode = error_subcode
+        self.error_type = error_type
+        self.fbtrace_id = fbtrace_id
 
 
 class MetaRateLimitError(MetaAPIError):
@@ -68,7 +73,8 @@ class MetaRateLimitError(MetaAPIError):
 
 
 class MetaAuthError(MetaAPIError):
-    """401/403 — token expired or revoked. Do not retry."""
+    """401/403 or Graph error 190 — token expired or revoked. Do not retry."""
+    retryable = False
 
 
 class MetaInvalidRecipientError(MetaAPIError):
@@ -165,27 +171,24 @@ async def _do_send(
 
 
 def _raise_for_status(resp: httpx.Response) -> None:
-    """Map Meta error responses to typed exceptions."""
-    body: dict[str, Any] = {}
-    try:
-        body = resp.json()
-    except Exception:
-        pass
+    """Map Meta error responses to typed exceptions (and log the Graph error: status, code, subcode, type, fbtrace_id; never the token)."""
+    from src.channel_adapters.meta_errors import parse_graph_error
 
-    error = body.get("error", {})
-    code = error.get("code", 0)
-    message = error.get("message", resp.text)
+    err = parse_graph_error(resp)
+    code, message = err.code, err.message
+    extra = {"error_subcode": err.subcode, "error_type": err.type, "fbtrace_id": err.fbtrace_id}
+    logger.error("meta_api_error", **err.log_fields())
 
     if resp.status_code == 429:
-        raise MetaRateLimitError(message, status_code=429, error_code=code)
+        raise MetaRateLimitError(message, status_code=429, error_code=code, **extra)
     # Meta reports an expired / revoked / invalid token as OAuthException code 190 (and 102 = session invalid) with HTTP 400, NOT 401:
     # without this branch it fell through to MetaInvalidRecipientError and the tenant was never told to reconnect.
-    if resp.status_code in (401, 403) or code in TOKEN_ERROR_CODES or error.get("type") == "OAuthException" and code in (0, 190, 102):
-        raise MetaAuthError(message, status_code=resp.status_code, error_code=code)
+    if resp.status_code in (401, 403) or code in TOKEN_ERROR_CODES or err.is_token_error():
+        raise MetaAuthError(message, status_code=resp.status_code, error_code=code, **extra)
     if resp.status_code == 400:
-        raise MetaInvalidRecipientError(message, status_code=400, error_code=code)
+        raise MetaInvalidRecipientError(message, status_code=400, error_code=code, **extra)
 
-    raise MetaAPIError(message, status_code=resp.status_code, error_code=code)
+    raise MetaAPIError(message, status_code=resp.status_code, error_code=code, **extra)
 
 
 async def send_comment_reply(comment_id: str, text: str, *, access_token: str | None = None) -> dict[str, Any]:

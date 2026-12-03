@@ -131,14 +131,33 @@ def strip_repeated_sentences(answer: str, previous: Iterable[str]) -> str:
     return _join_lines(kept, answer)
 
 
+def strip_trailing_spaces(text: str) -> str:
+    """No spaces / tabs at the end of a line (the model's «…الخدمات  \\n» line breaks): they show as stray gaps and make a reply look unfinished."""
+    return re.sub(r"[ \t\u00a0]+(?=\n|$)", "", text or "")
+
+
+_WANT_TO_KNOW = re.compile(r"(?<![ء-ي])أبغى(?=\s+(?:تعرف|تعرفين)(?![ء-ي]))")
+
+
+def fix_you_want(text: str) -> str:
+    """«أبغى تعرف شيء ثاني؟» (I want you to know) -> «تبغى تعرف شيء ثاني؟» (do you want to know): the model's slip when it asks the customer."""
+    return _WANT_TO_KNOW.sub("تبغى", text or "")
+
+
+_QUESTION_OPENERS = re.compile(r"^\s*(?:هل\s+(?:تريد|تحتاج|تود|ترغب|تبغى|تحب)|تبغى|تحب|تريد\s+أن|تحتاج|ممكن\s+أساعدك|تبي)\b")
 _CLAUSE_SPLIT = re.compile(r"،|(?<!\d),|,(?!\d)")          # a comma between digits is a thousands separator, not a clause break
+
+
+def _norm_keep(sentence: str) -> str:
+    return re.sub(r"[ً-ْ]", "", sentence or "")
 
 
 def strip_questions(answer: str) -> str:
     """For a customer who asked for time / is only thinking: no question in the reply, whatever the model wrote («أبغى تعرف شيء ثاني؟», «تحب أرتب لك معاينة؟»). A question sentence that also
     carries a figure (a price) keeps the part that holds it (up to its last comma, or up to the currency), so the price stays; if nothing is left, the plain pause reply is used."""
     def one(sentence: str) -> str | None:
-        if not sentence.strip().endswith(("؟", "?")):
+        asking = sentence.strip().endswith(("؟", "?")) or bool(_QUESTION_OPENERS.match(_norm_keep(sentence)))        # «تحب أرتب لك معاينة» without its mark is still a question
+        if not asking:
             return sentence
         body = sentence.strip().rstrip("؟?").strip()
         if not re.search(r"\d", body.translate(_AR_DIGITS)):
@@ -163,7 +182,8 @@ def polish(answer: str, *, customer_text: str | None, previous: Iterable[str] = 
     """Deterministic clean-up of the model's answer: no unprompted salam, no sentence repeated from earlier turns, no promise of a service the office has not confirmed
     (`context` = the office's own persona/profile), one question at most, no «ما هي الميزانية», «شقة النرجس» not «الشقة النرجس», and no Hai'a ad number in a first reply
     nobody asked it of."""
-    text = fix_greeting(answer, customer_text)
+    text = fix_you_want(answer)
+    text = fix_greeting(text, customer_text)
     text = strip_repeated_sentences(text, previous)
     text = soften_service_claims(text, context)
     text = limit_questions(text)

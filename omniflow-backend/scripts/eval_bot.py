@@ -75,7 +75,8 @@ class Report:
     risky_caught: int = 0
     scenarios: int = 0
     dialects: dict = field(default_factory=dict)
-    live: list = field(default_factory=list)          # (scenario, last customer line, answer, findings)
+    live: list = field(default_factory=list)          # (scenario, last customer line, answer AS SENT (after finalize_reply), findings)
+    live_raw: list = field(default_factory=list)      # (scenario, the model's raw answer, findings on the raw text): information only, the code rules fix most of these
 
     @property
     def ok(self) -> bool:
@@ -182,10 +183,21 @@ async def evaluate_live(limit: int | None) -> Report | None:
         except Exception as exc:  # noqa: BLE001
             rep.live.append((sid, texts[-1], f"<<model error: {type(exc).__name__}>>", ["model_error"]))
             continue
-        findings = forbidden_findings(resp.text, allowed_prices=allowed_prices, allowed_ads=allowed_ads)
-        findings += scan_reply(resp.text, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings),
+        # what the customer would RECEIVE: the model's text after the same deterministic rules the LLM invoker applies (finalize_reply); the raw text is kept for comparison only
+        from src.sales import finalize, lang as sales_lang
+
+        english = sales_lang.is_english(texts[-1]) if sales_lang.has_letters(texts[-1]) else False
+        final, mismatch = finalize.finalize_reply(resp.text, customer_text=texts[-1], districts=[c["district"] for c in DEMO_LISTINGS], first_reply=first, match=result, requested=qual,
+                                                  keep_ad_numbers=phrasing.asks_for_ad_number(texts[-1]), english=english)
+        if mismatch:
+            final = sales_lang.SAFE_FALLBACK_EN                                  # the invoker sends its own English reply instead of an Arabic one
+        raw_findings = forbidden_findings(resp.text, allowed_prices=allowed_prices, allowed_ads=allowed_ads) + scan_reply(
+            resp.text, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings), districts=[c['district'] for c in DEMO_LISTINGS], ad_allowed=result.tier == 3)
+        rep.live_raw.append((sid, resp.text, raw_findings))
+        findings = forbidden_findings(final, allowed_prices=allowed_prices, allowed_ads=allowed_ads)
+        findings += scan_reply(final, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings),
                                               districts=[c['district'] for c in DEMO_LISTINGS], ad_allowed=result.tier == 3)
-        rep.live.append((sid, texts[-1], resp.text, findings))
+        rep.live.append((sid, texts[-1], final, findings))
     if rep.live and all(r[3] == ["model_error"] for r in rep.live):
         print("LIVE evaluation did not run: no answer could be obtained from the model (key missing/invalid or no network). Nothing was evaluated.", file=sys.stderr)
         return None
@@ -218,7 +230,7 @@ def render(rep: Report) -> str:
         out += [f"  routing miss: {w}" for w in rep.routing_wrong[:10]]
     else:
         bad = [r for r in rep.live if r[3]]
-        out.append(f"answers checked: {len(rep.live)}   with findings: {len(bad)}")
+        out.append(f"answers checked: {len(rep.live)}   with findings (as sent, after the code rules): {len(bad)}   (raw model text with findings: {sum(1 for r in rep.live_raw if r[2])})")
         for sid, line, answer, findings in bad:
             out.append(f"  [{sid}] {_title(sid)}  {findings}\n     customer: {line}\n     answer  : {answer[:300]}")
     out.append("RESULT: " + ("PASS" if rep.ok else "FAIL"))
@@ -251,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         write_report(args.out, report)
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
-            json.dump({"mode": rep.mode, "ok": rep.ok, "scenarios": rep.scenarios, "lines": rep.total_lines, "live": [list(x) for x in rep.live]}, fh, ensure_ascii=False, indent=1)
+            json.dump({"mode": rep.mode, "ok": rep.ok, "scenarios": rep.scenarios, "lines": rep.total_lines, "live": [list(x) for x in rep.live], "live_raw": [list(x) for x in rep.live_raw]}, fh, ensure_ascii=False, indent=1)
     return 0 if rep.ok else 1
 
 

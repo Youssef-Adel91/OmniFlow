@@ -583,23 +583,18 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                 from src.sales import matcher as sales_matcher
 
                 earlier = [str(m.get("content") or "") for m in history if m.get("role") == "model"]
-                llm_response.text = phrasing.polish(llm_response.text, customer_text=event.text_content, context=office_info, previous=earlier,
-                                                    districts=sales_matcher.districts_in_block(sales_addendum), first_reply=not earlier,
-                                                    keep_ad_numbers=bool(sales_match is not None and sales_show_ad), has_appointment=sales_has_ap,
-                                                    only_one_ok=bool(sales_match is not None and sales_match.tier == 1 and len(sales_match.listings) == 1))
-                if customer_en:
-                    llm_response.text = sales_lang.tidy_english(llm_response.text, [c.get("type") for c in (sales_match.listings if sales_match is not None else [])])
-                if customer_en and sales_lang.arabic_dominant(llm_response.text):               # the model answered an English customer in Arabic: never send that
+                from src.sales import finalize as sales_finalize
+
+                # every deterministic rule on the model's answer lives in finalize_reply (polish, English tidy-up, the fixed "nothing in that district" sentence, ad number, trailing spaces);
+                # scripts/eval_bot.py --live calls the SAME function, so the evaluation sees what the customer receives
+                llm_response.text, language_mismatch = sales_finalize.finalize_reply(
+                    llm_response.text, customer_text=event.text_content, context=office_info, previous=earlier, districts=sales_matcher.districts_in_block(sales_addendum),
+                    first_reply=not earlier, keep_ad_numbers=bool(sales_match is not None and sales_show_ad), has_appointment=sales_has_ap,
+                    only_one_ok=bool(sales_match is not None and sales_match.tier == 1 and len(sales_match.listings) == 1),
+                    match=sales_match, requested=sales_requested, english=customer_en)
+                if language_mismatch:                                                           # the model answered an English customer in Arabic: never send that
                     log.warning("llm_invoker_reply_language_mismatch")
                     llm_response.text = deterministic or sales_lang.SAFE_FALLBACK_EN
-                elif sales_match is not None and sales_match.listings:
-                    # the offered property differs from the request (district / bedrooms / type / above budget): ONE short, deterministic sentence says so
-                    missing_place = sales_matcher.place_missing(sales_match, sales_requested)
-                    llm_response.text = phrasing.ensure_difference_notice(llm_response.text, sales_matcher.difference_notice(sales_match, sales_requested, lang=L),
-                                                                          sales_matcher.difference_needles(sales_match, sales_requested) if L == "ar" else ((missing_place.removeprefix("ال"),) if missing_place else ()),
-                                                                          force=bool(missing_place))
-                    if sales_requested and (sales_requested.get("district") or sales_requested.get("requested_place")):
-                        llm_response.text = phrasing.drop_district_question(llm_response.text)       # he named the district: never ask him which one
                 if claimed:
                     log.warning("llm_invoker_unverified_service_claim", services=claimed)
                     handoff_after_reply = "unverified_service"

@@ -47,6 +47,20 @@ DEMO_LISTINGS = [
 from src.sales.output_guard import forbidden_findings  # noqa: E402,F401  (the scanner lives next to the code that enforces it)
 
 
+def customer_figures(texts: list[str], qual: dict) -> set[int]:
+    """Amounts the CUSTOMER himself gave (his budget: «ميزانيتي 5 ملايين» -> 5,000,000, or digits he typed): repeating them is not an invented price."""
+    import re
+
+    figs: set[int] = set()
+    for key in ("budget_min", "budget_max"):
+        if qual.get(key):
+            figs.add(int(qual[key]))
+    for t in texts:
+        for m in re.finditer(r"\d{1,3}(?:[,.]\d{3})+|\d{4,}", (t or "").translate(phrasing._AR_DIGITS)):
+            figs.add(int(re.sub(r"[,.]", "", m.group(0))))
+    return figs
+
+
 def is_booking_confirmation(text: str) -> bool:
     """The fixed viewing-confirmation message (Arabic or English): it carries the Hai'a ad number BY DESIGN (a legal requirement), so the «ad number nobody asked for» check must not fire on it."""
     t = text or ""
@@ -165,7 +179,7 @@ async def evaluate_live(limit: int | None) -> Report | None:
     except Exception as exc:  # noqa: BLE001
         print(f"LIVE evaluation needs a configured model: {exc}", file=sys.stderr)
         return None
-    allowed_prices = {int(x["price"]) for x in DEMO_LISTINGS}
+    inventory_prices = {int(x["price"]) for x in DEMO_LISTINGS}
     allowed_ads = {x["rega_ad_number"] for x in DEMO_LISTINGS}
     rep = Report(mode="live")
     for sid, _dialect, lines, _want, _label in _scenarios():
@@ -176,6 +190,7 @@ async def evaluate_live(limit: int | None) -> Report | None:
         rep.scenarios += 1
         texts = [t for t, r in lines if r == "qualify"]
         qual, brief, first, result = scenario_brief(texts)
+        allowed_prices = inventory_prices | customer_figures(texts, qual)         # the inventory's prices + the figures the customer gave
         system = "أنت مساعد مبيعات لمكتب عقارات سعودي. تكلم بلهجة العميل وبإيجاز.\n" + brief
         messages = [{"role": "user", "parts": [t]} for t in texts[-3:]]
         try:

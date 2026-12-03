@@ -15,7 +15,7 @@ def finalize_reply(text: str, *, customer_text: str | None, context: str | None 
                           has_appointment=has_appointment, only_one_ok=only_one_ok)
     listings = match.listings if match is not None else []
     if english:
-        out = lang.tidy_english(out, [c.get("type") for c in listings])
+        out = lang.tidy_english(out, [c.get("type") for c in listings], [c.get("district") for c in listings if c.get("district")])
         if lang.arabic_dominant(out):
             return out, True
     if match is not None and listings:

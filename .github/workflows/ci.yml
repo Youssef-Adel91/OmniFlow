@@ -1,8 +1,14 @@
-# CI on GitHub-hosted ubuntu runners: backend and frontend run in PARALLEL, with real PostgreSQL 16 + Redis so the DB / RLS / Redis tests run (they used to be skipped).
-# The old single self-hosted Windows runner version is kept as a manual-only workflow: .github/workflows/ci-selfhosted.yml.
+# CI: backend and frontend run in PARALLEL, with real PostgreSQL 16 + Redis so the DB / RLS / Redis tests run (they used to be skipped).
+#
+# WHERE IT RUNS (switchable, no workflow edit needed):
+#   - default: GitHub-hosted `ubuntu-latest`
+#   - repository variable  CI_RUNNER = self-hosted   -> every job runs on the self-hosted Windows runner instead (Settings -> Secrets and variables -> Actions -> Variables)
+#   - manual run (workflow_dispatch) has a `runner` input that overrides the variable for that run
+#   On the self-hosted Windows runner there is no Docker: the PostgreSQL/Redis tests skip there (as they always did) and coverage is reported, not enforced.
+#   Python on that runner: variable CI_PYTHON_EXE (default below). Job timeouts and a final cleanup of leftover node/next processes keep that runner from hanging.
 #
 # Required checks for merge (branch protection): `backend`, `frontend`, `secrets`. A path-filtered job is SKIPPED at job level (not at workflow level), and GitHub treats a skipped
-# job as passing for required checks, so a backend-only PR is never blocked waiting for `frontend` (a workflow-level `paths:` filter would leave the check "pending" forever).
+# job as passing for required checks, so a backend-only PR is never blocked waiting for `frontend`. The job names are the same on both runners, so switching runner never changes them.
 name: CI
 
 on:
@@ -10,6 +16,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Where to run this CI"
+        type: choice
+        default: ubuntu-latest
+        options: [ubuntu-latest, self-hosted]
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -18,20 +30,24 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PYTHON_EXE_SELFHOSTED: ${{ vars.CI_PYTHON_EXE || 'C:\Users\DELL\AppData\Local\Programs\Python\Python312\python.exe' }}
+
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
-      backend: ${{ steps.f.outputs.backend }}
-      frontend: ${{ steps.f.outputs.frontend }}
+      backend: ${{ steps.f.outputs.backend || steps.f_win.outputs.backend }}
+      frontend: ${{ steps.f.outputs.frontend || steps.f_win.outputs.frontend }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - id: f
+        if: runner.os == 'Linux'
         run: |
-          # Anything that is not a push to a PR (push to main, manual run) runs everything.
+          # Anything that is not a pull request (push to main, manual run) runs everything.
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "backend=true" >> "$GITHUB_OUTPUT"; echo "frontend=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -45,82 +61,105 @@ jobs:
           # anything outside both trees (root configs, shared files) -> run both, to be safe
           echo "$files" | grep -Evq '^(omniflow-backend/|omniflow-frontend/|\.github/|docs/|[^/]+\.md$)' && { b=true; f=true; }
           echo "backend=$b" >> "$GITHUB_OUTPUT"; echo "frontend=$f" >> "$GITHUB_OUTPUT"
+      - id: f_win
+        if: runner.os == 'Windows'
+        run: |
+          # no path filtering on the self-hosted runner: run everything
+          "backend=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "frontend=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
   secrets:
     # Always runs (cheap, ~1 min): a leaked secret can come in with any file.
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: runner.os == 'Linux'
         with:
           python-version: "3.12"
-      - run: pip install detect-secrets
+      - name: Use the runner's own Python (self-hosted Windows)
+        if: runner.os == 'Windows'
+        run: Split-Path -Parent $env:PYTHON_EXE_SELFHOSTED | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - run: python -m pip install detect-secrets
       - run: python omniflow-backend/scripts/ci_check_detect_secrets.py
 
   backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     defaults:
       run:
         working-directory: omniflow-backend
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ci-postgres-pw # pragma: allowlist secret
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
+        if: runner.os == 'Linux'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: omniflow-backend/requirements-lock.txt
+      - name: Use the runner's own Python (self-hosted Windows)
+        if: runner.os == 'Windows'
+        run: Split-Path -Parent $env:PYTHON_EXE_SELFHOSTED | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
-      - name: Redis (with the password the tests use)
+      - name: PostgreSQL 16, Redis and the postgres client tools (Linux)
+        if: runner.os == 'Linux'
+        env:
+          CI_PG_PASSWORD: ci-postgres-pw # pragma: allowlist secret
+          CI_REDIS_PASSWORD: test-password # pragma: allowlist secret
         run: |
-          # a service container cannot pass `--requirepass`, so start it directly
-          docker run -d --name redis -p 6379:6379 redis:7 redis-server --requirepass test-password # pragma: allowlist secret
-          for i in $(seq 1 20); do docker exec redis redis-cli -a test-password ping 2>/dev/null | grep -q PONG && exit 0; sleep 1; done
-          echo "redis did not start"; exit 1
+          # containers started directly (a `services:` block would make the whole job fail on a Windows runner, and Redis needs --requirepass anyway)
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD="$CI_PG_PASSWORD" postgres:16
+          docker run -d --name redis -p 6379:6379 redis:7 redis-server --requirepass "$CI_REDIS_PASSWORD"
+          # pg_dump / pg_restore / createdb for tests/test_ops_scripts.py (backup + restore drill)
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends postgresql-client
+          for i in $(seq 1 40); do docker exec pg pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          for i in $(seq 1 20); do docker exec redis redis-cli -a "$CI_REDIS_PASSWORD" ping 2>/dev/null | grep -q PONG && break; sleep 1; done
+          docker exec pg pg_isready -U postgres && docker exec redis redis-cli -a "$CI_REDIS_PASSWORD" ping
+          pg_dump --version && pg_restore --version && createdb --version
 
       - name: Install pinned dependencies
         run: |
-          pip install -r requirements-lock.txt
-          pip install --no-deps -e .
+          python -m pip install -r requirements-lock.txt
+          python -m pip install --no-deps -e .
 
-      - name: Security lint (bandit)
+      - name: Security lint (bandit) - run
+        # bandit exits non-zero on ANY finding; the next step decides on HIGH severity only
+        continue-on-error: true
         run: |
-          pip install bandit
-          # bandit exits non-zero on ANY finding; the script below decides on HIGH severity only
-          python -m bandit -r src -q -f json -o bandit-report.json || true
-          python scripts/ci_check_bandit_high.py
+          python -m pip install bandit
+          python -m bandit -r src -q -f json -o bandit-report.json
+      - name: Security lint (bandit) - fail on HIGH severity
+        run: python scripts/ci_check_bandit_high.py
 
       - name: Prepare test database (migrations + non-superuser RLS role)
+        if: runner.os == 'Linux'
         env:
           PGPASSWORD: ci-postgres-pw # pragma: allowlist secret
           OMNI_APP_PASSWORD: ci-app-pw # pragma: allowlist secret
         run: python scripts/ci_prepare_db.py --host localhost --port 5432 --admin-user postgres --db omni_ci --github-env "$GITHUB_ENV"
 
-      - name: Unit + integration tests (DB / RLS / Redis included)
+      - name: Tests with coverage (DB / RLS / Redis included on Linux)
         env:
           PYTHONIOENCODING: utf-8
-        run: python -m unittest discover -s tests -t . -v 2>&1 | tee /tmp/unittest.log | tail -n 40; test ${PIPESTATUS[0]} -eq 0
+        run: |
+          python -m pip install coverage
+          python -m coverage run --source=src -m unittest discover -s tests -t . -q
 
-      - name: Skipped-test report
-        if: always()
-        run: grep -c "skipped" /tmp/unittest.log || true
+      - name: Coverage (enforces the floor in pyproject.toml)
+        if: runner.os == 'Linux'
+        run: python -m coverage report --skip-empty
+      - name: Coverage (self-hosted Windows, report only because its DB tests are skipped)
+        if: runner.os == 'Windows'
+        run: python -m coverage report --skip-empty --fail-under=0
 
   frontend:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     defaults:
       run:
@@ -140,3 +179,14 @@ jobs:
         env:
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_placeholder-for-ci-build-only # pragma: allowlist secret
           NEXT_PUBLIC_API_URL: http://localhost:8000
+
+      - name: Kill leftover node / next processes of this job (self-hosted Windows)
+        # On that runner the job used to hang for about an hour in cleanup because a node/next process kept running. Only processes whose command line points
+        # into THIS job's workspace are stopped, so nothing else on the machine (and not the runner itself) is touched.
+        if: always() && runner.os == 'Windows'
+        run: |
+          $ws = $env:GITHUB_WORKSPACE
+          Get-CimInstance Win32_Process |
+            Where-Object { ($_.Name -match '^(node|next)') -and $_.CommandLine -and $_.CommandLine.Contains($ws) } |
+            ForEach-Object { Write-Host "stopping $($_.Name) $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          exit 0

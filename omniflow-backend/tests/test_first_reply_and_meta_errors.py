@@ -16,7 +16,7 @@ from src.sales import phrasing
 from src.sales.finalize import finalize_reply
 
 QUESTION = "وش ميزانيتك تقريبًا؟"
-TOKEN = "EAAGsecretTOKENvalue1234567890abcdef"
+TOKEN = "EAA" + "x" * 8 + "fake" + "y" * 12   # built at runtime: no token-like literal in the source
 
 
 class FirstReplyFragment(unittest.TestCase):

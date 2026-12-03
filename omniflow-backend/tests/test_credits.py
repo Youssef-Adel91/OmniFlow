@@ -50,12 +50,20 @@ class PureCostTests(unittest.TestCase):
         self.assertEqual((s, e), (datetime(2026, 11, 30, 21, 0, tzinfo=UTC), datetime(2026, 12, 31, 21, 0, tzinfo=UTC)))
 
 
+def _discard_stale_redis_manager() -> None:
+    redis_mgr._started = False
+    redis_mgr._conv_pool = redis_mgr._rl_pool = redis_mgr._idem_pool = redis_mgr._cache_pool = None
+
+
 @unittest.skipUnless(DB_URL and RLS_URL, "needs OMNIFLOW_TEST_DATABASE_URL + OMNIFLOW_TEST_RLS_URL (non-superuser: RLS is the tenant guard)")
 class CreditsBase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from sqlalchemy import text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+        # redis_mgr is a process-wide singleton and each test runs on its own event loop. An earlier test module can leave it "started" with pools bound to a loop that
+        # is already closed: start() is then a no-op and ping() fails, which used to skip exactly one test in the full run (order dependence). Drop any such stale state.
+        _discard_stale_redis_manager()
         await redis_mgr.start()
         if not await redis_mgr.ping():
             await redis_mgr.stop()

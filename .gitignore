@@ -4,3 +4,4 @@ scripts/local/
 fix-whatsapp-token.bat
 check-last-messages.bat
 test-whatsapp-send.bat
+switch-to-system-token.bat

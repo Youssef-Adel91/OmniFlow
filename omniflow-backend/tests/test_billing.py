@@ -270,6 +270,8 @@ class BillingDbTests(unittest.IsolatedAsyncioTestCase):
                 await s.execute(text(
                     "INSERT INTO tenants (tenant_id,business_name,fal_license_number,subscription_tier,status,max_ai_conversations,onboarding_status,created_at,updated_at) "
                     "VALUES (:t,:n,:f,'economic','trial',100,'completed',now(),now())"), {"t": t, "n": f"شركة {i}", "f": f"FAL-{t.hex[:8]}"})
+            # these tests are about billing logic, so they run with prices already confirmed (the shipped migration keeps them as placeholders)
+            await s.execute(text("UPDATE plans SET is_placeholder = false WHERE code IN ('starter','pro','business')"))
             await s.commit()
         self.fake = FakeProvider()
         providers.set_provider_for_tests(self.fake)

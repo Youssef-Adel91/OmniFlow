@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from src.shared.core.config import get_settings
-from src.shared.db.session import engine
+from src.shared.db.session import engine, role_is_privileged
 from src.shared.kafka.producer import kafka_producer
 from src.shared.redis_client.client import redis_mgr
 
@@ -71,10 +71,7 @@ async def _database_ready() -> bool:
         await connection.execute(text("SELECT 1"))
         if settings.is_production:
             # A privileged application role silently bypasses tenant RLS.
-            privileged = await connection.scalar(text(
-                "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user"
-            ))
-            if privileged is not False:
+            if await role_is_privileged(connection):
                 return False
     return True
 

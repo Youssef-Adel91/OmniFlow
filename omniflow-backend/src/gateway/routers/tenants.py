@@ -11,6 +11,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from src.ai_engine.company_context import invalidate_company_context
+from src.shared.core.config import get_settings
+from src.shared.security.crypto import encrypt_secret
+from src.shared.services import meta_whatsapp_check
 from src.shared.db.session import AsyncSessionFactory, get_system_session, get_tenant_session
 from src.shared.db.models import CompanyProfile, Tenant, TenantUser
 from src.shared.core.enums import OnboardingStatus
@@ -43,6 +46,21 @@ def _generic_persona(business_name: str, category: str | None) -> str:
         "إذا سُئلت عن شيء غير مذكور في معلومات الشركة، أخبر العميل أنك ستتحقق "
         "وتحوّله لأحد موظفي خدمة العملاء."
     )
+
+
+async def _check_whatsapp_pair(token: str, phone_number_id: str | None) -> meta_whatsapp_check.PhoneInfo | None:
+    """Test the token against Meta BEFORE anything is saved (`GET /{phone_number_id}`). 422 with a plain Arabic reason when Meta refuses it.
+    Returns what Meta says about the number, or None for an "EAAD…" demo token in development (sandbox credentials: Meta is not asked)."""
+    if not phone_number_id:
+        raise HTTPException(status_code=422, detail={"code": "PHONE_ID_REQUIRED", "message": "أدخل معرّف رقم واتساب مع رمز الربط ليتم اختباره قبل الحفظ."})
+    token = token.strip()
+    if token.startswith("EAAD") and get_settings().is_development:
+        logger.info("onboarding_mock_token_bypass", note="EAAD demo token in development — Meta API validation skipped")
+        return None
+    try:
+        return await meta_whatsapp_check.inspect_phone_number(phone_number_id, token)
+    except meta_whatsapp_check.WhatsappCheckError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.reason, "message": exc.message}) from exc
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -108,6 +126,11 @@ async def update_tenant_onboarding(
         if not tenant:
             raise HTTPException(status_code=404, detail="Tenant not found")
 
+        # A WhatsApp token is tested with Meta before ANY write (including the trial-identity claim below), so a typo leaves nothing half-saved.
+        checked_number = None
+        if payload.option == "self_service" and payload.meta_access_token:
+            checked_number = await _check_whatsapp_pair(payload.meta_access_token, payload.whatsapp_phone_number_id or tenant.whatsapp_phone_number_id)
+
         tenant.onboarding_status = new_status
 
         if payload.commercial_registration or payload.contact_phone:
@@ -118,21 +141,11 @@ async def update_tenant_onboarding(
                 raise HTTPException(status_code=409, detail={"code": "TRIAL_ALREADY_USED", "kind": exc.kind, "message": str(exc)}) from exc
 
         if payload.option == "self_service":
-            # EAAD* tokens are treated as sandbox credentials:
-            # we save them but skip live Meta API validation.
-            is_mock = bool(
-                payload.meta_access_token
-                and payload.meta_access_token.startswith("EAAD")
-            )
-            if is_mock:
-                logger.info(
-                    "onboarding_mock_token_bypass",
-                    tenant_id=tenant_id_str,
-                    note="EAAD demo token — Meta API validation skipped",
-                )
-
             if payload.meta_access_token:
-                tenant.meta_access_token = payload.meta_access_token
+                # stored encrypted (Fernet), like every token written by the connect flows; `_check_whatsapp_pair` above already tested it with Meta
+                tenant.meta_access_token = encrypt_secret(payload.meta_access_token.strip())
+                if checked_number is not None and checked_number.display_phone_number and not tenant.whatsapp_display_phone_number:
+                    tenant.whatsapp_display_phone_number = checked_number.display_phone_number
                 from src.shared.services import channel_health
 
                 await channel_health.clear(tenant_uuid, "whatsapp")

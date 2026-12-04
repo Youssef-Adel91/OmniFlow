@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 
 from src.gateway.dependencies import AuthTenantSession, CurrentUser
 from src.shared.db.models import CompanyProfile, PropertyListing, Tenant
+from src.shared.services import whatsapp_credentials
 
 router = APIRouter(prefix="/api/v1/onboarding", tags=["Onboarding"])
 
@@ -38,7 +39,7 @@ async def checklist(user: CurrentUser, session: AuthTenantSession) -> dict[str, 
         has_company=has_company,
         has_persona=bool(t and ((t.ai_system_prompt or "").strip() or (t.custom_ai_instructions or "").strip())),
         properties=int(props),
-        wa=bool(t and t.whatsapp_phone_number_id and t.meta_access_token),
+        wa=whatsapp_credentials.is_connected(t),
         fb=bool(t and t.instagram_page_id and t.instagram_page_access_token),
         bot_tested=bool(state.get("bot_tested_at")),
     )

@@ -21,7 +21,7 @@ import structlog
 from aiokafka.structs import ConsumerRecord
 from sqlalchemy import select
 
-from src.ai_workers.outbound_dispatcher.worker import _resolve_tenant_credentials
+from src.ai_workers.outbound_dispatcher.worker import _resolve_whatsapp_credentials
 from src.channel_adapters.whatsapp.client import WhatsAppAPIError, whatsapp_client
 from src.shared.core.config import get_settings
 from src.shared.core.enums import BroadcastCampaignStatus
@@ -121,7 +121,7 @@ class BroadcastWorker(BaseKafkaConsumer):
                 return
             log.info("broadcast_worker_found_recipients", count=len(recipient_ids), segment=audience.segment)
 
-        creds = await _resolve_tenant_credentials(event.tenant_id)
+        creds = await _resolve_whatsapp_credentials(event.tenant_id)
         if not creds:
             await _fail(event.tenant_id, event.campaign_id, "واتساب غير مربوط: لا توجد بيانات اعتماد صالحة للمستأجر.")
             log.error("broadcast_worker_no_credentials")

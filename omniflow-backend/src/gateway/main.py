@@ -61,6 +61,7 @@ from src.gateway.routers import public_api as public_api_router
 from src.gateway.routers import onboarding as onboarding_router
 from src.gateway.routers import deals as deals_router
 from src.gateway.routers import whatsapp_signup as whatsapp_signup_router
+from src.gateway.routers import channel_connect as channel_connect_router
 from src.gateway.routers import conversations as conversations_router
 from src.gateway.routers import auth as auth_router
 from src.gateway.routers import properties as properties_router
@@ -497,6 +498,8 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(onboarding_router.router)                       # /api/v1/onboarding/checklist (read-only + dismiss; never gated)
     app.include_router(whatsapp_signup_router.router, dependencies=_GATE)  # /api/v1/integrations/whatsapp/embedded-signup (404 while the flag is off)
     app.include_router(facebook_oauth_router.router, dependencies=_GATE)  # /api/v1/integrations/facebook (start, select-page)
+    app.include_router(channel_connect_router.router, dependencies=_GATE)       # /api/v1/channels (cards + connection requests; writes blocked while the subscription is blocked)
+    app.include_router(channel_connect_router.admin_router)                      # /api/v1/admin/channel-requests — staff only (404 for everyone else)
     app.include_router(facebook_oauth_router.callback_router)             # /api/v1/integrations/facebook/callback — public by design (state-verified)
 
 

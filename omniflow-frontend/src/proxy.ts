@@ -16,7 +16,8 @@ const isProtectedRoute = createRouteMatcher([
   '/([a-z]{2})/onboarding(.*)',
   '/([a-z]{2})/knowledge(.*)',
   '/([a-z]{2})/profile(.*)',
-  '/([a-z]{2})/support(.*)'
+  '/([a-z]{2})/support(.*)',
+  '/([a-z]{2})/admin(.*)'
 ]);
 
 // Only the signed-in app and the auth pages need Clerk. Everything else (marketing, legal, pricing, data-deletion pages and unknown URLs that
@@ -25,7 +26,7 @@ const isProtectedRoute = createRouteMatcher([
 const needsClerk = createRouteMatcher([
   "/([a-z]{2})/dashboard(.*)", "/([a-z]{2})/inbox(.*)", "/([a-z]{2})/settings(.*)", "/([a-z]{2})/broadcasts(.*)", "/([a-z]{2})/properties(.*)",
   "/([a-z]{2})/customers(.*)", "/([a-z]{2})/reports(.*)", "/([a-z]{2})/onboarding(.*)", "/([a-z]{2})/knowledge(.*)", "/([a-z]{2})/profile(.*)",
-  "/([a-z]{2})/support(.*)", "/([a-z]{2})/billing(.*)",
+  "/([a-z]{2})/support(.*)", "/([a-z]{2})/billing(.*)", "/([a-z]{2})/admin(.*)",
   "/([a-z]{2})/sign-in(.*)", "/([a-z]{2})/sign-up(.*)", "/([a-z]{2})/login(.*)", "/([a-z]{2})/register(.*)",
   "/(api|trpc)(.*)", "/__clerk(.*)",
 ]);

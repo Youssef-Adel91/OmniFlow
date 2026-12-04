@@ -23,6 +23,6 @@ export type PublicLocale = (typeof LOCALES)[number];
 export function asLocale(v: string | undefined): PublicLocale { return v === "en" ? "en" : "ar"; }
 
 /** Public pages that belong in the sitemap (path without locale prefix). */
-export const PUBLIC_PATHS = ["", "/pricing", "/privacy", "/terms", "/refund", "/data-deletion"] as const;
+export const PUBLIC_PATHS = ["", "/pricing", "/privacy", "/terms", "/refund", "/data-deletion", "/help/connect"] as const;
 /** Everything behind login: never indexed. */
-export const PRIVATE_PREFIXES = ["dashboard", "inbox", "settings", "broadcasts", "properties", "customers", "reports", "onboarding", "knowledge", "profile", "support", "billing"];
+export const PRIVATE_PREFIXES = ["dashboard", "inbox", "settings", "broadcasts", "properties", "customers", "reports", "onboarding", "knowledge", "profile", "support", "billing", "admin"];

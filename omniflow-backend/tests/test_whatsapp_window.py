@@ -47,7 +47,7 @@ class DispatcherWindowTests(unittest.IsolatedAsyncioTestCase):
 
         send = AsyncMock(return_value=SimpleNamespace(wamid="wamid.ok"))
         with patch.object(dispatcher, "get_tenant_session", session), \
-                patch.object(dispatcher, "_resolve_tenant_credentials", AsyncMock(return_value=SimpleNamespace(phone_number_id="n", access_token="t"))), \
+                patch.object(dispatcher, "_resolve_whatsapp_credentials", AsyncMock(return_value=SimpleNamespace(phone_number_id="n", access_token="t"))), \
                 patch.object(dispatcher, "persist_outbound_message", AsyncMock(return_value=msg.message_id)), \
                 patch.object(dispatcher, "update_message_delivery_status", AsyncMock()) as update, \
                 patch.object(dispatcher.redis_mgr, "get_raw", get_raw), patch.object(dispatcher.redis_mgr, "set_raw", set_raw), \

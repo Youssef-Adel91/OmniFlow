@@ -58,6 +58,7 @@ from src.shared.db.models import (
     Tenant,
 )
 from src.shared.db.session import get_system_session
+from src.shared.services import whatsapp_credentials
 from src.shared.tasks.vcard_tasks import advance_vcard_states
 
 logger = structlog.get_logger(__name__)
@@ -620,7 +621,7 @@ async def _broadcast_dispatch_check_async() -> dict[str, Any]:
                     continue
 
                 tenant_row = await session.scalar(select(Tenant).where(Tenant.tenant_id == campaign.tenant_id))
-                if not (tenant_row and tenant_row.whatsapp_phone_number_id and tenant_row.meta_access_token):
+                if not whatsapp_credentials.is_connected(tenant_row):
                     campaign.status = BroadcastCampaignStatus.FAILED
                     campaign.completed_at = _now()
                     campaign.last_error = "واتساب غير مربوط وقت الإرسال — لم تُرسل أي رسالة."

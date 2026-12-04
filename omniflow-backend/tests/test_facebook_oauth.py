@@ -42,9 +42,12 @@ class FacebookOAuthTests(unittest.IsolatedAsyncioTestCase):
         self.app.include_router(fo.callback_router)
         self.app.dependency_overrides[fo.get_current_user] = lambda: SimpleNamespace(tenant_id=self.tenant_id)
 
-        async def save(tenant_id, page_id, token, instagram_account_id=None, facebook_user_id=None):
+        self.saved_names = []
+
+        async def save(tenant_id, page_id, token, instagram_account_id=None, facebook_user_id=None, page_name=None, instagram_username=None):
             self.saved.append((tenant_id, page_id, token, instagram_account_id))
             self.saved_fb_users.append(facebook_user_id)
+            self.saved_names.append((page_name, instagram_username))
 
         async def graph_post(client, path, params):
             self.subscribed.append(path)

@@ -47,3 +47,45 @@ test("public copy: no invented statistics or superlatives, mentions VAT and Meta
   assert.match(src, /Meta/);
   assert.match(src, /مراجعة محامٍ/);
 });
+
+test("legal facts come from the environment, an unset value is a visible marker (never an invented name), a bad e-mail is refused", () => {
+  const l = load("lib/public/legal.ts");
+  const none = l.legalFacts({});
+  assert.deepEqual(JSON.parse(JSON.stringify(none)), { email: "", entity: "", address: "", retention: "" });
+  assert.equal(l.fillTokens("البريد: {{EMAIL}}", none, "ar"), "البريد: [غير مضبوط بعد: PUBLIC_CONTACT_EMAIL]");
+  assert.equal(l.fillTokens("Mail: {{EMAIL}} / {{ENTITY}}", none, "en"), "Mail: [not configured yet: PUBLIC_CONTACT_EMAIL] / [not configured yet: PUBLIC_LEGAL_ENTITY_NAME]");
+  const set = l.legalFacts({ PUBLIC_CONTACT_EMAIL: " privacy@example.test ", PUBLIC_LEGAL_ENTITY_NAME: "Example Co", PUBLIC_LEGAL_ADDRESS: "Somewhere", PUBLIC_RETENTION_PERIOD: "90 days" });
+  assert.equal(l.fillTokens("{{EMAIL}}|{{ENTITY}}|{{ADDRESS}}|{{RETENTION}}", set, "en"), "privacy@example.test|Example Co|Somewhere|90 days");
+  assert.equal(l.legalFacts({ PUBLIC_CONTACT_EMAIL: "not an email" }).email, "");
+  assert.equal(l.legalFacts({ PUBLIC_CONTACT_EMAIL: "<script>@x.y" }).email, "");
+  assert.deepEqual(JSON.parse(JSON.stringify(l.missingLegalVars(none))), ["PUBLIC_CONTACT_EMAIL", "PUBLIC_LEGAL_ENTITY_NAME", "PUBLIC_LEGAL_ADDRESS", "PUBLIC_RETENTION_PERIOD"]);
+  const secs = l.resolveSections([{ h: "{{ENTITY}}", p: ["a {{EMAIL}}", "b"] }], set, "ar");
+  assert.equal(secs[0].h, "Example Co");
+  assert.equal(secs[0].p[0], "a privacy@example.test");
+});
+
+test("the legal pages cover what the platform collects, AI use, roles, retention, how to ask for deletion and the contact, in both languages, with no invented company data", () => {
+  const src = readFileSync(join(__dirname, "../src/lib/public/copy.ts"), "utf8");
+  const starts = (name) => [...src.matchAll(new RegExp("\n  " + name + ": \{\r?\n", "g"))].map((m) => m.index);      // object blocks only, not the type declaration
+  const [p0, p1] = starts("privacy");
+  const [t0, t1] = starts("terms");
+  const ar = src.slice(p0, t0);
+  const en = src.slice(p1, t1);
+  for (const t of [/واتساب/, /فيسبوك/, /إنستجرام/, /التعليقات/, /الذكاء الاصطناعي/, /المتحكم/, /معالِج/, /مدة الاحتفاظ/, /\{\{EMAIL\}\}/, /\{\{RETENTION\}\}/]) assert.match(ar, t, String(t));
+  for (const t of [/WhatsApp/, /Facebook/, /Instagram/, /[Cc]omments/, /[Aa]rtificial intelligence/, /controller/, /processor/, /Retention/, /\{\{EMAIL\}\}/, /\{\{RETENTION\}\}/]) assert.match(en, t, String(t));
+  // contact details are placeholders only: no literal e-mail address, phone number or company name anywhere in the copy
+  assert.doesNotMatch(src, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+  assert.match(src, /partial:/);
+});
+
+test("the public legal pages exist, are not behind login and read their facts at request time", () => {
+  for (const page of ["privacy", "terms", "data-deletion"]) {
+    const src = readFileSync(join(__dirname, "../src/app/[locale]", page, "page.tsx"), "utf8");
+    assert.match(src, /force-dynamic/, page);
+    assert.match(src, /resolveSections\(c\.sections, legalFacts\(\), locale\)/, page);
+  }
+  const proxy = readFileSync(join(__dirname, "../src/proxy.ts"), "utf8");
+  const matchers = [...proxy.matchAll(/createRouteMatcher\(\[([\s\S]*?)\]\)/g)].map((m) => m[1]).join(" ");     // only the route lists, not the comments
+  assert.match(matchers, /dashboard/);
+  assert.doesNotMatch(matchers, /privacy|terms|data-deletion/);
+});

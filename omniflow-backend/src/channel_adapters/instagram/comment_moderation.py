@@ -40,6 +40,9 @@ _PROMISE = re.compile(r"(نضمن|نضمن لك|مضمون|ضمان\s*(?:عائ�
 # to message the page instead of claiming "we sent you the details".
 PUBLIC_FALLBACK_NO_DM = "شكراً لتعليقك 🌟 راسلنا على الخاص وسنسعد بخدمتك بالتفاصيل."
 
+# Sent privately (first reply to a comment) instead of an answer that quotes a price while the office has NOT allowed prices to leave a comment.
+PRIVATE_FALLBACK_NO_PRICE = "أهلاً بك 🌟 شكراً لتواصلك. نقدّم لك عرض سعر مناسب بعد أن نفهم طلبك، فأخبرنا بالخدمة التي تحتاجها وسنكمل معك هنا."
+
 
 @dataclass(frozen=True)
 class TextVerdict:

@@ -118,3 +118,21 @@ class CommentFlowTests(IngestionTestCase):
             self.assertEqual(self.persist.await_count, 0)
             self.assertTrue(all(m.await_count == 0 for m in graph.values()))
             private.assert_not_awaited()
+
+    # ── the price rule also holds for the private reply ──────────────────────
+    async def test_a_private_reply_carries_no_price_unless_the_office_allowed_it(self):
+        for payload, cid in ((feed_comment_payload(comment_id=FB_COMMENT), FB_COMMENT), (ig_comment_payload(comment_id=IG_COMMENT), IG_COMMENT)):
+            _events, graph, private = await self.run_flow(payload, mode="private_dm")
+            private.assert_awaited_once()
+            self.assertEqual(private.await_args.args[1], cid)
+            self.assertEqual(private.await_args.args[2], mod.PRIVATE_FALLBACK_NO_PRICE)
+            self.assertNotIn("850", private.await_args.args[2])
+            self.assertIsNone(self.public_text(graph))
+
+    async def test_a_private_reply_keeps_the_full_answer_when_the_office_allowed_prices_privately(self):
+        _events, _graph, private = await self.run_flow(feed_comment_payload(comment_id=FB_COMMENT), mode="private_dm", allow_price_in_private=True)
+        self.assertIn("850,000", private.await_args.args[2])
+
+    async def test_a_price_free_private_reply_is_sent_as_written(self):
+        _events, _graph, private = await self.run_flow(feed_comment_payload(comment_id=FB_COMMENT), answer="أهلاً بك، حدّثنا عن طلبك", mode="private_dm")
+        self.assertEqual(private.await_args.args[2], "أهلاً بك، حدّثنا عن طلبك")

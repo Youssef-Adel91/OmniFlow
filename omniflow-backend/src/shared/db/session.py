@@ -108,6 +108,24 @@ AsyncSessionFactory = async_sessionmaker(
 )
 
 
+_PRIVILEGED_ROLE_SQL = text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
+
+
+async def role_is_privileged(connection: AsyncConnection) -> bool:
+    """True when the role this connection logs in as is a superuser or has BYPASSRLS (tenant isolation would silently not apply). Unknown counts as privileged."""
+    return (await connection.scalar(_PRIVILEGED_ROLE_SQL)) is not False
+
+
+async def assert_app_role_unprivileged() -> None:
+    """Production only: refuse to run as a role that bypasses row-level security (see omniflow-deploy/provision-app-role.sql). Called by every worker at start-up."""
+    if not settings.is_production:
+        return
+    async with engine.connect() as connection:
+        if await role_is_privileged(connection):
+            raise RuntimeError("The application database role is a superuser or has BYPASSRLS: tenant isolation would not apply. "
+                               "Set APP_POSTGRES_USER to the role created by provision-app-role.sql.")
+
+
 async def _set_rls_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> None:
     """
     Inject the RLS tenant context into the *current transaction*.

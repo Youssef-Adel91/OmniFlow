@@ -31,6 +31,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Date,
+    FetchedValue,
     ForeignKey,
     Index,
     Integer,
@@ -694,12 +695,21 @@ class Message(Base, TimestampMixin):
     __tablename__ = "messages"
     __table_args__ = (
         Index("ix_messages_conversation_created", "conversation_id", "created_at"),
+        # a platform message id is unique inside ONE tenant (the same id may legitimately reach two offices)
+        UniqueConstraint("tenant_id", "platform_message_id", name="uq_messages_tenant_platform_message_id"),
     )
 
     message_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         primary_key=True,
         default=uuid.uuid4,
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.tenant_id", ondelete="CASCADE"),
+        nullable=False,
+        server_default=FetchedValue(),
+        comment="Filled by the BEFORE INSERT trigger from the conversation (migration 0038); never set by hand",
     )
     conversation_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -734,8 +744,7 @@ class Message(Base, TimestampMixin):
     platform_message_id: Mapped[Optional[str]] = mapped_column(
         String(200),
         nullable=True,
-        unique=True,
-        comment="Platform-native message ID — used for deduplication",
+        comment="Platform-native message ID — used for deduplication (unique per tenant)",
     )
     llm_routing_tier: Mapped[Optional[str]] = mapped_column(
         String(10),

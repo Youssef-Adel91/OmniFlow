@@ -96,6 +96,9 @@ class BaseKafkaConsumer(ABC):
 
     async def start(self) -> None:
         """Initialize consumer and DLQ producer, then subscribe to topics."""
+        from src.shared.db.session import assert_app_role_unprivileged
+
+        await assert_app_role_unprivileged()        # production: never consume as a role that bypasses tenant RLS
         self._consumer = AIOKafkaConsumer(
             *self.topics,
             bootstrap_servers=settings.kafka_bootstrap_servers,

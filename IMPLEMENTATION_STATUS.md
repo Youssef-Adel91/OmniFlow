@@ -37,6 +37,28 @@ This is item 22 (a refreshed SRS-vs-code review with an explicit in/deferred cal
 
 **What this table itself corrects**: five "Next steps and known gaps" entries below (PDF, real embeddings, VCard, SSE/pagination, and Qdrant/MinIO restore) previously read as still-open because that summary list wasn't kept in sync with the narrative sections proving they were done — each was individually fixed in place tonight rather than left to contradict this table.
 
+## Production-hardening scorecard — everything since PR #60, same format as the 24-item table (2026-12-04)
+
+Evidence for every 🟢 is a test that runs in CI against real PostgreSQL (backend suite: 1176 tests, 0 failures with the database-backed tests enabled). Nothing here was run against a real production host.
+
+| # | Item | Status | One-line reason |
+|---|---|---|---|
+| 1 | CI on ubuntu-latest with Postgres + Redis services (#60) | 🟢 Done | Database-backed tests (RLS, migrations, billing) now run on every PR instead of being skipped. |
+| 2 | Celery SLA naive datetimes, ad-number defaults (#61), demo polish (#62) | 🟢 Done | Each has a regression test. |
+| 3 | Type words matched as whole words; no question to a customer who is still thinking (#63) | 🟢 Done | Deterministic router tests. |
+| 4 | Live eval scans what the customer actually receives; invented prices and English leftovers flagged (#64, #65) | 🟢 Done | The eval is a manual tool (needs the LLM key); it is not part of CI. |
+| 5 | Tenant isolation on the inbound path: explicit `tenant_id` lookups (#66) | 🟢 Done | Isolation test covers it; the app role is not BYPASSRLS. |
+| 6 | Bare type word fix, structured Meta error logging, no retry on an invalid token (#67) | 🟢 Done | Tests for classification and for "no retry". |
+| 7 | Unique key on messages is `(tenant_id, platform_message_id)` (migration 0038) | 🟢 Done | Duplicate pre-check stops the migration before any change; `messages.tenant_id` is filled by a trigger and has the standard tenant + system policies. Upgrade, duplicate refusal and downgrade tested on real PostgreSQL. |
+| 8 | Production compose runs every worker; backend and workers refuse a privileged DB role | 🟢 code / 🟡 host | Tests assert router, llm_invoker, outbound (one per partition), broadcast, vault, celery worker + beat, and fail when the role is superuser or BYPASSRLS (checked with real roles). Not booted on a real host. |
+| 9 | Comment replies, Facebook and Instagram, end to end | 🟢 Done | Webhook → public reply without a price → price in private only if the office allowed it; no event and no Graph call when `FEATURE_SOCIAL_COMMENT_REPLIES` is off or the office has not switched it on. Meta is simulated; a live comment test is still open. |
+| 10 | Plans seeded from one config file, with a script to finalize | 🟢 code / 🔴 prices | `plans_config.json` + `plan_seed seed` / `finalize`. Starter, Pro and Business stay `is_placeholder=true` (migration 0039) until you set real prices and run `finalize`; billing refuses to charge them in production. |
+| 11 | Connect channels (WhatsApp / Instagram / Messenger cards, request flow, staff queue) | 🟢 code / 🟡 live | Merged in #68, tests pass. Live Meta connect not exercised. |
+| 12 | System-user token switch for the jeweller's office | 🔴 Waiting on you | Script prepared and git-ignored, **not run**: needs `META_SYSTEM_USER_TOKEN` in `.env`. |
+| 13 | Live WhatsApp send after the outbound fix | 🔴 Waiting on you | Send one test message, then run `check-last-messages.bat`. |
+
+**Reading this table**: same legend as above. Items 10–13 end in a decision or an action only you can take.
+
 ## Working tree
 
 All work is uncommitted. Before this work, the user already had changes in `omniflow-backend/src/shared/core/config.py` (OpenAI-compatible provider settings) and `src/ai_engine/llm_orchestrator.py` (whitespace). Preserve those changes. No production deployment or real customer messages were performed.

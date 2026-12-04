@@ -82,7 +82,29 @@ _PENDING_KEY_PREFIX: Final[str] = "fb_oauth_pending:"
 # ══════════════════════════════════════════════════════════════════════════════
 
 class FacebookOAuthError(Exception):
-    """Raised for any Graph API / OAuth failure surfaced to the popup as an error."""
+    """Raised for any Graph API / OAuth failure surfaced to the popup as an error. `code` is Meta's own error code when it gave one."""
+
+    def __init__(self, message: str, code: int = 0) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+# Meta answers "the app may not ask for this permission yet" in several ways depending on where it notices: OAuthException 10 / 200 / 299 ("permissions error",
+# "(#200) requires ... permission"), or free text ("Invalid Scopes: ...", "not authorized to request ..."). While the app is in development mode / not yet through
+# App Review that is the expected answer for every office that is not a tester of the app — the dashboard then offers "اطلب الربط" instead of a dead end.
+_PERMISSION_CODES: Final[frozenset[int]] = frozenset({10, 200, 299})
+_PERMISSION_WORDS: Final[tuple[str, ...]] = ("invalid scope", "permission", "not authorized", "not authorised", "app is in development", "app not active", "app review", "scope")
+
+
+def is_permission_problem(message: str | None, code: int = 0) -> bool:
+    text = (message or "").lower()
+    return code in _PERMISSION_CODES or any(w in text for w in _PERMISSION_WORDS)
+
+
+def _error_payload(message: str, *, code: int = 0, reason: str | None = None) -> dict[str, Any]:
+    """The popup's error message. `reason`: "permissions" (self-service not available yet), "denied" (the person pressed Cancel) or "other"."""
+    return {"source": "omniflow-fb-oauth", "status": "error", "message": message,
+            "reason": reason or ("permissions" if is_permission_problem(message, code) else "other")}
 
 
 class PageAlreadyConnectedError(FacebookOAuthError):
@@ -107,7 +129,7 @@ async def _graph_get(client: httpx.AsyncClient, path: str, params: dict[str, Any
     data = resp.json()
     if resp.status_code >= 400:
         err = data.get("error", {}) if isinstance(data, dict) else {}
-        raise FacebookOAuthError(err.get("message") or f"Graph API GET {path} failed ({resp.status_code})")
+        raise FacebookOAuthError(err.get("message") or f"Graph API GET {path} failed ({resp.status_code})", int(err.get("code") or 0))
     return data
 
 
@@ -116,7 +138,7 @@ async def _graph_post(client: httpx.AsyncClient, path: str, params: dict[str, An
     data = resp.json()
     if resp.status_code >= 400:
         err = data.get("error", {}) if isinstance(data, dict) else {}
-        raise FacebookOAuthError(err.get("message") or f"Graph API POST {path} failed ({resp.status_code})")
+        raise FacebookOAuthError(err.get("message") or f"Graph API POST {path} failed ({resp.status_code})", int(err.get("code") or 0))
     return data
 
 
@@ -284,6 +306,8 @@ async def _save_page_connection(
     page_access_token_plaintext: str,
     instagram_account_id: str | None = None,
     facebook_user_id: str | None = None,
+    page_name: str | None = None,
+    instagram_username: str | None = None,
 ) -> None:
     """
     Persist the chosen Page for a tenant.
@@ -306,6 +330,8 @@ async def _save_page_connection(
         tenant.instagram_page_id = page_id
         tenant.instagram_account_id = instagram_account_id
         tenant.instagram_page_access_token = encrypt_secret(page_access_token_plaintext)
+        tenant.facebook_page_name = (page_name or "").strip()[:200] or None
+        tenant.instagram_username = (instagram_username or "").strip().lstrip("@")[:100] or None
         if facebook_user_id:
             tenant.facebook_user_id = facebook_user_id
         try:
@@ -408,23 +434,16 @@ async def facebook_oauth_callback(
     """
     if error:
         logger.info("fb_oauth_denied", error=error, description=error_description)
-        return _popup_response({
-            "source": "omniflow-fb-oauth", "status": "error",
-            "message": error_description or error,
-        })
+        # access_denied = the person pressed Cancel / refused a permission; invalid_scope & friends = the app may not ask for it yet
+        reason = "denied" if error == "access_denied" and not is_permission_problem(error_description) else None
+        return _popup_response(_error_payload(error_description or error, reason=reason))
 
     if not code or not state:
-        return _popup_response({
-            "source": "omniflow-fb-oauth", "status": "error",
-            "message": "Missing code/state from Meta's redirect.",
-        })
+        return _popup_response(_error_payload("Missing code/state from Meta's redirect.", reason="other"))
 
     tenant_id = await _consume_state(state)
     if tenant_id is None:
-        return _popup_response({
-            "source": "omniflow-fb-oauth", "status": "error",
-            "message": "This connection link expired or was already used. Please try again.",
-        })
+        return _popup_response(_error_payload("This connection link expired or was already used. Please try again.", reason="other"))
 
     try:
         async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
@@ -436,10 +455,7 @@ async def facebook_oauth_callback(
                 p["facebook_user_id"] = fb_user_id
 
             if not pages:
-                return _popup_response({
-                    "source": "omniflow-fb-oauth", "status": "error",
-                    "message": "لا توجد صفحات فيسبوك مرتبطة بحسابك. أنشئ صفحة على فيسبوك أولاً ثم أعد المحاولة.",
-                })
+                return _popup_response(_error_payload("لا توجد صفحات فيسبوك مرتبطة بحسابك. أنشئ صفحة على فيسبوك أولاً ثم أعد المحاولة.", reason="other"))
 
             if len(pages) == 1:
                 page = pages[0]
@@ -447,6 +463,7 @@ async def facebook_oauth_callback(
                 await _save_page_connection(
                     tenant_id, page["page_id"], page["page_access_token"], page["instagram_account_id"],
                     facebook_user_id=page.get("facebook_user_id"),
+                    page_name=page.get("page_name"), instagram_username=page.get("instagram_username"),
                 )
                 logger.info(
                     "fb_oauth_connected",
@@ -472,17 +489,11 @@ async def facebook_oauth_callback(
                 ],
             })
     except FacebookOAuthError as exc:
-        logger.warning("fb_oauth_graph_error", tenant_id=str(tenant_id), error=str(exc)[:300])
-        return _popup_response({
-            "source": "omniflow-fb-oauth", "status": "error",
-            "message": str(exc)[:300],
-        })
+        logger.warning("fb_oauth_graph_error", tenant_id=str(tenant_id), error=str(exc)[:300], meta_code=exc.code)
+        return _popup_response(_error_payload(str(exc)[:300], code=exc.code))
     except httpx.HTTPError as exc:
         logger.warning("fb_oauth_http_error", tenant_id=str(tenant_id), error=str(exc)[:300])
-        return _popup_response({
-            "source": "omniflow-fb-oauth", "status": "error",
-            "message": "تعذّر الاتصال بخوادم ميتا. حاول مرة أخرى.",
-        })
+        return _popup_response(_error_payload("تعذّر الاتصال بخوادم ميتا. حاول مرة أخرى.", reason="other"))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -530,6 +541,7 @@ async def select_facebook_page(
         await _save_page_connection(
             current_user.tenant_id, chosen["page_id"], page_token, chosen.get("instagram_account_id"),
             facebook_user_id=chosen.get("facebook_user_id"),
+            page_name=chosen.get("page_name"), instagram_username=chosen.get("instagram_username"),
         )
     except PageAlreadyConnectedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

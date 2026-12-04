@@ -289,7 +289,10 @@ class Settings(BaseSettings):
     feature_whatsapp_embedded_signup: bool = False   # OFF until Meta App Review / Tech Provider status is granted; endpoints answer 404 while off
     meta_es_config_id: str = ""                      # Embedded Signup configuration id (Facebook Login for Business); not a secret
     meta_whatsapp_phone_number_id: str = ""
-    meta_whatsapp_business_account_id: str = ""
+    meta_whatsapp_business_account_id: str = ""    # OUR WhatsApp Business Account: numbers registered under it are sent with META_SYSTEM_USER_TOKEN
+    # System-user token of OUR business: the only fallback when an office has no token of its own, and ONLY for a number that sits under
+    # META_WHATSAPP_BUSINESS_ACCOUNT_ID (see shared/services/whatsapp_credentials.py). Never used for another office's WABA.
+    meta_system_user_token: str = ""
     meta_whatsapp_access_token: str = ""
     meta_whatsapp_webhook_verify_token: str = ""
     meta_whatsapp_rate_limit_per_second: int = 80

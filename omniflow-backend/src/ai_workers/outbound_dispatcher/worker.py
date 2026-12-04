@@ -40,7 +40,6 @@ from aiokafka.structs import ConsumerRecord
 
 from src.ai_workers.vcard_gatekeeper import vcard_builder
 from src.shared.events.outbound import OutboundMessage
-from src.shared.security.crypto import reveal_secret
 from src.channel_adapters.whatsapp.client import (
     WhatsAppAuthError,
     WhatsAppInvalidRecipientError,
@@ -73,80 +72,58 @@ _SENT_KEY_TTL = 60 * 60 * 24 * 7   # 7 days
 # ══════════════════════════════════════════════════════════════════════════════
 
 class TenantCredentials:
-    """Holds resolved per-tenant Meta API credentials."""
-    __slots__ = ("phone_number_id", "access_token", "tenant_id")
+    """Holds resolved per-tenant Meta API credentials (`source`: "tenant" = the office's own token, "platform" = our system-user token)."""
+    __slots__ = ("phone_number_id", "access_token", "tenant_id", "source")
 
     def __init__(
         self,
         phone_number_id: str,
         access_token: str,
         tenant_id: str,
+        source: str = "tenant",
     ) -> None:
         self.phone_number_id = phone_number_id
         self.access_token = access_token
         self.tenant_id = tenant_id
+        self.source = source
 
 
-async def _resolve_tenant_credentials(
+async def _resolve_whatsapp_credentials(
     tenant_id: uuid.UUID,
 ) -> TenantCredentials | None:
     """
-    Resolve the Meta API credentials for a given tenant.
+    The WhatsApp credentials this tenant sends with — read from the database on EVERY call (no cache, so a token fixed or replaced in Settings /
+    the staff panel is used by the very next message), and ONLY these two sources (see shared/services/whatsapp_credentials.py):
 
-    Resolution order:
-      1. Redis cache: "tenant:creds:{tenant_id}" (5min TTL)
-         Payload: {"phone_number_id": "...", "access_token": "..."}
-      2. Settings fallback (single-tenant dev mode)
-         Uses META_WHATSAPP_PHONE_NUMBER_ID + META_WHATSAPP_ACCESS_TOKEN from .env
+      1. the office's own token (Fernet-encrypted `Tenant.meta_access_token`),
+      2. otherwise META_SYSTEM_USER_TOKEN, if the office's number sits under OUR WhatsApp Business Account.
 
-    Sprint 10 (Multi-Tenant Production):
-      Step 1 will hit a DB query (tenant.whatsapp_phone_number_id + KMS-decrypted token).
-      The Redis cache prevents per-message DB round-trips.
-
-    Returns None if credentials cannot be resolved (log + DLQ the message).
+    There is no shared/environment/"dev tenant" fallback and no Redis copy of the credentials any more: a stale cached token was a way to keep sending
+    with a revoked credential after the real one had been replaced. Returns None when nothing usable exists (the message goes to the DLQ).
     """
-    cache_key = f"tenant:creds:{tenant_id}"
+    from src.shared.services import channel_health, whatsapp_credentials
 
-    # ── 1. Try Redis cache ────────────────────────────────────────────────────
-    try:
-        cached = await redis_mgr.get_raw(cache_key)
-        if cached:
-            import json
-            data = json.loads(cached)
-            return TenantCredentials(
-                phone_number_id=data["phone_number_id"],
-                access_token=data["access_token"],
-                tenant_id=str(tenant_id),
-            )
-    except Exception as exc:
-        logger.warning("tenant_creds_cache_miss", tenant_id=str(tenant_id), error=str(exc))
-
-    # ── 2. Tenant settings — never borrow another office's credentials ───────
     async with get_tenant_session(tenant_id) as session:
         tenant = await session.scalar(select(Tenant).where(Tenant.tenant_id == tenant_id))
-        if tenant and tenant.whatsapp_phone_number_id and tenant.meta_access_token:
-            return TenantCredentials(tenant.whatsapp_phone_number_id, reveal_secret(tenant.meta_access_token), str(tenant_id))
+    creds = whatsapp_credentials.resolve(tenant)
+    if creds is not None:
+        return TenantCredentials(creds.phone_number_id, creds.access_token, str(tenant_id), creds.source)
 
-    # ── 3. Settings fallback for the reserved local-development tenant only ──
-    if (settings.is_development and tenant_id == uuid.UUID(int=1)
-            and settings.meta_whatsapp_phone_number_id and settings.meta_whatsapp_access_token):
-        logger.debug(
-            "tenant_creds_using_env_fallback",
-            tenant_id=str(tenant_id),
-            phone_number_id=settings.meta_whatsapp_phone_number_id,
-        )
-        return TenantCredentials(
-            phone_number_id=settings.meta_whatsapp_phone_number_id,
-            access_token=settings.meta_whatsapp_access_token,
-            tenant_id=str(tenant_id),
-        )
-
-    logger.error(
-        "tenant_creds_not_found",
-        tenant_id=str(tenant_id),
-        tip="Set META_WHATSAPP_PHONE_NUMBER_ID and META_WHATSAPP_ACCESS_TOKEN in .env",
-    )
+    why = whatsapp_credentials.problem(tenant)
+    logger.error("whatsapp_creds_unavailable", tenant_id=str(tenant_id), reason=why,
+                 tip="Connect WhatsApp from Settings > Channels, or ask staff to link the number")
+    if why == "token_undecryptable":      # the stored token cannot be read (key changed?): the office has to reconnect, so say so on the channel card
+        await channel_health.mark_auth_failed(tenant_id, "whatsapp", "token_undecryptable")
     return None
+
+
+def _auth_failure_reason(exc: BaseException) -> str:
+    """`failure_reason` of a message that failed on authentication: the HTTP status and Meta's own error code first (what support needs), then the
+    scrubbed message. Never the token."""
+    from src.channel_adapters.meta_errors import fields_from_exception, redact
+
+    f = fields_from_exception(exc)
+    return f"auth_failed: HTTP {f['http_status'] or '?'} · Graph code {f['error_code'] or '?'} — {redact(exc, 300)}"[:500]
 
 
 async def _resolve_instagram_page_id(tenant_id: uuid.UUID) -> str | None:
@@ -298,7 +275,7 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         creds: TenantCredentials | None = None
         instagram_access_token: str | None = None
         if msg.channel == Channel.WHATSAPP:
-            creds = await _resolve_tenant_credentials(msg.tenant_id)
+            creds = await _resolve_whatsapp_credentials(msg.tenant_id)
             if not creds:
                 raise RuntimeError(
                     f"No Meta credentials for tenant {msg.tenant_id}. "
@@ -609,7 +586,7 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
                     tenant_id=msg.tenant_id,
                     message_id=persisted_msg_id,
                     delivery_status="FAILED",
-                    failure_reason=str(exc)[:500],
+                    failure_reason=_auth_failure_reason(exc),
                 )
             # Tell the tenant (once a day) instead of failing silently: the channel needs to be reconnected from Settings.
             from src.shared.services import channel_health

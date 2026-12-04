@@ -33,12 +33,11 @@ from sqlalchemy import func, select
 
 from src.gateway.dependencies import AuthTenantSession, CurrentUser, MarketingWriteUser
 from src.shared.core.config import get_settings
-from src.shared.security.crypto import reveal_secret
 from src.shared.core.enums import BroadcastCampaignStatus
 from src.shared.db.models import AuditLog, BroadcastCampaign, BroadcastDelivery, Conversation, Customer, Message, Tenant
 from src.shared.services import broadcast_audience as aud
 from src.shared.services.billing import quotas
-from src.shared.services import meta_templates
+from src.shared.services import meta_templates, whatsapp_credentials
 
 logger = structlog.get_logger(__name__)
 _settings = get_settings()
@@ -172,7 +171,7 @@ async def _tenant(session, tenant_id: uuid.UUID) -> Tenant | None:
 
 
 def _wa_connected(t: Tenant | None) -> bool:
-    return bool(t and t.whatsapp_phone_number_id and t.meta_access_token)
+    return whatsapp_credentials.is_connected(t)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -250,7 +249,7 @@ async def list_templates(user: CurrentUser, session: AuthTenantSession) -> dict[
     if not t.whatsapp_waba_id:
         raise _err(409, "WABA_ID_MISSING", "معرّف حساب واتساب للأعمال (WABA ID) غير مُدخل في الإعدادات.")
     try:
-        items = await meta_templates.list_approved_templates(t.whatsapp_waba_id, reveal_secret(t.meta_access_token))
+        items = await meta_templates.list_approved_templates(t.whatsapp_waba_id, whatsapp_credentials.token_for(t))
     except meta_templates.TemplateFetchError as exc:
         raise _err(502, "META_TEMPLATES_FAILED", str(exc)) from exc
     return {"items": items}

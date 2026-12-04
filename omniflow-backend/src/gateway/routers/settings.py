@@ -427,6 +427,7 @@ from sqlalchemy import func  # noqa: E402
 
 from src.shared.db.models import AuditLog, Conversation, Message, TenantPreferences  # noqa: E402
 from src.shared.services import tenant_prefs as prefs_svc  # noqa: E402
+from src.shared.services import whatsapp_credentials  # noqa: E402
 
 
 @router.get("/preferences", summary="Business hours, handoff, AI behaviour and identity preferences")
@@ -503,7 +504,7 @@ async def _last_inbound(session, channels: tuple[str, ...]) -> Optional[str]:
 @router.get("/channels", summary="Connection status of every channel")
 async def channels_status(user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
     t = await _load_tenant(session, user.tenant_id)
-    wa_connected = bool(t.whatsapp_phone_number_id and t.meta_access_token)
+    wa_connected = whatsapp_credentials.is_connected(t)
     fb_connected = bool(t.instagram_page_id and t.instagram_page_access_token)
     from src.shared.services import channel_health
 
@@ -534,9 +535,10 @@ async def channels_status(user: CurrentUser, session: AuthTenantSession) -> dict
 async def check_channel(user: CurrentUser, session: AuthTenantSession, channel: str) -> dict[str, Any]:
     t = await _load_tenant(session, user.tenant_id)
     if channel == "whatsapp":
-        if not (t.whatsapp_phone_number_id and t.meta_access_token):
+        token = whatsapp_credentials.token_for(t)
+        if not (t.whatsapp_phone_number_id and token):
             return {"ok": False, "detail": "واتساب غير مربوط.", "checked_at": datetime.now(timezone.utc).isoformat()}
-        url, token, fields = f"{_GRAPH}/{_settings.meta_graph_api_version}/{t.whatsapp_phone_number_id}", reveal_secret(t.meta_access_token), "display_phone_number,verified_name,quality_rating"
+        url, fields = f"{_GRAPH}/{_settings.meta_graph_api_version}/{t.whatsapp_phone_number_id}", "display_phone_number,verified_name,quality_rating"
     elif channel == "facebook":
         token = _page_token(t)
         if not (t.instagram_page_id and token):
@@ -595,7 +597,7 @@ async def whatsapp_test_message(user: CurrentUser, session: AuthTenantSession, b
     from src.shared.services import channel_health
 
     t = await _load_tenant(session, user.tenant_id)
-    token = reveal_secret(t.meta_access_token)
+    token = whatsapp_credentials.token_for(t)
     if not (t.whatsapp_phone_number_id and token):
         raise HTTPException(status_code=409, detail={"code": "NOT_CONNECTED", "message": "واتساب غير مربوط."})
     try:
@@ -638,6 +640,7 @@ async def disconnect_facebook(user: CurrentUser, session: AuthTenantSession) -> 
     t = await _load_tenant(session, user.tenant_id)
     had = bool(t.instagram_page_id)
     t.instagram_page_id = t.instagram_page_access_token = t.instagram_account_id = None
+    t.facebook_page_name = t.instagram_username = None
     session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action="channel.facebook_disconnected",
                          entity_type="tenant", entity_id=str(user.tenant_id), details={"had_connection": had}))
     await session.flush()

@@ -156,6 +156,14 @@ class Tenant(Base, TimestampMixin):
         "Meta sends Instagram webhooks with object='instagram' and entry.id = this "
         "ID (not the Page ID), so tenant routing must be able to match on it.",
     )
+    facebook_page_name: Mapped[Optional[str]] = mapped_column(
+        String(200), nullable=True,
+        comment="Name of the connected Facebook Page, saved at connect time so the channel card can show it without a Graph call",
+    )
+    instagram_username: Mapped[Optional[str]] = mapped_column(
+        String(100), nullable=True,
+        comment="@username of the linked Instagram professional account, saved at connect time",
+    )
     whatsapp_display_phone_number: Mapped[Optional[str]] = mapped_column(
         String(30),
         nullable=True,
@@ -2082,3 +2090,27 @@ class FollowupTask(Base, TenantScopedMixin):
     reason: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChannelConnectionRequest(Base, TenantScopedMixin):
+    """An office asked OmniFlow staff to connect a channel for it ("اطلب الربط"), used while self-service linking is not available (Meta app not reviewed yet).
+
+    One OPEN (`pending`) request per tenant + channel (partial unique index). Staff close it from the admin panel, which for WhatsApp also stores the
+    number on the tenant. Tenant RLS; the staff panel reads across tenants with a system session."""
+    __tablename__ = "channel_connection_requests"
+
+    request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False, index=True)
+    channel: Mapped[str] = mapped_column(String(12), nullable=False)                      # whatsapp | instagram | messenger
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="pending", server_default="pending")   # pending | completed | rejected | cancelled
+    contact_phone: Mapped[str] = mapped_column(String(30), nullable=False)                # the business number (WhatsApp) / a number we can call
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)                # the business name as customers should see it
+    preferred_time: Mapped[str] = mapped_column(String(120), nullable=False)              # free text: "after 4 pm", "mornings"
+    notes: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    requested_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    requested_by_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    admin_note: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    handled_by_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

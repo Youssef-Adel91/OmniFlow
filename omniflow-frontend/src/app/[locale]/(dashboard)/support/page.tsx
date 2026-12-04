@@ -134,7 +134,7 @@ export default function SupportPage() {
           </div>
         )}
       </div>
-      {isStaff && <p><Link href={`/${locale}/support/staff`} className="text-[#E6C766] underline text-sm">فتح لوحة فريق الدعم</Link></p>}
+      {isStaff && <p className="flex flex-wrap gap-4"><Link href={`/${locale}/support/staff`} className="text-[#E6C766] underline text-sm">فتح لوحة فريق الدعم</Link><Link href={`/${locale}/admin/channel-requests`} className="text-[#E6C766] underline text-sm">طلبات ربط القنوات</Link></p>}
       {metaError && <p role="alert" className="text-sm text-red-300 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" />{metaError}</p>}
 
       {/* Help center */}

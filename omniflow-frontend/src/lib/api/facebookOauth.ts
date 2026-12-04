@@ -24,7 +24,7 @@ export interface FacebookPageOption {
 export type FacebookOauthResult =
   | { status: "success"; page_name: string; instagram_username: string | null }
   | { status: "needs_selection"; connection_id: string; pages: FacebookPageOption[] }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; reason?: "permissions" | "denied" | "other" }
   | { status: "cancelled" };
 
 /** Step 1: ask the backend to build the Facebook Login dialog URL. */

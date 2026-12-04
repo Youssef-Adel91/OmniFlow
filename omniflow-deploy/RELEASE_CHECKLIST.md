@@ -19,7 +19,7 @@ The current working tree is a verified local development milestone, not an appro
 - **Database role.** Backend, every Kafka worker and Celery now refuse to start in production when connected as a superuser or BYPASSRLS role. Confirm `APP_POSTGRES_USER` is the role created by `provision-app-role.sql`; `/health/ready` reports the same.
 - **Workers.** Confirm all of these are running: router, llm_invoker, outbound (exactly one consumer per partition), broadcast, vault, celery worker and celery beat.
 - **Comment replies** are off unless `FEATURE_SOCIAL_COMMENT_REPLIES` is on **and** the office enabled them. Keep the flag off until a live comment test on a test page/account has passed.
-- **Channel connection.** Merge `feat/connect-channels` first (migration 0037). Set `META_WHATSAPP_BUSINESS_ACCOUNT_ID`, and `META_SYSTEM_USER_TOKEN` when you have it; then run `switch-to-system-token.bat` once (local, not committed). Check the staff email list contains the person who handles `/admin/channel-requests`.
+- **Channel connection.** Connect channels is merged (#68, migration 0037). Set `META_WHATSAPP_BUSINESS_ACCOUNT_ID`, and `META_SYSTEM_USER_TOKEN` when you have it; then run `switch-to-system-token.bat` once (local, not committed). Check the staff email list contains the person who handles `/admin/channel-requests`.
 - **Meta errors.** An invalid token is logged with a structured reason and is no longer retried; watch for it in Sentry/logs and renew the token rather than waiting for retries.
 - **CI** runs on ubuntu-latest with Postgres and Redis; all three checks (`backend`, `frontend`, `secrets`) must be green before merge.
 

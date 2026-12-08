@@ -125,8 +125,9 @@ class CommentFlowTests(IngestionTestCase):
             _events, graph, private = await self.run_flow(payload, mode="private_dm")
             private.assert_awaited_once()
             self.assertEqual(private.await_args.args[1], cid)
-            self.assertEqual(private.await_args.args[2], mod.PRIVATE_FALLBACK_NO_PRICE)
+            self.assertIn(mod.PRICE_NOTICE, private.await_args.args[2])
             self.assertNotIn("850", private.await_args.args[2])
+            self.assertNotRegex(private.await_args.args[2], r"[0-9٠-٩]|ريال")
             self.assertIsNone(self.public_text(graph))
 
     async def test_a_private_reply_keeps_the_full_answer_when_the_office_allowed_prices_privately(self):

@@ -19,11 +19,11 @@ from sqlalchemy import select
 
 from src.channel_adapters.instagram import client as meta_client
 from src.channel_adapters.instagram import comment_moderation
-from src.shared.db.models import Tenant
+from src.shared.db.models import AuditLog, Tenant
 from src.shared.db.session import get_tenant_session
 from src.shared.redis_client import redis_mgr
 from src.shared.security.crypto import reveal_secret
-from src.shared.services import channel_health, tenant_prefs
+from src.shared.services import channel_health, notifications, tenant_prefs
 
 logger = structlog.get_logger(__name__)
 
@@ -80,11 +80,32 @@ async def hide_comment_for_tenant(tenant_id: uuid.UUID, *, platform: str, commen
     return False
 
 
-async def post_public_template(tenant_id: uuid.UUID, *, platform: str, comment_id: str, sender_name: str | None) -> str | None:
-    """Post the tenant's fixed public reply under the comment. Returns the text posted, or None if it could not be posted."""
+async def _next_public_variant(tenant_id: uuid.UUID, post_id: str | None, name: str | None) -> str:
+    """A built-in variant that differs from the one last posted under the same post (remembered 7 days in Redis; without Redis it is just random)."""
+    key = f"comment:lastpub:{tenant_id}:{post_id or '-'}"
+    last: int | None = None
+    try:
+        raw = await redis_mgr.get_raw(key)
+        last = int(raw) if raw not in (None, "") else None
+    except Exception:  # noqa: BLE001
+        last = None
+    text, idx = comment_moderation.pick_public_variant(name, last)
+    try:
+        await redis_mgr.set_raw(key, str(idx), ttl=7 * 24 * 3600)
+    except Exception:  # noqa: BLE001
+        pass
+    return text
+
+
+async def post_public_template(tenant_id: uuid.UUID, *, platform: str, comment_id: str, sender_name: str | None, post_id: str | None = None) -> str | None:
+    """Post the public reply under the comment: the tenant's own text when they customised it, otherwise one of the rotating built-in variants.
+    Returns the text posted, or None if it could not be posted."""
     try:
         pref = tenant_prefs.with_defaults("social_comments", (await tenant_prefs.get_prefs(tenant_id)).get("social_comments"))
-        text = comment_moderation.render_public_template(pref["public_template"], name=sender_name)
+        if comment_moderation.is_default_public_template(pref["public_template"]):
+            text = await _next_public_variant(tenant_id, post_id, sender_name)
+        else:
+            text = comment_moderation.render_public_template(pref["public_template"], name=sender_name)
         token = await page_access_token(tenant_id)
         if not token:
             logger.warning("comment_public_no_token", platform=platform)
@@ -100,11 +121,29 @@ async def post_public_template(tenant_id: uuid.UUID, *, platform: str, comment_i
     return None
 
 
+async def audit_and_alert_hidden(tenant_id: uuid.UUID, *, platform: str, comment_id: str, reason: str, hidden: bool, text: str, sender_name: str | None) -> None:
+    """An abusive / spam comment that was hidden: one audit-log row (who/what/why) and a notification to the office's admins, so the team sees it. Never replies publicly.
+    Best effort: a failure here must not break the webhook."""
+    try:
+        preview = (text or "").strip().replace("\n", " ")[:120]
+        async with get_tenant_session(tenant_id) as session:
+            session.add(AuditLog(tenant_id=tenant_id, actor_user_id=None, action="comment.hidden" if hidden else "comment.hide_failed", entity_type="comment", entity_id=comment_id[:80],
+                                 details={"platform": platform, "reason": reason, "hidden": hidden, "sender_name": (sender_name or "")[:40] or None, "preview": preview}))
+            who = (sender_name or "").strip() or "مستخدم"
+            await notifications.notify_safe(
+                session, tenant_id, "comment_hidden",
+                "تم إخفاء تعليق مسيء" if hidden else "تعذّر إخفاء تعليق مسيء",
+                f"{who} على {'إنستجرام' if platform == 'instagram' else 'فيسبوك'}: «{preview}» (السبب: {reason}). لم نردّ علنًا على التعليق." + ("" if hidden else " أخفِه يدويًا من الصفحة."),
+                dedupe_key=f"comment_hidden:{comment_id}")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("comment_hide_audit_failed", error=type(exc).__name__)
+
+
 # Reasons that are noise rather than a decision the tenant might want to see in "recent comments".
 _SILENT_REASONS = frozenset({"feature_off", "tenant_disabled", "own_comment", "reply_in_thread", "empty_text", "duplicate", "dedupe_unavailable"})
 
 
-async def handle_decision(decision, *, tenant_id: uuid.UUID, platform: str, comment_id: str, text: str, sender_name: str | None) -> bool:
+async def handle_decision(decision, *, tenant_id: uuid.UUID, platform: str, comment_id: str, text: str, sender_name: str | None, post_id: str | None = None) -> bool:
     """
     Carry out everything about a decision that is NOT the assistant's own AI reply, and log it.
     Returns True when the router should queue the comment for the AI (private reply, or the public answer), False otherwise.
@@ -114,12 +153,18 @@ async def handle_decision(decision, *, tenant_id: uuid.UUID, platform: str, comm
     if action == "hide":
         hidden = await hide_comment_for_tenant(tenant_id, platform=platform, comment_id=comment_id)
         await record(tenant_id, platform=platform, comment_id=comment_id, action="hidden" if hidden else "hide_failed", reason=decision.reason, text=text, sender_name=sender_name)
+        await audit_and_alert_hidden(tenant_id, platform=platform, comment_id=comment_id, reason=decision.reason, hidden=hidden, text=text, sender_name=sender_name)
         return False
+    if action == "public_template":
+        public_reply = await post_public_template(tenant_id, platform=platform, comment_id=comment_id, sender_name=sender_name, post_id=post_id)
+        await record(tenant_id, platform=platform, comment_id=comment_id, action="public_template" if public_reply else "public_failed", reason=decision.reason, text=text,
+                     sender_name=sender_name, public_reply=public_reply)
+        return False                       # nothing is queued for the AI: no private message for a pure compliment
     if action == "ignore":
         if decision.reason not in _SILENT_REASONS:
             await record(tenant_id, platform=platform, comment_id=comment_id, action="ignored", reason=decision.reason, text=text, sender_name=sender_name)
         return False
     if action == "public_and_private":
-        public_reply = await post_public_template(tenant_id, platform=platform, comment_id=comment_id, sender_name=sender_name)
+        public_reply = await post_public_template(tenant_id, platform=platform, comment_id=comment_id, sender_name=sender_name, post_id=post_id)
     await record(tenant_id, platform=platform, comment_id=comment_id, action=action, reason=decision.reason, text=text, sender_name=sender_name, public_reply=public_reply)
     return True

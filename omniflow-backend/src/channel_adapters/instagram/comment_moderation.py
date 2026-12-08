@@ -11,6 +11,7 @@ promise a return, which are never posted publicly. The word lists are deliberate
 """
 from __future__ import annotations
 
+import random
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -102,3 +103,78 @@ def render_public_template(template: str, *, name: str | None) -> str:
     out = template.replace("{name}", first)
     out = re.sub(r"\s{2,}", " ", out)
     return out.replace(" ،", "،").replace(" ,", ",").strip()
+
+
+# ── Public reply wording: several short variants (each greets by first name), rotated so the same wording is never posted twice in a row under the same post ──
+PUBLIC_VARIANTS = (
+    "أهلاً {name} 🌟 شكراً لتعليقك! أرسلنا لك التفاصيل على الخاص.",
+    "حيّاك الله {name} 🌷 يسعدنا تواصلك، راسلنا على الخاص ونكمل معك.",
+    "شكراً لك {name} 🙏 أبشر، تواصل معنا على الخاص وسنوضح لك كل شيء.",
+    "مرحباً {name} 👋 نقدّر اهتمامك، تفضّل برسالة على الخاص وسنخدمك بالتفاصيل.",
+    "أهلاً وسهلاً {name} ✨ كلنا سمع، راسلنا على الخاص وسنردّ عليك بكل سرور.",
+    "نشكرك {name} على تعليقك 🌟 فريقنا بانتظار رسالتك على الخاص.",
+)
+_DEFAULT_TEMPLATE_MARKERS = frozenset({"أهلاً {name} 🌟 شكراً لتعليقك! أرسلنا لك التفاصيل على الخاص."})
+
+
+def is_default_public_template(template: str) -> bool:
+    """True when the tenant never customised the public reply: only then do we rotate the built-in variants (a custom text is always posted as written)."""
+    t = (template or "").strip()
+    return t in _DEFAULT_TEMPLATE_MARKERS or t in PUBLIC_VARIANTS
+
+
+def pick_public_variant(name: str | None, last_index: int | None, rng: random.Random | None = None) -> tuple[str, int]:
+    """(text, index): a variant different from `last_index`, chosen at random among the others."""
+    choices = [i for i in range(len(PUBLIC_VARIANTS)) if i != last_index]
+    idx = (rng or random).choice(choices)
+    return render_public_template(PUBLIC_VARIANTS[idx], name=name), idx
+
+
+# ── Pure praise: a compliment with no question and no request needs only a short public thank-you (no private message) ──
+_PRAISE = ("ممتاز", "رائع", "روعه", "ما شاء الله", "ماشاء الله", "جميل", "مبدع", "احسنتم", "أحسنتم", "تسلم", "تسلمو", "يعطيكم العافيه", "الله يعطيكم", "بارك الله",
+           "الله يوفقكم", "موفقين", "شكرا", "شكراً", "راقي", "محترم", "احترافي", "great", "excellent", "amazing", "awesome", "thank", "good job", "well done", "love it", "perfect",
+           "👏", "👍", "❤", "💯", "🔥", "🙏", "😍", "🌟")
+_NOT_PURE = re.compile(r"[?؟]|[\d٠-٩۰-۹]|\b(?:هل|كم|كيف|وين|اين|أين|متى|ليش|لماذا|ابغى|ابي|ابى|أبغى|أريد|اريد|ودي|ممكن|سعر|اسعار|أسعار|تكلفه|تكلفة|معلومات|تواصل|كلمني|كلموني|رقم|رقمكم|الخاص|مين|ايش|وش|how|price|cost|want|need|where|when|can|contact|dm|call)\b|(?:تواصل|كلم|اتصل|راسل|ارسل|أرسل|عطون|احتاج|أحتاج|ادور|أدور)|لكن|بس\s|للاسف|للأسف|سيئ|سيء|سيئه|مو\s*حلو", re.I)
+
+
+def is_pure_praise(text: str) -> bool:
+    """A compliment and nothing else: no question mark or question word, no request, no number, no "but…". Conservative: anything doubtful is answered normally."""
+    raw = text or ""
+    if _NOT_PURE.search(raw) or _NOT_PURE.search(norm_text(raw)):
+        return False
+    low = raw.lower()
+    nrm = norm_text(raw)
+    return any(w in low or (norm_text(w) and norm_text(w) in nrm) for w in _PRAISE)
+
+
+# ── Private-reply price filter: runs on the assistant's text AFTER it is generated ──
+PRICE_NOTICE = "السعر يحدده الفريق بعد معرفة التفاصيل"
+_DIGIT = r"[0-9٠-٩۰-۹]"
+_CURRENCY_TOKEN = re.compile(r"(?<!\w)(?:ريال(?:ات|ا)?|ر\.?\s?س|sar|sr|riyals?|rials?|ر\.?\s?ق|درهم|دراهم|aed|دينار|دنانير|kwd|جنيه|egp|دولار|دولارات|usd|dollars?|euros?|eur|\$|€|﷼)(?!\w)", re.I)
+_SENTENCE_SPLIT = re.compile(r"([.!؟?]+(?=\s|$)|\n+)")
+
+
+def _has_price_signal(sentence: str) -> bool:
+    return bool(re.search(_DIGIT, sentence) or _CURRENCY_TOKEN.search(sentence))
+
+
+def strip_prices(text: str) -> tuple[str, bool]:
+    """(clean text, changed). Every sentence holding a number (Latin / Arabic-Indic / Persian digits) or a currency (ريال, SAR, ر.س, $ ...) is dropped and ONE
+    sentence "السعر يحدده الفريق بعد معرفة التفاصيل" takes the place of the first one. Sentences without figures are kept as written."""
+    parts = _SENTENCE_SPLIT.split(text or "")
+    out: list[str] = []
+    noticed = changed = False
+    i = 0
+    while i < len(parts):
+        sentence = parts[i]
+        delim = parts[i + 1] if i + 1 < len(parts) else ""
+        i += 2
+        if sentence.strip() and _has_price_signal(sentence):
+            changed = True
+            if not noticed:
+                noticed = True
+                out.append(sentence[: len(sentence) - len(sentence.lstrip())] + PRICE_NOTICE + ("." if not delim.strip() or "?" in delim or "؟" in delim else delim))
+            continue
+        out.append(sentence + delim)
+    cleaned = re.sub(r"[ \t]{2,}", " ", "".join(out)).strip()
+    return (cleaned, changed) if changed else (text, False)

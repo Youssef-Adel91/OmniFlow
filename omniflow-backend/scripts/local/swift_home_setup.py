@@ -24,7 +24,6 @@ PLACEHOLDER_FAL = "PENDING-SWIFT-HOME"          # required + unique column; the 
 SOCIAL_COMMENTS = {
     "enabled": True,
     "mode": "public_and_private",              # short fixed public line + the assistant's private message
-    "public_template": "أهلاً {name} 🌟 شكراً لتعليقك! راسلنا على الخاص وسنسعد بخدمتك بالتفاصيل.",
     "allow_price_in_private": False,           # temporary: no price is ever sent from a comment, publicly or privately
     "max_per_hour": 20,                        # conservative (platform default 60); the per-minute cap is the platform setting
     "auto_hide_abusive": True,

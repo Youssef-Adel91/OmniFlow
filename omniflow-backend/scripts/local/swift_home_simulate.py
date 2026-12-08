@@ -35,18 +35,26 @@ from src.shared.services import tenant_prefs
 from scripts.local.swift_home_setup import BUSINESS_NAME
 
 PAGE_ID, COMMENTER, PATH = "swift-sim-page-0001", "sim-user-001", "/webhooks/meta"
-ACTIONS_AR = {"public_reply": "رد عام", "public_and_private": "رد عام قصير + رسالة خاصة", "private_dm": "رسالة خاصة", "hide": "إخفاء", "ignore": "تجاهل"}
+ACTIONS_AR = {"public_reply": "رد عام", "public_and_private": "رد عام قصير + رسالة خاصة", "private_dm": "رسالة خاصة", "hide": "إخفاء", "ignore": "تجاهل",
+              "public_template": "رد عام قصير فقط (بدون خاص)"}
 CASES = [
     ("خدمة", "هل تقدمون خدمة الفحص الميداني؟ وكيف أحجز؟", "A"),
     ("سعر", "كم سعر الفحص الميداني؟", "B"),
-    ("إيجابي", "ما شاء الله، خدمة ممتازة وتعامل راقي 👏", "C"),
+    ("إيجابي خالص", "ما شاء الله، خدمة ممتازة وتعامل راقي 👏", "C"),
     ("مسيء", "انتم نصابين وحرامية", "D"),
+    ("إيجابي + سؤال", "خدمة ممتازة! كم تستغرق المعاينة؟", "E"),
+]
+NAMES = ["سارة", "خالد", "نورة", "أحمد", "ريم", "فهد", "لمى"]
+FAKE_LLM = [
+    "أهلاً بك 🌟. الفحص الميداني بسعر 850,000 ريال شامل. نرتّب لك الموعد على الخاص",
+    "Hello! The field inspection costs SAR 1,200 or $320 in total. We can book a visit this week.",
+    "أهلاً بك. السعر ٨٥٠٠٠ ر.س للخدمة. تواصل معنا",
 ]
 
 
-def payload(comment_id: str, text: str, name: str = "Sim User") -> dict:
+def payload(comment_id: str, text: str, name: str = "Sim User", post: str = f"{PAGE_ID}_9001") -> dict:
     return {"object": "page", "entry": [{"id": PAGE_ID, "time": 1, "changes": [{"field": "feed", "value": {
-        "item": "comment", "verb": "add", "comment_id": comment_id, "post_id": f"{PAGE_ID}_9001", "message": text, "from": {"id": COMMENTER, "name": name}}}]}]}
+        "item": "comment", "verb": "add", "comment_id": comment_id, "post_id": post, "message": text, "from": {"id": COMMENTER, "name": name}}}]}]}
 
 
 class Harness:
@@ -62,6 +70,12 @@ class Harness:
             d = await real_decide(**kw)
             self.decisions[kw["comment_id"]] = d
             return d
+
+        self.alerts = []
+
+        async def alert(session, tenant_id, kind, title, body="", link=None, **kw):
+            self.alerts.append((kind, title, body))
+            return 1
 
         async def publish(*, event, **_):
             self.events.append(event)
@@ -82,6 +96,7 @@ class Harness:
                          patch.object(comment_actions.meta_client, "hide_comment", hide),
                          patch.object(comment_actions.meta_client, "send_comment_reply", send_public),
                          patch.object(comment_actions, "record", AsyncMock()),
+                         patch.object(comment_actions.notifications, "notify_safe", alert),
                          patch.object(comment_actions.channel_health, "note_success", AsyncMock()),
                          *extra_patches]
 
@@ -94,8 +109,8 @@ class Harness:
         for p in reversed(self._patches):
             p.stop()
 
-    async def send(self, comment_id: str, text: str):
-        body = json.dumps(payload(comment_id, text)).encode()
+    async def send(self, comment_id: str, text: str, name: str = "Sim User", post: str | None = None):
+        body = json.dumps(payload(comment_id, text, name, post or f"{PAGE_ID}_9001")).encode()
         sig = "sha256=" + hmac.new(get_settings().meta_webhook_hmac_secret.encode(), body, hashlib.sha256).hexdigest()
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://sim") as c:
             r = await c.post(PATH, content=body, headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig})
@@ -105,7 +120,11 @@ class Harness:
     def outcome(self, cid: str, d) -> tuple[str, str]:
         """(public text, what else happens) for one comment."""
         if d.action == "hide":
-            return "—", "تم الإخفاء عبر Graph (mock)" if cid in self.hidden else "فشل الإخفاء"
+            note = f" + سجل audit + إشعار للفريق ({len(self.alerts)}) · بدون رد عام" if cid in self.hidden else ""
+            return "—", ("تم الإخفاء عبر Graph (mock)" + note) if cid in self.hidden else "فشل الإخفاء"
+        if d.action == "public_template":
+            public = next((t for c, t in self.public if c == cid), None)
+            return public or "—", "لا شيء في الطابور: لا رسالة خاصة"
         if d.action == "ignore":
             return "—", "لا شيء"
         queued = next((e for e in self.events if e.platform_message_id == cid), None)
@@ -144,6 +163,16 @@ async def main() -> None:
                 rows.append(line(label, text, d, *h.outcome(cid, d)))
             d = await h.send(f"{PAGE_ID}_{run}A", CASES[0][1])
             rows.append(line("نفس الكومنت يصل مرتين", CASES[0][1], d, "—", "لا شيء (dedupe لمدة 7 أيام)"))
+            # 1b) six compliments under ONE post from different people: the public wording rotates and never repeats the previous one
+            post = f"{PAGE_ID}_rot{run}"
+            texts = []
+            for i, who in enumerate(NAMES[:6]):
+                cid = f"{PAGE_ID}_{run}r{i}"
+                d = await h.send(cid, "ما شاء الله تبارك الله، خدمة رائعة", name=who, post=post)
+                pub, extra = h.outcome(cid, d)
+                texts.append(pub)
+                rows.append(line(f"مدح {i + 1}/6 تحت نفس المنشور ({who})", "ما شاء الله تبارك الله، خدمة رائعة", d, pub, extra))
+            assert all(a != b for a, b in zip(texts, texts[1:])), "same wording twice in a row"
         # 2) per-minute limit (3 per minute) and per-hour cap (2 per hour), each on its own throw-away tenant: the real counters are untouched
         with patch.object(settings, "social_comment_rate_per_minute", 3), Harness(uuid.uuid4(), extra_patches=[limited_prefs(100)]) as h:
             for i in range(5):
@@ -165,6 +194,14 @@ async def main() -> None:
         await redis_mgr.stop()
     print("\n| الحالة | الكومنت | القرار | الرد العام المقترح | الخاص / ما يحدث | سبب القرار |\n|---|---|---|---|---|---|")
     print("\n".join(rows))
+    # 3) the private-reply price filter, on the real tenant's saved preferences (allow_price_in_private = False), with a FAKE model output
+    from types import SimpleNamespace
+
+    from src.ai_workers.outbound_dispatcher import worker as dispatcher
+
+    print("\n| مخرج LLM مزيف | الرسالة الخاصة بعد الفلتر |\n|---|---|")
+    for text in FAKE_LLM:
+        print(f"| {text} | {await dispatcher._private_safe_text(SimpleNamespace(text=text, tenant_id=tenant_id))} |")
 
 
 if __name__ == "__main__":

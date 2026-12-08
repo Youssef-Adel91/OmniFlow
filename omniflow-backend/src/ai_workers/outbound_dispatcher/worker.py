@@ -133,14 +133,18 @@ async def _resolve_instagram_page_id(tenant_id: uuid.UUID) -> str | None:
 
 
 async def _private_safe_text(msg: OutboundMessage) -> str:
-    """The first private reply to a comment follows the same price rule as the public one: no price leaves a comment unless the office allowed it."""
+    """The first private reply to a comment follows the price rule too, applied AFTER the model wrote it: unless the office allowed prices, every sentence with a number
+    or a currency is removed and "السعر يحدده الفريق بعد معرفة التفاصيل" says it instead."""
     from src.channel_adapters.instagram import comment_moderation
     from src.shared.services import tenant_prefs
 
-    if comment_moderation.violates_public_policy(msg.text) != "price":
-        return msg.text
     pref = tenant_prefs.with_defaults("social_comments", (await tenant_prefs.get_prefs(msg.tenant_id)).get("social_comments"))
-    return msg.text if pref["allow_price_in_private"] else comment_moderation.PRIVATE_FALLBACK_NO_PRICE
+    if pref["allow_price_in_private"]:
+        return msg.text
+    cleaned, changed = comment_moderation.strip_prices(msg.text)
+    if changed:
+        logger.info("outbound_comment_private_price_removed")
+    return cleaned
 
 
 async def _public_safe_text(msg: OutboundMessage) -> tuple[str, str | None]:

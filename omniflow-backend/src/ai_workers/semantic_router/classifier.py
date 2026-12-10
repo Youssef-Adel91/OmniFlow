@@ -217,16 +217,7 @@ class SemanticClassifier:
                 matched_patterns=greeting_matches,
             )
 
-        # VCard confirmation ("تم"/"done"/"1")
-        vcard_matches = _match_patterns(text, "vcard")
-        if vcard_matches:
-            return ClassificationResult(
-                tier=RoutingTier.L0_SEMANTIC_CACHE,
-                intent=IntentCategory.VCARD_CONFIRMATION,
-                confidence=1.0,
-                reasoning="Deterministic VCard confirmation pattern",
-                matched_patterns=vcard_matches,
-            )
+        # (There is no VCard confirmation rule any more: «تم» / «حفظت» / «ok» are ordinary words — the assistant never asks for them.)
 
         # Vault retrieval ("أرسل لي تقريري")
         vault_matches = _match_patterns(text, "vault")

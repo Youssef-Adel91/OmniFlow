@@ -117,6 +117,8 @@ class AiBehavior(BaseModel):
     constraints: Constraints = Field(default_factory=Constraints)
     # Voice-note replies (TTS) are OFF unless the office turns them on here; a customer who wrote text gets text.
     voice_replies_enabled: bool = False
+    # Send our WhatsApp contact card as a SEPARATE message after the real reply to a new customer. OFF unless the office turns it on; it never replaces or delays an answer.
+    contact_card_enabled: bool = False
 
     @field_validator("quick_replies")
     @classmethod
@@ -218,6 +220,10 @@ class Sales(BaseModel):
     # A WhatsApp template has a FIXED number of {{n}} variables. The follow-up template takes one ({{1}} = customer name); the viewing reminder needs two
     # ({{1}} = name, {{2}} = the appointment time), so it is a different template. Empty = no template: outside the 24 h window only the staff member is told.
     whatsapp_reminder_template: str = Field(default="", max_length=100)
+    # What happens when the customer asks about a service the office has not confirmed (financing, ownership transfer, …):
+    #   confirm_and_notify (default) -> the assistant answers «an employee will confirm», NOTIFIES the employee, and stays active for the rest of the conversation;
+    #   handoff_and_stop             -> the conversation is handed to a person and the assistant goes quiet (the customer waits for that person).
+    service_question_mode: Literal["confirm_and_notify", "handoff_and_stop"] = "confirm_and_notify"
 
     @field_validator("viewing_hours")
     @classmethod

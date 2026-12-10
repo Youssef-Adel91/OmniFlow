@@ -12,6 +12,17 @@ The current working tree is a verified local development milestone, not an appro
 - Complete public storage addressing for signed media/report links and logos, and verify private-bucket access. The current MinIO initialization/backup coverage is not yet a complete storage deployment.
 - Sentry is now initialised in the gateway, every Kafka worker and Celery (PII-redacting logs everywhere); **verify an event actually arrives** (`DSN` set → raise a test error). Define alert routing in `monitoring/alertmanager.yml` (ships with a no-op receiver), and an incident owner (`RUNBOOK.md` §14). Worker liveness is `GET /health/workers` (Redis heartbeats) + container healthchecks; Kafka lag/DLQ checks are in `RUNBOOK.md` §4.
 
+## Changes since PR #60 — do these before the next release
+
+- **Migrations 0037 → 0039 must run before the new code.** `0038` adds `messages.tenant_id` and makes the unique key `(tenant_id, platform_message_id)`. It **stops with a message** if one tenant already holds the same platform message id twice: resolve those rows first (nothing is deleted for you), then re-run. Take a backup first; downgrade refuses if two tenants now share an id. `0039` marks starter/pro/business as placeholder prices.
+- **Plans and prices.** Edit `src/shared/services/billing/plans_config.json` with the real prices, set `"prices_final": true`, then run in the `migrate` service: `python -m src.shared.services.billing.plan_seed seed` and `... finalize --yes` (use `--dry-run` first). Until then billing returns `PLACEHOLDER_PRICING` for paid plans in production, by design.
+- **Database role.** Backend, every Kafka worker and Celery now refuse to start in production when connected as a superuser or BYPASSRLS role. Confirm `APP_POSTGRES_USER` is the role created by `provision-app-role.sql`; `/health/ready` reports the same.
+- **Workers.** Confirm all of these are running: router, llm_invoker, outbound (exactly one consumer per partition), broadcast, vault, celery worker and celery beat.
+- **Comment replies** are off unless `FEATURE_SOCIAL_COMMENT_REPLIES` is on **and** the office enabled them. Keep the flag off until a live comment test on a test page/account has passed.
+- **Channel connection.** Connect channels is merged (#68, migration 0037). Set `META_WHATSAPP_BUSINESS_ACCOUNT_ID`, and `META_SYSTEM_USER_TOKEN` when you have it; then run `switch-to-system-token.bat` once (local, not committed). Check the staff email list contains the person who handles `/admin/channel-requests`.
+- **Meta errors.** An invalid token is logged with a structured reason and is no longer retried; watch for it in Sentry/logs and renew the token rather than waiting for retries.
+- **CI** runs on ubuntu-latest with Postgres and Redis; all three checks (`backend`, `frontend`, `secrets`) must be green before merge.
+
 ## Operator documents (added with the launch-readiness work)
 
 - `MANUAL_STEPS.md` — everything only a human can do (domain, VPS, Clerk/Moyasar/Sentry/email accounts, off-host backup target, legal texts, pricing decisions) and the acceptance tests to run on the real host.

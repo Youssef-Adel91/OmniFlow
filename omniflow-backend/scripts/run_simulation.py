@@ -17,6 +17,9 @@ from collections import Counter
 
 
 def main(argv: list[str]) -> int:
+    from scripts._console import force_utf8
+
+    force_utf8()
     verbose = "-v" in argv
     suite = unittest.defaultTestLoader.discover("tests/e2e/simulation", pattern="test_role_*.py", top_level_dir=".")
     def walk(s):

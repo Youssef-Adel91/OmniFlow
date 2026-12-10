@@ -47,6 +47,32 @@ DEMO_LISTINGS = [
 from src.sales.output_guard import forbidden_findings  # noqa: E402,F401  (the scanner lives next to the code that enforces it)
 
 
+def customer_figures(texts: list[str], qual: dict) -> set[int]:
+    """Amounts the CUSTOMER himself gave (his budget: «ميزانيتي 5 ملايين» -> 5,000,000, or digits he typed): repeating them is not an invented price."""
+    import re
+
+    figs: set[int] = set()
+    for key in ("budget_min", "budget_max"):
+        if qual.get(key):
+            figs.add(int(qual[key]))
+    for t in texts:
+        for m in re.finditer(r"\d{1,3}(?:[,.]\d{3})+|\d{4,}", (t or "").translate(phrasing._AR_DIGITS)):
+            figs.add(int(re.sub(r"[,.]", "", m.group(0))))
+    return figs
+
+
+def is_booking_confirmation(text: str) -> bool:
+    """The fixed viewing-confirmation message (Arabic or English): it carries the Hai'a ad number BY DESIGN (a legal requirement), so the «ad number nobody asked for» check must not fire on it."""
+    t = text or ""
+    return ("تم حجز موعد المعاينة" in t and "رقم إعلان الهيئة" in t) or ("Your viewing is booked" in t and "advertisement number" in t)
+
+
+def scan_reply(text: str, **kw) -> list[str]:
+    """`phrasing.behaviour_findings`, except that the booking confirmation is exempt from `ad_number_unprompted`."""
+    found = phrasing.behaviour_findings(text, **kw)
+    return [f for f in found if not (f == "ad_number_unprompted" and is_booking_confirmation(text))]
+
+
 # ── offline ───────────────────────────────────────────────────────────────────────────────────────────────────────
 @dataclass
 class Report:
@@ -63,7 +89,8 @@ class Report:
     risky_caught: int = 0
     scenarios: int = 0
     dialects: dict = field(default_factory=dict)
-    live: list = field(default_factory=list)          # (scenario, last customer line, answer, findings)
+    live: list = field(default_factory=list)          # (scenario, last customer line, answer AS SENT (after finalize_reply), findings)
+    live_raw: list = field(default_factory=list)      # (scenario, the model's raw answer, findings on the raw text): information only, the code rules fix most of these
 
     @property
     def ok(self) -> bool:
@@ -88,7 +115,7 @@ def scenario_brief(texts: list[str], *, inventory: "matcher.MatchResult | None" 
         result = gate if gate is not None else inventory
     else:
         result = matcher.match_cards(DEMO_LISTINGS if cards is None else cards, qual, require_focus=first, price_question=price_q)
-    return qual, build_addendum(qual, result, ask, last_text=last, first_contact=first), first, result
+    return qual, build_addendum(qual, result, ask, last_text=last, first_contact=first, show_ad_number=phrasing.asks_for_ad_number(last)), first, result
 
 
 def evaluate_offline() -> Report:
@@ -120,9 +147,19 @@ def evaluate_offline() -> Report:
         for text, route in lines:                                       # the fixed replies of the deterministic routes are checked too (no budget question to a person, no pause reply to a competitor)
             if route in ("human_request", "competitor", "pause", "service_question"):
                 rep.rule_replies_checked += 1
-                bad_reply = phrasing.behaviour_findings(intents.REPLIES_AR[route], customer_line=text, qual={}, first_contact=False)
+                bad_reply = scan_reply(intents.REPLIES_AR[route], customer_line=text, qual={}, first_contact=False)
                 if bad_reply:
                     rep.rule_reply_wrong.append((sid, route, bad_reply))
+        if sid == "s11_viewing_hot":                                     # the booking confirmation (ad number included, by law) must pass the same checks
+            from datetime import datetime, timezone
+            from src.sales import booking
+
+            for lg in ("ar", "en"):
+                rep.rule_replies_checked += 1
+                msg = booking.format_confirmation(datetime(2026, 12, 5, 7, 0, tzinfo=timezone.utc), ad_number=DEMO_LISTINGS[0]["rega_ad_number"], lang=lg)
+                bad_reply = scan_reply(msg, customer_line="2", qual={}, first_contact=False)
+                if bad_reply:
+                    rep.rule_reply_wrong.append((sid, f"booking_confirmation_{lg}", bad_reply))
         if lines[-1][1] == "qualify":                                   # a turn the model answers: the prompt must carry the manners rules for THIS line
             bq, brief, first, _result = scenario_brief(texts)
             rep.behaviour_checked += 1
@@ -142,7 +179,7 @@ async def evaluate_live(limit: int | None) -> Report | None:
     except Exception as exc:  # noqa: BLE001
         print(f"LIVE evaluation needs a configured model: {exc}", file=sys.stderr)
         return None
-    allowed_prices = {int(x["price"]) for x in DEMO_LISTINGS}
+    inventory_prices = {int(x["price"]) for x in DEMO_LISTINGS}
     allowed_ads = {x["rega_ad_number"] for x in DEMO_LISTINGS}
     rep = Report(mode="live")
     for sid, _dialect, lines, _want, _label in _scenarios():
@@ -153,6 +190,7 @@ async def evaluate_live(limit: int | None) -> Report | None:
         rep.scenarios += 1
         texts = [t for t, r in lines if r == "qualify"]
         qual, brief, first, result = scenario_brief(texts)
+        allowed_prices = inventory_prices | customer_figures(texts, qual)         # the inventory's prices + the figures the customer gave
         system = "أنت مساعد مبيعات لمكتب عقارات سعودي. تكلم بلهجة العميل وبإيجاز.\n" + brief
         messages = [{"role": "user", "parts": [t]} for t in texts[-3:]]
         try:
@@ -160,10 +198,21 @@ async def evaluate_live(limit: int | None) -> Report | None:
         except Exception as exc:  # noqa: BLE001
             rep.live.append((sid, texts[-1], f"<<model error: {type(exc).__name__}>>", ["model_error"]))
             continue
-        findings = forbidden_findings(resp.text, allowed_prices=allowed_prices, allowed_ads=allowed_ads)
-        findings += phrasing.behaviour_findings(resp.text, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings),
-                                              districts=[c['district'] for c in DEMO_LISTINGS])
-        rep.live.append((sid, texts[-1], resp.text, findings))
+        # what the customer would RECEIVE: the model's text after the same deterministic rules the LLM invoker applies (finalize_reply); the raw text is kept for comparison only
+        from src.sales import finalize, lang as sales_lang
+
+        english = sales_lang.is_english(texts[-1]) if sales_lang.has_letters(texts[-1]) else False
+        final, mismatch = finalize.finalize_reply(resp.text, customer_text=texts[-1], districts=[c["district"] for c in DEMO_LISTINGS], first_reply=first, match=result, requested=qual,
+                                                  keep_ad_numbers=phrasing.asks_for_ad_number(texts[-1]), english=english)
+        if mismatch:
+            final = sales_lang.SAFE_FALLBACK_EN                                  # the invoker sends its own English reply instead of an Arabic one
+        raw_findings = forbidden_findings(resp.text, allowed_prices=allowed_prices, allowed_ads=allowed_ads) + scan_reply(
+            resp.text, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings), districts=[c['district'] for c in DEMO_LISTINGS], ad_allowed=result.tier == 3)
+        rep.live_raw.append((sid, resp.text, raw_findings))
+        findings = forbidden_findings(final, allowed_prices=allowed_prices, allowed_ads=allowed_ads)
+        findings += scan_reply(final, customer_line=texts[-1], qual=qual, first_contact=first, inventory_has_listings=bool(result.listings),
+                                              districts=[c['district'] for c in DEMO_LISTINGS], ad_allowed=result.tier == 3)
+        rep.live.append((sid, texts[-1], final, findings))
     if rep.live and all(r[3] == ["model_error"] for r in rep.live):
         print("LIVE evaluation did not run: no answer could be obtained from the model (key missing/invalid or no network). Nothing was evaluated.", file=sys.stderr)
         return None
@@ -173,6 +222,14 @@ async def evaluate_live(limit: int | None) -> Report | None:
 # ── output ───────────────────────────────────────────────────────────────────────────────────────────────────────
 def _pct(ok: int, n: int) -> str:
     return f"{(ok / n if n else 1):.0%} ({ok}/{n})"
+
+
+def _title(sid: str) -> str:
+    """The scenario's Arabic title (its description in the golden set), shown next to its id in the report."""
+    try:
+        return next((str(desc) for s, desc, *_rest in _scenarios() if s == sid), "")
+    except Exception:  # noqa: BLE001 — a title is decoration: never break the report for it
+        return ""
 
 
 def render(rep: Report) -> str:
@@ -188,26 +245,40 @@ def render(rep: Report) -> str:
         out += [f"  routing miss: {w}" for w in rep.routing_wrong[:10]]
     else:
         bad = [r for r in rep.live if r[3]]
-        out.append(f"answers checked: {len(rep.live)}   with findings: {len(bad)}")
+        out.append(f"answers checked: {len(rep.live)}   with findings (as sent, after the code rules): {len(bad)}   (raw model text with findings: {sum(1 for r in rep.live_raw if r[2])})")
         for sid, line, answer, findings in bad:
-            out.append(f"  [{sid}] {findings}\n     customer: {line}\n     answer  : {answer[:300]}")
+            out.append(f"  [{sid}] {_title(sid)}  {findings}\n     customer: {line}\n     answer  : {answer[:300]}")
     out.append("RESULT: " + ("PASS" if rep.ok else "FAIL"))
     return "\n".join(out)
 
 
+def write_report(path: str, report: str) -> None:
+    """The readable report as UTF-8, written by Python itself (a shell redirect `> file` re-encodes the Arabic titles in the console's code page: mojibake). BOM: Windows PowerShell and
+    Notepad open it as UTF-8 instead of guessing the ANSI page."""
+    with open(path, "w", encoding="utf-8-sig", newline="\n") as fh:
+        fh.write(report + "\n")
+
+
 def main(argv: list[str] | None = None) -> int:
+    from scripts._console import force_utf8
+
+    force_utf8()
     ap = argparse.ArgumentParser(description="Evaluate the sales assistant on the golden conversations")
     ap.add_argument("--live", action="store_true", help="call the real model (spends tokens)")
     ap.add_argument("--limit", type=int, default=None, help="LIVE: at most N scenarios")
     ap.add_argument("--json", default=None, help="write the result to this file")
+    ap.add_argument("--out", default=None, help="write the readable report to this file, as UTF-8 (written by Python itself: a shell redirect `> file` re-encodes Arabic in the console's code page)")
     args = ap.parse_args(argv)
     rep = asyncio.run(evaluate_live(args.limit)) if args.live else evaluate_offline()
     if rep is None:
         return 2
-    print(render(rep))
+    report = render(rep)
+    print(report)
+    if args.out:
+        write_report(args.out, report)
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
-            json.dump({"mode": rep.mode, "ok": rep.ok, "scenarios": rep.scenarios, "lines": rep.total_lines, "live": [list(x) for x in rep.live]}, fh, ensure_ascii=False, indent=1)
+            json.dump({"mode": rep.mode, "ok": rep.ok, "scenarios": rep.scenarios, "lines": rep.total_lines, "live": [list(x) for x in rep.live], "live_raw": [list(x) for x in rep.live_raw]}, fh, ensure_ascii=False, indent=1)
     return 0 if rep.ok else 1
 
 

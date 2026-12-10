@@ -131,6 +131,13 @@ async def match(session, tenant_id: uuid.UUID, q: dict[str, Any], *, limit: int 
         rows = (await session.execute(stmt.limit(limit))).scalars().all()
         if rows:
             return MatchResult([_card(r) for r in rows], tier, note)
+    if price_question and ceiling and q.get("property_type"):
+        # «how much is the villa?» after a budget that no villa fits: answer with the CHEAPEST villa and say it is above the budget (never «no villa matching your criteria»)
+        q5 = {k: v for k, v in q.items() if k not in ("budget_max", "budget_min", "district", "rooms")}
+        row = (await session.execute(select(PropertyListing).where(_where(tenant_id, q5, district=False, rooms=False, ceiling_factor=1.0))
+                                     .order_by(PropertyListing.price.asc().nulls_last()).limit(1))).scalars().first()
+        if row is not None and row.price is not None and float(row.price) > ceiling:
+            return MatchResult([_card(row)], 5, PRICE_ASK_OVER_NOTE)
     return MatchResult()
 
 
@@ -166,6 +173,10 @@ def match_cards(cards: Sequence[dict[str, Any]], q: dict[str, Any], *, limit: in
         if rows:
             rows.sort(key=lambda c: (c.get("price") is None, -(c.get("price") or 0) if ceiling else (c.get("price") or 0)))
             return MatchResult(list(rows[:limit]), tier, note)
+    if price_question and ceiling and q.get("property_type"):
+        dearer = sorted((c for c in cards if c.get("type") == q["property_type"] and c.get("price") is not None and c["price"] > ceiling), key=lambda c: c["price"])
+        if dearer:
+            return MatchResult([dearer[0]], 5, PRICE_ASK_OVER_NOTE)
     return MatchResult()
 
 
@@ -176,7 +187,7 @@ def _where_phrase(card: dict[str, Any]) -> str:
     return f"{card['type_ar']} في {card['city']}" if card.get("city") else card["type_ar"]
 
 
-def format_block(result: MatchResult, *, show_ad_number: bool = True) -> str:
+def format_block(result: MatchResult, *, show_ad_number: bool = False) -> str:
     """The inventory block injected into the model's prompt. The prompt tells the model to use ONLY these facts.
     `show_ad_number=False` (the first reply, when the customer did not ask for it) leaves the Hai'a advertisement number out of the block."""
     if not result.listings and result.reason == "need_info":
@@ -210,6 +221,7 @@ def districts_in_block(text: str | None) -> set[str]:
 
 
 OVER_BUDGET_PHRASE = "فوق ميزانيتك قليلًا"
+PRICE_ASK_OVER_NOTE = "العميل سأل عن سعر هذا النوع وكل ما عندنا منه فوق ميزانيته المعلنة: اذكر سعر أرخص واحد كما هو، وقل صراحة إنه فوق ميزانيتك (ليس «قليلًا»)، ولا تقل إنه غير متوفر."
 _UNAVAILABLE = ("غير متوفر", "غير متاح", "غير موجود", "ما عندنا", "ما عندي", "لا يوجد", "لا توجد", "مو متوفر", "مب متوفر", "not available", "unavailable", "don't have", "do not have")
 
 
@@ -217,26 +229,125 @@ def allowed_prices(result: MatchResult) -> set[int]:
     return {int(c["price"]) for c in result.listings if c.get("price") is not None}
 
 
+_NO_MATCH_EN = re.compile(r"\bno\s+(?:\w+\s+){0,2}(?:matching|match)\b|\b(?:couldn't|could not|can't|cannot)\s+find\s+(?:any|a|an)\b[^.?!\n]{0,40}\b(?:matching|criteria)\b|\bnothing\s+matching\b", re.I)
+
+
 def says_unavailable(text: str | None) -> bool:
     t = text or ""
-    return any(p in t for p in _UNAVAILABLE)
+    return any(p in t for p in _UNAVAILABLE) or bool(_NO_MATCH_EN.search(t))
 
 
-def render_reply(result: MatchResult, *, show_ad_number: bool = True) -> str:
+def render_reply(result: MatchResult, *, show_ad_number: bool = False, lang: str = "ar") -> str:
     """The reply built from the deterministic database match alone — used when the model's answer contradicts it (says «غير متوفرة» although the match found the property,
     or quotes a price/listing that is not in the match). No model, no semantic retrieval: the same match always gives the same words."""
     if not result.listings:
         return ""
+    if lang == "en":
+        return _render_reply_en(result, show_ad_number)
     lines = []
     for c in result.listings:
         price = f"{int(c['price']):,} ريال" if c["price"] is not None else "السعر عند التواصل"
         bits = [_where_phrase(c), price, f"{int(c['area_sqm'])} م²" if c["area_sqm"] else "", f"{c['bedrooms']} غرف" if c["bedrooms"] else "",
                 f"رقم إعلان الهيئة {c['rega_ad_number']}" if show_ad_number and c["rega_ad_number"] else ""]
         lines.append("• " + "، ".join(b for b in bits if b))
-    if result.tier == 4:
+    if result.tier == 5:
+        intro = "أرخص خيار عندنا من هذا النوع فوق ميزانيتك:"
+    elif result.tier == 4:
         intro = f"ما لقيت أي خيار ضمن ميزانيتك، وهذا الخيار {OVER_BUDGET_PHRASE}:"
     elif result.tier in (2, 3):
         intro = {2: "ما لقيت بنفس عدد الغرف بالضبط، هذا الأقرب:", 3: "ما لقيت في الحي المطلوب، هذا بديل ضمن ميزانيتك:"}[result.tier]
     else:
         intro = "عندنا خيار مناسب لك:" if len(lines) == 1 else "عندنا خيارات مناسبة لك:"
     return "\n".join([intro, *lines, "تحب أرتب لك معاينة؟"])
+
+
+def _render_reply_en(result: MatchResult, show_ad_number: bool) -> str:
+    from src.sales.lang import TYPE_EN
+
+    lines = []
+    for c in result.listings:
+        where = f"{TYPE_EN.get(c['type'], c['type'])} in {c['district']}" if c.get("district") else TYPE_EN.get(c["type"], str(c["type"]))
+        price = f"{int(c['price']):,} SAR" if c["price"] is not None else "price on request"
+        bits = [where, price, f"{int(c['area_sqm'])} sqm" if c["area_sqm"] else "", f"{c['bedrooms']} bedrooms" if c["bedrooms"] else "",
+                f"advertisement number {c['rega_ad_number']}" if show_ad_number and c["rega_ad_number"] else ""]
+        lines.append("• " + ", ".join(b for b in bits if b))
+    if result.tier == 5:
+        intro = "The cheapest one we have of that type is above your budget:"
+    elif result.tier == 4:
+        intro = "I couldn't find anything within your budget; this one is slightly above your budget:"
+    elif result.tier == 2:
+        intro = "I couldn't find the exact number of bedrooms; this is the closest:"
+    elif result.tier == 3:
+        intro = "I couldn't find one in the district you asked for; this is an alternative within your budget:"
+    else:
+        intro = "We have a suitable option for you:" if len(lines) == 1 else "We have suitable options for you:"
+    return "\n".join([intro, *lines, "Would you like me to arrange a viewing?"])
+
+
+def difference_needles(result: MatchResult, requested: dict[str, Any] | None) -> list[str]:
+    """Words the model's OWN statement of a difference must contain to count as one: the district / the type the customer asked for and we did not find («التجمع», «فيلا»).
+    «بديل» alone, without saying what is different, does not count."""
+    r = requested or {}
+    out: list[str] = []
+    if not result.listings:
+        return out
+    shown = [str(c.get("district") or "") for c in result.listings if c.get("district")]
+    want_d = str(r.get("district") or r.get("requested_place") or "").strip()
+    if want_d and shown and not any(want_d.removeprefix("ال").lower() in d.lower() for d in shown):
+        out.append(want_d.removeprefix("ال"))
+    want_t = r.get("property_type")
+    if want_t and any(c.get("type") != want_t for c in result.listings):
+        out.append(TYPE_AR.get(want_t, str(want_t)).removeprefix("ال"))
+    return out
+
+
+NO_DISTRICT_AR = "حاليًا ما عندنا شي في {place} بنفس المواصفات، هذي أقرب الخيارات:"
+NO_DISTRICT_EN = "We don't currently have anything in {place} with the same specs; these are the closest options:"
+
+
+def place_missing(result: MatchResult, requested: dict[str, Any] | None) -> str | None:
+    """The district / place the customer asked for when NONE of the offered listings is in it, else None."""
+    r = requested or {}
+    shown = [str(c.get("district") or "") for c in result.listings if c.get("district")]
+    want = str(r.get("district") or r.get("requested_place") or "").strip()
+    if result.listings and want and shown and not any(want.removeprefix("ال").lower() in d.lower() for d in shown):
+        return want
+    return None
+
+
+def difference_notice(result: MatchResult, requested: dict[str, Any] | None, *, lang: str = "ar") -> str:
+    """ONE short sentence saying HOW the offered property differs from what the customer asked for (other district, other number of bedrooms, other type, above the budget).
+    Empty when the first listing is exactly what he asked for. Deterministic: built from the match and the recorded request, never from the model."""
+    r = requested or {}
+    if not result.listings:
+        return ""
+    place = place_missing(result, r)
+    if place:                                   # the customer named a district and there is nothing in it: ONE fixed sentence, written here, never by the model
+        return (NO_DISTRICT_EN if lang == "en" else NO_DISTRICT_AR).format(place=place)
+    ar_parts: list[str] = []
+    en_parts: list[str] = []
+    shown_districts = [str(c.get("district") or "") for c in result.listings if c.get("district")]
+    want_d = str(r.get("district") or r.get("requested_place") or "").strip()      # «في التجمع» is not one of our districts, but it IS what he asked for
+    if want_d and shown_districts and not any(want_d.removeprefix("ال").lower() in d.lower() for d in shown_districts):
+        found = shown_districts[0]
+        ar_parts.append(f"ما لقيت في {want_d}، هذا بديل في حي {found}")
+        en_parts.append(f"I couldn't find one in {want_d}; this is an alternative in {found}")
+    want_t = r.get("property_type")
+    if want_t and any(c.get("type") != want_t for c in result.listings):
+        found_t = next(c for c in result.listings if c.get("type") != want_t)
+        from src.sales.lang import TYPE_EN
+
+        ar_parts.append(f"ما لقيت {TYPE_AR.get(want_t, want_t)}، هذا {found_t.get('type_ar') or TYPE_AR.get(found_t.get('type'), '')}")
+        en_parts.append(f"I couldn't find a {TYPE_EN.get(want_t, want_t)}; this is a {TYPE_EN.get(found_t.get('type'), found_t.get('type'))}")
+    want_r = r.get("rooms")
+    if want_r and any(c.get("bedrooms") is not None and int(c["bedrooms"]) != int(want_r) for c in result.listings):
+        ar_parts.append(f"ما لقيت بـ {int(want_r)} غرف بالضبط، هذا الأقرب")
+        en_parts.append(f"I couldn't find exactly {int(want_r)} bedrooms; this is the closest")
+    ceiling = r.get("budget_max")
+    if ceiling and any(c.get("price") is not None and float(c["price"]) > float(ceiling) for c in result.listings):
+        far = any(c.get("price") is not None and float(c["price"]) > float(ceiling) * OVER_BUDGET_FACTOR for c in result.listings)      # clearly above, not «a little»
+        ar_parts.append("ما لقيت ضمن ميزانيتك، وهذا فوق ميزانيتك" if far else f"ما لقيت ضمن ميزانيتك، وهذا {OVER_BUDGET_PHRASE}")
+        en_parts.append("I couldn't find anything within your budget; this is above your budget" if far else "I couldn't find anything within your budget; this is slightly above your budget")
+    if not ar_parts:
+        return ""
+    return ("; ".join(en_parts) + ".") if lang == "en" else ("، و".join(ar_parts) + ".")

@@ -5,28 +5,21 @@ import { useRouter, useParams } from "next/navigation";
 import {
   ShieldCheck,
   Calendar,
-  Key,
-  Settings,
   ArrowLeft,
   Loader2,
   CheckCircle2,
   X,
   Zap,
   Building2,
-  Link2,
-  ChevronDown,
-  AlertCircle,
+  PlugZap,
 } from "lucide-react";
 // Auth is fully handled by Clerk: `apiClient` attaches the Clerk bearer token
 // automatically, and `clerkMiddleware` protects this route. There is no local
 // token/cookie to write here anymore (the old `_writeAuthCookie` helper and the
 // legacy tenantStore auth thunks were removed in the Sprint 14 unification).
 import { apiClient } from "@/lib/api/client";
-import {
-  startFacebookConnect,
-  selectFacebookPage,
-  type FacebookPageOption,
-} from "@/lib/api/facebookOauth";
+import ConnectChannels from "@/components/channels/ConnectChannels";
+import { COPY } from "@/lib/channelsCopy";
 
 // ── Simple in-page Toast ─────────────────────────────────────────────────────
 type ToastType = "success" | "error";
@@ -99,11 +92,7 @@ export default function OnboardingPage() {
   const [isLoadingWhiteGlove, setIsLoadingWhiteGlove] = useState(false);
   const [showWhiteGloveSuccess, setShowWhiteGloveSuccess] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [formData, setFormData] = useState({
-    metaAccessToken: "",
-    phoneId: "",
-    wabaId: "",
-  });
+  const [anyChannelConnected, setAnyChannelConnected] = useState(false);
   // "Tell us about your business" — previously missing from onboarding
   // entirely; this is what actually feeds the AI's company-knowledge block
   // (see IMPLEMENTATION_STATUS.md). Shared by both onboarding paths below.
@@ -132,21 +121,6 @@ export default function OnboardingPage() {
   const [knowledgeFiles, setKnowledgeFiles] = useState<File[]>([]);
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const businessNameValid = businessProfile.businessName.trim().length >= 2;
-
-  // "Connect with Facebook" (Messenger + Instagram) -- replaces a manual
-  // form for this part of onboarding. See lib/api/facebookOauth.ts.
-  const [isConnectingFacebook, setIsConnectingFacebook] = useState(false);
-  const [facebookConnected, setFacebookConnected] = useState<
-    { pageName: string; instagramUsername: string | null } | null
-  >(null);
-  const [facebookPagePicker, setFacebookPagePicker] = useState<
-    { connectionId: string; pages: FacebookPageOption[] } | null
-  >(null);
-  const [isSelectingPage, setIsSelectingPage] = useState(false);
-  // WhatsApp still has no OAuth equivalent yet (Embedded Signup is a later
-  // phase) -- the manual Developer Mode form below stays as the only way to
-  // connect it, just demoted behind this toggle instead of always-visible.
-  const [showManualWhatsappForm, setShowManualWhatsappForm] = useState(false);
 
   // Returns an Arabic label naming the first field over its backend limit,
   // or null if everything fits — used to block submission with one clear
@@ -223,53 +197,8 @@ export default function OnboardingPage() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // ── Connect with Facebook (Messenger + Instagram) ──────────────────────────
-  const handleConnectFacebook = async () => {
-    setIsConnectingFacebook(true);
-    try {
-      const result = await startFacebookConnect();
-      if (result.status === "success") {
-        setFacebookConnected({
-          pageName: result.page_name,
-          instagramUsername: result.instagram_username,
-        });
-        addToast("success", `تم ربط صفحة "${result.page_name}" بنجاح 🎉`);
-      } else if (result.status === "needs_selection") {
-        setFacebookPagePicker({ connectionId: result.connection_id, pages: result.pages });
-      } else if (result.status === "error") {
-        addToast("error", result.message);
-      }
-      // "cancelled" (user closed the popup) — no toast, they clearly meant to stop.
-    } catch (err: any) {
-      const detail = err.response?.data?.detail || "تعذّر بدء عملية الربط بفيسبوك. حاول مرة أخرى.";
-      addToast("error", typeof detail === "string" ? detail : JSON.stringify(detail));
-    } finally {
-      setIsConnectingFacebook(false);
-    }
-  };
-
-  const handleSelectFacebookPage = async (pageId: string) => {
-    if (!facebookPagePicker) return;
-    setIsSelectingPage(true);
-    try {
-      const page = await selectFacebookPage(facebookPagePicker.connectionId, pageId);
-      setFacebookConnected({
-        pageName: page.page_name,
-        instagramUsername: page.instagram_username,
-      });
-      setFacebookPagePicker(null);
-      addToast("success", `تم ربط صفحة "${page.page_name}" بنجاح 🎉`);
-    } catch (err: any) {
-      const detail = err.response?.data?.detail || "تعذّر إتمام ربط الصفحة. حاول مرة أخرى.";
-      addToast("error", typeof detail === "string" ? detail : JSON.stringify(detail));
-    } finally {
-      setIsSelectingPage(false);
-    }
-  };
-
-  // ── Self-Service Submit ────────────────────────────────────────────────────
-  const handleSelfServiceSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // ── Finish (channels are optional: connected above, or skipped and done later from Settings) ──
+  const handleSelfServiceSubmit = async () => {
     if (!businessNameValid) {
       addToast("error", "من فضلك أدخل اسم الشركة أولاً (في القسم أعلاه).");
       return;
@@ -285,13 +214,10 @@ export default function OnboardingPage() {
       await apiClient.patch("/tenants/onboarding", {
         option: "self_service",
         ...businessProfilePayload(),
-        meta_access_token: formData.metaAccessToken,
-        whatsapp_phone_number_id: formData.phoneId,
-        whatsapp_waba_id: formData.wabaId,
       });
       await uploadKnowledgeFiles();
 
-      addToast("success", "🎉 تم ربط قنواتك بنجاح! جاري الانتقال إلى لوحة التحكم...");
+      addToast("success", "تمام، حسابك جاهز. هننقلك للوحة التحكم...");
 
       // Bulletproof redirect: try Next.js router first, then hard-navigate as fallback
       setTimeout(() => {
@@ -303,7 +229,7 @@ export default function OnboardingPage() {
       }, 1500);
     } catch (err: any) {
       const detail =
-        err.response?.data?.detail || "فشل إتمام الربط الذاتي. يرجى المحاولة مجدداً.";
+        err.response?.data?.detail || "ماقدرناش نكمل. حاول تاني.";
       addToast("error", typeof detail === "string" ? detail : JSON.stringify(detail));
     } finally {
       setIsLoadingSelfService(false);
@@ -537,281 +463,42 @@ export default function OnboardingPage() {
           </div>
         </div>
 
-      <div
-        className="flex flex-col md:flex-row"
-      >
-        {/* ── Left: White-Glove ─────────────────────────────────────────── */}
-        <div className="flex-1 p-8 md:p-16 flex flex-col justify-center border-b md:border-b-0 md:border-l border-white/10 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-full h-full bg-gradient-to-br from-[#C9A84C]/5 to-transparent pointer-events-none" />
-
-          <div className="relative z-10 max-w-md mx-auto">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C9A84C]/10 border border-[#C9A84C]/20 text-[#C9A84C] text-sm mb-6">
-              <ShieldCheck className="w-4 h-4" />
-              <span>VIP Service</span>
+        {/* ── اربط قنواتك (skippable) ───────────────────────────────────────── */}
+        <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
+          <div className="bg-[#111827] border border-white/10 rounded-2xl p-6 md:p-8 space-y-5" data-testid="onboarding-channels">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C9A84C]/10 border border-[#C9A84C]/20 text-[#C9A84C] text-sm">
+              <PlugZap className="w-4 h-4" aria-hidden />
+              <span>اربط قنواتك</span>
             </div>
-
-            <h1 className="text-4xl font-bold mb-4 text-white">مساعدة الخبراء</h1>
-            <p className="text-gray-400 text-lg leading-relaxed mb-8">
-              دع فريق المهندسين لدينا يتكفل بجميع الخطوات التقنية. سنقوم بإنشاء
-              الحسابات، ربط الأرقام، وتكوين منظومة OmniFlow AI بالكامل نيابة عنك.
-            </p>
-
-            <ul className="space-y-4 mb-10">
-              {[
-                "إعداد Meta Business Manager",
-                "توثيق حساب الواتساب الرسمي",
-                "ربط قنوات التواصل الإضافية",
-                "جلسة تدريبية مخصصة لفريقك",
-              ].map((item, idx) => (
-                <li key={idx} className="flex items-center gap-3 text-gray-300">
-                  <div className="w-2 h-2 rounded-full bg-[#C9A84C] shrink-0" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-
-            <button
-              onClick={handleWhiteGloveSubmit}
-              disabled={isLoadingWhiteGlove}
-              className="w-full group bg-white/5 hover:bg-[#C9A84C]/10 border border-white/10 hover:border-[#C9A84C]/30 p-4 rounded-xl flex items-center justify-between transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <div className="flex items-center gap-3">
-                <Calendar className="w-6 h-6 text-[#C9A84C]" />
-                <span className="font-semibold text-lg">حجز موعد مع خبير</span>
-              </div>
-              {isLoadingWhiteGlove ? (
-                <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
-              ) : (
-                <ArrowLeft className="w-5 h-5 text-gray-400 group-hover:-translate-x-1 transition-transform" />
-              )}
-            </button>
-
-            <p className="text-center text-xs text-gray-400 mt-4">
-              سيتم التواصل معك خلال 24 ساعة عمل
-            </p>
+            <p className="text-gray-300 text-sm">{COPY.sectionHint} {COPY.skipHint}</p>
+            <ConnectChannels locale={params.locale} variant="onboarding" onChange={(o) => setAnyChannelConnected(o.any_connected)} />
           </div>
-        </div>
 
-        {/* ── Right: Self-Service ───────────────────────────────────────── */}
-        <div className="flex-1 p-8 md:p-16 flex flex-col justify-center relative overflow-hidden bg-[#0A0F1C]/50">
-          <div className="max-w-md mx-auto w-full relative z-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-sm mb-6">
-              <Settings className="w-4 h-4" />
-              <span>الربط الذاتي</span>
-            </div>
-
-            <h2 className="text-4xl font-bold mb-4 text-white">ماسنجر وإنستجرام</h2>
-            <p className="text-gray-400 text-lg leading-relaxed mb-6">
-              اربط حسابك على فيسبوك مرة واحدة — هنكتشف صفحاتك وحساب
-              إنستجرام المرتبط تلقائيًا، من غير ما تدخل أي أكواد يدويًا.
-            </p>
-
-            {facebookConnected ? (
-              <div className="bg-green-900/20 border border-green-500/30 rounded-xl p-5 mb-6">
-                <div className="flex items-center gap-2 text-green-400 font-semibold mb-1">
-                  <CheckCircle2 className="w-5 h-5" />
-                  <span>تم الربط: {facebookConnected.pageName}</span>
-                </div>
-                {facebookConnected.instagramUsername && (
-                  <p className="text-sm text-gray-400 mr-7">
-                    حساب إنستجرام المرتبط: @{facebookConnected.instagramUsername}
-                  </p>
-                )}
-                {!facebookConnected.instagramUsername && (
-                  <p className="text-xs text-gray-400 mr-7 mt-1">
-                    لا يوجد حساب إنستجرام تجاري مرتبط بهذه الصفحة حاليًا — يمكنك
-                    ربطه لاحقًا من إعدادات صفحتك على فيسبوك ثم إعادة الربط هنا.
-                  </p>
-                )}
-              </div>
-            ) : facebookPagePicker ? (
-              <div className="bg-[#111827] border border-white/10 rounded-xl p-5 mb-6">
-                <p className="text-sm text-gray-300 mb-3 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-[#C9A84C] shrink-0" />
-                  لديك أكثر من صفحة فيسبوك — اختر الصفحة اللي عايز تربطها:
-                </p>
-                <div className="space-y-2">
-                  {facebookPagePicker.pages.map((page) => (
-                    <button
-                      key={page.page_id}
-                      type="button"
-                      disabled={isSelectingPage}
-                      onClick={() => handleSelectFacebookPage(page.page_id)}
-                      className="w-full text-right bg-white/5 hover:bg-[#C9A84C]/10 border border-white/10 hover:border-[#C9A84C]/30 rounded-lg p-3 transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-between"
-                    >
-                      <span>
-                        <span className="block font-medium text-white">{page.page_name}</span>
-                        {page.instagram_username && (
-                          <span className="block text-xs text-gray-400">
-                            @{page.instagram_username}
-                          </span>
-                        )}
-                      </span>
-                      {isSelectingPage ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
-                      ) : (
-                        <ArrowLeft className="w-4 h-4 text-gray-500" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleConnectFacebook}
-                disabled={isConnectingFacebook}
-                className="w-full bg-[#1877F2] hover:bg-[#1465D1] text-white py-4 rounded-xl font-bold text-lg transition-all flex items-center justify-center gap-2 mb-6 disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isConnectingFacebook ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <Link2 className="w-5 h-5" />
-                )}
-                <span>اربط بفيسبوك</span>
-              </button>
-            )}
-
-            <div className="border-t border-white/10 my-6" />
-
+          <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="button"
-              onClick={() => setShowManualWhatsappForm((v) => !v)}
-              className="w-full flex items-center justify-between text-gray-400 hover:text-gray-200 transition-colors mb-2"
+              onClick={handleSelfServiceSubmit}
+              disabled={isLoadingSelfService}
+              className="flex-1 bg-[#C9A84C] text-[#0A0F1C] py-4 rounded-xl font-bold text-lg hover:bg-[#D4B55A] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <span className="flex items-center gap-2 text-sm font-medium">
-                <Key className="w-4 h-4" />
-                ربط واتساب يدويًا (Developer Mode)
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 transition-transform ${showManualWhatsappForm ? "rotate-180" : ""}`}
-              />
+              {isLoadingSelfService ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden /> : <Zap className="w-5 h-5" aria-hidden />}
+              <span>{anyChannelConnected ? "كمّل للوحة التحكم" : "تخطّي دلوقتي وكمّل"}</span>
             </button>
-            <p className="text-xs text-gray-400 mb-4">
-              واتساب لسه محتاج ربط يدوي حاليًا (Embedded Signup زي فيسبوك قريبًا).
-            </p>
-
-            {showManualWhatsappForm && (
-            <>
-            <p className="text-gray-400 text-base leading-relaxed mb-2">
-              إذا كان لديك حساب Meta Business Manager موثق وأرقام جاهزة، يمكنك
-              إدخال المفاتيح مباشرة للبدء فوراً.
-            </p>
-            <p className="text-gray-400 text-sm leading-relaxed mb-6">
-              القيم الثلاثة دي كلها بتلاقيها في نفس الصفحة:{" "}
-              <a
-                href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#C9A84C] underline hover:text-[#D4B55A]"
-              >
-                لوحة تطبيقك على Meta for Developers ← WhatsApp ← API Setup
-              </a>
-              .
-            </p>
-
-            <form onSubmit={handleSelfServiceSubmit} className="space-y-5">
-              {/* Meta Access Token */}
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Meta Access Token
-                </label>
-                <div className="relative">
-                  <Key className="absolute right-3 top-3.5 w-5 h-5 text-gray-500" />
-                  <input
-                    type="text"
-                    required
-                    value={formData.metaAccessToken}
-                    onChange={(e) =>
-                      setFormData({ ...formData, metaAccessToken: e.target.value })
-                    }
-                    placeholder="EAA...xxxx"
-                    className={`w-full bg-[#111827] border rounded-lg py-3 pr-10 pl-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all ${
-                      formData.metaAccessToken
-                        ? "border-[#C9A84C]/40"
-                        : "border-white/10"
-                    }`}
-                    dir="ltr"
-                  />
-                </div>
-                <p className="text-xs text-gray-400 mt-1.5">
-                  توكن الوصول (Access Token) من نفس صفحة API Setup — توكن
-                  مؤقت صالح 24 ساعة للتجربة، أو توكن دائم لو عندك System User
-                  على Business Manager.
-                </p>
-              </div>
-
-              {/* Phone Number ID */}
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Phone Number ID
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.phoneId}
-                  onChange={(e) =>
-                    setFormData({ ...formData, phoneId: e.target.value })
-                  }
-                  placeholder="103...xxxx"
-                  className={`w-full bg-[#111827] border rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all ${
-                    formData.phoneId ? "border-[#C9A84C]/40" : "border-white/10"
-                  }`}
-                  dir="ltr"
-                />
-                <p className="text-xs text-gray-400 mt-1.5">
-                  معرّف تقني من ميتا لرقم واتساب الخاص بك — مش رقم التليفون
-                  نفسه. موجود تحت "From" في صفحة API Setup.
-                </p>
-              </div>
-
-              {/* WABA ID */}
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  WhatsApp Business Account ID
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.wabaId}
-                  onChange={(e) =>
-                    setFormData({ ...formData, wabaId: e.target.value })
-                  }
-                  placeholder="104...xxxx"
-                  className={`w-full bg-[#111827] border rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all ${
-                    formData.wabaId ? "border-[#C9A84C]/40" : "border-white/10"
-                  }`}
-                  dir="ltr"
-                />
-                <p className="text-xs text-gray-400 mt-1.5">
-                  معرّف حساب الواتساب التجاري نفسه (WABA) — مختلف عن Phone
-                  Number ID أعلاه. تلاقيه في نفس صفحة API Setup تحت اسم حسابك.
-                </p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoadingSelfService}
-                className="w-full bg-[#C9A84C] text-[#0A0F1C] py-4 rounded-xl font-bold text-lg hover:bg-[#D4B55A] transition-all hover:shadow-lg hover:shadow-[#C9A84C]/20 flex items-center justify-center gap-2 mt-4 disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isLoadingSelfService ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>جاري التحقق...</span>
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-5 h-5" />
-                    <span>التحقق والحفظ</span>
-                  </>
-                )}
-              </button>
-            </form>
-            </>
-            )}
+            <button
+              type="button"
+              onClick={handleWhiteGloveSubmit}
+              disabled={isLoadingWhiteGlove}
+              className="flex-1 group bg-white/5 hover:bg-[#C9A84C]/10 border border-white/10 hover:border-[#C9A84C]/30 py-4 px-5 rounded-xl flex items-center justify-between transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <span className="flex items-center gap-3">
+                <Calendar className="w-6 h-6 text-[#C9A84C]" aria-hidden />
+                <span className="font-semibold text-lg">احجز موعد مع خبير</span>
+              </span>
+              {isLoadingWhiteGlove ? <Loader2 className="w-5 h-5 animate-spin text-gray-400" /> : <ArrowLeft className="w-5 h-5 text-gray-400 group-hover:-translate-x-1 transition-transform" aria-hidden />}
+            </button>
           </div>
+          <p className="text-center text-xs text-gray-400">لو حجزت موعد مع خبير هيتواصل معاك خلال 24 ساعة عمل ويربط القنوات معاك.</p>
         </div>
-      </div>
       </div>
     </>
   );

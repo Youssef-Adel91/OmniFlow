@@ -96,7 +96,7 @@ async def check_inbox(connection, schema):
         async with db.get_tenant_session(tenant_a) as session:
             assert await session.scalar(select(Message.delivery_status).where(Message.message_id == reply_id)) == "QUEUED"
         send = AsyncMock(side_effect=[RuntimeError("Synthetic channel outage"), SimpleNamespace(wamid="wamid.validation-sent")])
-        with patch.object(dispatcher, "_resolve_tenant_credentials", AsyncMock(return_value=SimpleNamespace(phone_number_id="test", access_token="test"))), \
+        with patch.object(dispatcher, "_resolve_whatsapp_credentials", AsyncMock(return_value=SimpleNamespace(phone_number_id="test", access_token="test"))), \
                 patch.object(dispatcher.whatsapp_client, "send_text_message", send), \
                 patch.object(redis_mgr, "get_raw", AsyncMock(return_value=None)), \
                 patch.object(redis_mgr, "set_raw", AsyncMock()):

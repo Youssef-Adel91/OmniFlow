@@ -47,6 +47,32 @@ DEFAULT_PHONE_ID = "1234567890"
 DEFAULT_NAME    = "عميل تجريبي"
 
 
+class MessageEncodingError(ValueError):
+    """The message text is corrupted (a console / shell that is not UTF-8 turned the Arabic into «???» or U+FFFD). Nothing is sent."""
+
+
+def validate_message(text: str) -> str:
+    """Refuse a message whose characters were destroyed on the way in. «???» (or the replacement character) is what a Windows console / PowerShell / a cp1252 pipe leaves of Arabic text:
+    sending it would make the live evaluation test the encoding bug, not the bot. Use --file (UTF-8) instead of --message on such a console."""
+    if "???" in text or "\ufffd" in text:
+        raise MessageEncodingError(
+            f"refusing to send {text[:60]!r}: it contains '???' / U+FFFD, i.e. the text was corrupted by the console encoding before it reached this script. "
+            "Put the messages in a UTF-8 file and use --file messages.txt (one message per line), or run `chcp 65001` / set PYTHONUTF8=1 and retry.")
+    if not text.strip():
+        raise MessageEncodingError("empty message")
+    return text
+
+
+def read_messages_file(path: str) -> list[str]:
+    """One message per non-empty line, read as UTF-8 EXPLICITLY (a BOM is tolerated); `-` reads stdin as UTF-8 bytes. Invalid UTF-8 is an error, never a silent «?»."""
+    raw = sys.stdin.buffer.read() if path == "-" else open(path, "rb").read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise MessageEncodingError(f"{path}: not valid UTF-8 ({exc}). Save the file as UTF-8.") from exc
+    return [validate_message(line.strip()) for line in text.splitlines() if line.strip()]
+
+
 def _sign(payload_bytes: bytes) -> str:
     return hmac.new(
         META_HMAC_SECRET.encode("utf-8"),
@@ -115,10 +141,14 @@ async def simulate_incoming_message(
     vip: bool = False,
     burst: bool = False,
     showcase: bool = False,
+    file_messages: list[str] | None = None,
 ) -> None:
     messages = [message]
     if burst:
         messages = _SHOWCASE_MESSAGES
+    if file_messages:
+        messages = file_messages
+    messages = [validate_message(m) for m in messages]       # nothing is sent unless EVERY message is intact
 
     if vip:
         # Seed VIP state so the first condition in _should_use_voice_note fires
@@ -156,11 +186,18 @@ async def simulate_incoming_message(
 
 
 if __name__ == "__main__":
+    from scripts._console import force_utf8
+
+    force_utf8()
     parser = argparse.ArgumentParser(description="Simulate WhatsApp Webhook — OmniFlow")
     parser.add_argument(
         "--message", "-m",
         default=_SHOWCASE_MESSAGES[0],
         help="Message text to send (default: voice note request)",
+    )
+    parser.add_argument(
+        "--file", "-f",
+        help="UTF-8 text file with one message per line ('-' = stdin as UTF-8). Use it instead of --message on a console that is not UTF-8.",
     )
     parser.add_argument(
         "--name", "-n",
@@ -188,6 +225,13 @@ if __name__ == "__main__":
         help="Send all showcase messages sequentially",
     )
     args = parser.parse_args()
+    try:
+        file_messages = read_messages_file(args.file) if args.file else None
+        if not file_messages:
+            validate_message(args.message)
+    except (MessageEncodingError, OSError) as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        sys.exit(2)
 
     asyncio.run(simulate_incoming_message(
         message=args.message,
@@ -195,5 +239,6 @@ if __name__ == "__main__":
         phone=args.phone,
         vip=args.vip,
         burst=args.burst,
+        file_messages=file_messages,
         showcase=args.showcase,
     ))

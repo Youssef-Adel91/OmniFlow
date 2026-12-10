@@ -297,7 +297,7 @@ class BroadcastDbTests(unittest.IsolatedAsyncioTestCase):
         fake.send_template_message = send
         creds = NS(phone_number_id="123", access_token="tok")
         record = NS(value=json.dumps({"campaign_id": str(cid), "tenant_id": str(self.tenants[0])}).encode())
-        with patch.object(bw, "whatsapp_client", fake), patch.object(bw, "_resolve_tenant_credentials", AsyncMock(return_value=creds)):
+        with patch.object(bw, "whatsapp_client", fake), patch.object(bw, "_resolve_whatsapp_credentials", AsyncMock(return_value=creds)):
             await object.__new__(bw.BroadcastWorker).process_message(record)
 
         tos = [kw["to"] for kw in fake.sent]
@@ -322,7 +322,7 @@ class BroadcastDbTests(unittest.IsolatedAsyncioTestCase):
         cid = uuid.UUID(camp["campaign_id"])
         fake = FakeMeta()
         record = NS(value=json.dumps({"campaign_id": str(cid), "tenant_id": str(self.tenants[0])}).encode())
-        with patch.object(bw, "whatsapp_client", fake), patch.object(bw, "_resolve_tenant_credentials", AsyncMock(return_value=NS(phone_number_id="1", access_token="t"))):
+        with patch.object(bw, "whatsapp_client", fake), patch.object(bw, "_resolve_whatsapp_credentials", AsyncMock(return_value=NS(phone_number_id="1", access_token="t"))):
             await object.__new__(bw.BroadcastWorker).process_message(record)
         self.assertEqual(fake.sent, [])
         async with self.Admin() as s:
@@ -331,7 +331,7 @@ class BroadcastDbTests(unittest.IsolatedAsyncioTestCase):
         async with self.Admin() as s:
             await s.execute(self.text("UPDATE broadcast_campaigns SET status='sending' WHERE campaign_id=:c"), {"c": cid})
             await s.commit()
-        with patch.object(bw, "whatsapp_client", fake), patch.object(bw, "_resolve_tenant_credentials", AsyncMock(return_value=NS(phone_number_id="1", access_token="t"))):
+        with patch.object(bw, "whatsapp_client", fake), patch.object(bw, "_resolve_whatsapp_credentials", AsyncMock(return_value=NS(phone_number_id="1", access_token="t"))):
             await object.__new__(bw.BroadcastWorker).process_message(record)
         async with self.Admin() as s:
             row = (await s.execute(self.text("SELECT status, last_error FROM broadcast_campaigns WHERE campaign_id=:c"), {"c": cid})).mappings().one()

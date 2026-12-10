@@ -58,6 +58,7 @@ from src.shared.db.models import (
     Tenant,
 )
 from src.shared.db.session import get_system_session
+from src.shared.services import whatsapp_credentials
 from src.shared.tasks.vcard_tasks import advance_vcard_states
 
 logger = structlog.get_logger(__name__)
@@ -123,7 +124,9 @@ async def _sla_escalation_check_async() -> dict[str, Any]:
             )
         )
 
-        stale_at = func.coalesce(Conversation.last_message_at, Conversation.updated_at)
+        # conversations.last_message_at is TIMESTAMP WITHOUT TIME ZONE holding naive UTC (updated_at is timestamptz). Mixing them made the bound cutoff a naive
+        # parameter and asyncpg raised "can't subtract offset-naive and offset-aware datetimes" on every run. Convert the naive column to timestamptz in SQL.
+        stale_at = func.coalesce(func.timezone("UTC", Conversation.last_message_at), Conversation.updated_at)
 
         rows = (
             await session.execute(
@@ -199,9 +202,9 @@ def vcard_reminder_check(self) -> dict[str, Any]:  # noqa: ANN001
 
 
 async def _vcard_reminder_check_async() -> dict[str, Any]:
-    if not settings.feature_vcard_gatekeeper:
+    if not (settings.feature_vcard_gatekeeper and settings.feature_vcard_reminders):
         logger.info("vcard_reminder_check_skipped", reason="feature disabled")
-        return {"skipped": True, "reason": "FEATURE_VCARD_GATEKEEPER is off"}
+        return {"skipped": True, "reason": "FEATURE_VCARD_REMINDERS is off (the assistant no longer asks customers to confirm saving the card)"}
 
     from src.shared.kafka.producer import KafkaProducerManager
 
@@ -249,7 +252,7 @@ async def _vip_followup_check_async() -> dict[str, Any]:
     async with get_system_session() as session:
         # Latest activity per customer, NULL when they never had a conversation.
         last_activity = (
-            select(func.max(Conversation.last_message_at))
+            select(func.timezone("UTC", func.max(Conversation.last_message_at)))   # naive-UTC column -> timestamptz (compared with an aware cutoff)
             .where(Conversation.customer_id == Customer.customer_id)
             .correlate(Customer)
             .scalar_subquery()
@@ -618,7 +621,7 @@ async def _broadcast_dispatch_check_async() -> dict[str, Any]:
                     continue
 
                 tenant_row = await session.scalar(select(Tenant).where(Tenant.tenant_id == campaign.tenant_id))
-                if not (tenant_row and tenant_row.whatsapp_phone_number_id and tenant_row.meta_access_token):
+                if not whatsapp_credentials.is_connected(tenant_row):
                     campaign.status = BroadcastCampaignStatus.FAILED
                     campaign.completed_at = _now()
                     campaign.last_error = "واتساب غير مربوط وقت الإرسال — لم تُرسل أي رسالة."

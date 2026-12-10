@@ -7,6 +7,7 @@ requiring users to save the VCard contact before allowing access to AI features.
 from __future__ import annotations
 
 import asyncio
+import uuid
 from datetime import datetime, timezone
 
 import structlog
@@ -19,7 +20,6 @@ from src.shared.core.enums import CustomerVCardState
 from src.shared.kafka.consumer import BaseKafkaConsumer
 from src.shared.kafka.producer import KafkaProducerManager
 from src.shared.redis_client.client import redis_mgr
-from src.shared.tasks.vcard_tasks import schedule_vcard_reminder
 
 logger = structlog.get_logger(__name__)
 settings = get_settings()
@@ -88,31 +88,13 @@ class VCardGatekeeperWorker(BaseKafkaConsumer):
         # since the reminder Celery tasks (vcard_tasks.py) can still queue
         # work against this worker independently of semantic_router, and
         # ripping out the state machine here was out of scope for that fix.
-        if decision.route_reason == "vcard_confirmation_received":
-            next_state = CustomerVCardState.CONTACT_SAVED_VERIFIED
-            response_text = "ممتاز! شكراً لحفظ الرقم 🎉 يسعدنا خدمتك في أي وقت، يمكنك الآن استخدام جميع ميزات المساعد الذكي."
-            log.info("vcard_verified_unlocked")
+        # The card is a courtesy, sent AFTER the real answer. No «activate the assistant» wording, no required keyword, no reminders.
+        if current_state in (CustomerVCardState.NEW, CustomerVCardState.DORMANT):
+            next_state = CustomerVCardState.VCARD_SENT
+            response_text = "هذه بطاقة الاتصال الخاصة بنا، احفظها لتسهل علينا التواصل معك 🌹"
+            log.info("vcard_sent")
         else:
-            if current_state in (CustomerVCardState.NEW, CustomerVCardState.DORMANT):
-                next_state = CustomerVCardState.VCARD_SENT
-                response_text = (
-                    "أهلاً وسهلاً بك 🌹\n"
-                    "لضمان وصول جميع تقاريرك العقارية والإشعارات الهامة بشكل صحيح، يرجى حفظ بطاقة الاتصال الخاصة بنا المرفقة.\n"
-                    "بعد الحفظ، أرسل كلمة 'تم' أو 'حفظت' لتفعيل كامل مميزات المساعد الذكي."
-                )
-                log.info("vcard_sent_initial")
-
-                # Schedule 1-hour reminder
-                schedule_vcard_reminder(
-                    tenant_id=str(tenant_id),
-                    customer_phone=customer_phone,
-                    current_state=next_state,
-                    delay_seconds=3600  # 1 hour
-                )
-            else:
-                next_state = CustomerVCardState.AWAITING_VALIDATION
-                response_text = "لإكمال طلبك، يرجى حفظ رقمنا في جهات الاتصال وإرسال كلمة 'تم'. 🤝"
-                log.info("vcard_awaiting_validation_reminder")
+            return                                                    # already sent: never repeat it
 
         # Update Redis state
         await redis_mgr.patch_session_state(
@@ -143,8 +125,8 @@ class VCardGatekeeperWorker(BaseKafkaConsumer):
             platform_conversation_id=event.platform_conversation_id,
             reply_target_type=event.reply_target_type,
             text=response_text,
-            message_type="vcard" if next_state == CustomerVCardState.VCARD_SENT else "text",
-            source_event_id=event.event_id,
+            message_type="vcard",
+            source_event_id=uuid.uuid5(uuid.NAMESPACE_URL, f"vcard:{event.event_id}"),    # NOT the real reply's id: the dispatcher's idempotency key would drop the card (or the reply)
             routing_tier_used="VCARD",
             model_used="deterministic",
             latency_ms=latency_ms,

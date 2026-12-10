@@ -24,7 +24,7 @@ function loadSdk(cfg: SignupConfig): Promise<FbSdk> {
 }
 
 /** "Connect WhatsApp with Meta" button. Renders NOTHING unless the backend flag is on and the app is configured. */
-export function WhatsappEmbeddedSignup({ onConnected }: { onConnected: (message: string) => void }) {
+export function WhatsappEmbeddedSignup({ onConnected, label = "ربط واتساب" }: { onConnected: (message: string) => void; label?: string }) {
   const [cfg, setCfg] = useState<SignupConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,8 +38,8 @@ export function WhatsappEmbeddedSignup({ onConnected }: { onConnected: (message:
     pending.current = {};
     try {
       const r = await completeSignup({ code, ...ids });
-      onConnected(`رُبط رقم واتساب${r.display_phone_number ? ` ${r.display_phone_number}` : ""} بنجاح.`);
-    } catch (e) { setError(settingsErrorMessage(e, "تعذّر إكمال الربط مع Meta")); }
+      onConnected(`اتربط رقم واتساب${r.display_phone_number ? ` ${r.display_phone_number}` : ""} بنجاح.`);
+    } catch (e) { setError(settingsErrorMessage(e, "ماقدرناش نكمل الربط. حاول تاني أو اطلب الربط.")); }
     setBusy(false);
   };
 
@@ -66,12 +66,12 @@ export function WhatsappEmbeddedSignup({ onConnected }: { onConnected: (message:
         if (!code) { setBusy(false); return; }
         pending.current.code = code; void finish();
       }, { config_id: cfg.config_id, response_type: "code", override_default_response_type: true, extras: { setup: {}, sessionInfoVersion: "3" } });
-    } catch { setError("تعذّر تحميل أداة الربط من Meta. تحقق من الاتصال ومانع الإعلانات."); setBusy(false); }
+    } catch { setError("ماقدرناش نفتح نافذة الربط. اتأكد من الإنترنت وإن مانع الإعلانات مقفول، أو اطلب الربط."); setBusy(false); }
   };
   return (
     <div className="space-y-2">
       <button type="button" onClick={() => void start()} disabled={busy} className="px-3 py-1.5 text-xs rounded-lg bg-[#C9A84C] text-[#0A0F1C] font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5">
-        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : <MessageSquare className="w-3.5 h-3.5" aria-hidden />}ربط واتساب عبر Meta
+        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : <MessageSquare className="w-3.5 h-3.5" aria-hidden />}{label}
       </button>
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
     </div>

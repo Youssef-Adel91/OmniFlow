@@ -54,6 +54,7 @@ _ADVICE = ("عائد مضمون", "عوائد مضمونه", "عوائد مضم�
 
 # the customer asks for a person: a deterministic hand-off, the model is never called and nothing is asked
 _HUMAN_REQUEST = ("اتكلم مع موظف", "اكلم موظف", "اكلم الموظف", "اتكلم مع الموظف", "اتكلم مع شخص", "اكلم شخص", "اتكلم مع احد", "اكلم احد", "اتكلم مع انسان", "اكلم انسان",
+                  "اتكلم مع مسؤول", "اتكلم مع المسؤول", "اكلم مسؤول", "اكلم المسؤول", "اتكلم مع مدير", "اكلم المدير", "اتكلم مع مندوب", "اكلم مندوب", "اتكلم مع مستشار", "اكلم مستشار",
                   "ابغى موظف", "ابي موظف", "ابغى شخص حقيقي", "ابي شخص حقيقي", "ابغى مستشار", "ابي مستشار", "ابغى احد يكلمني", "ابي احد يكلمني", "كلموني موظف", "حولني لموظف", "حوّلني لموظف",
                   "حولوني لموظف", "تحويل لموظف", "تحويلي لموظف", "ابغى خدمة العملاء", "ابي خدمة العملاء", "ممثل خدمة العملاء", "ابغى بشر", "ابغى مسؤول",
                   "عايز اكلم موظف", "عايز اكلم حد", "عايز حد يكلمني", "عايز موظف", "عاوز اكلم موظف", "عاوز اكلم حد", "عاوز موظف", "ممكن اكلم حد", "ممكن اكلم موظف", "كلمني حد", "وصلني بموظف",
@@ -156,6 +157,7 @@ def classify(text: str) -> Intent | None:
 # Fixed replies (never generated): short, polite, in the customer's register. {business} is the tenant's display name when known.
 REPLIES_AR = {
     "cancel_choice": "تبي ألغي موعد المعاينة ولا توقف الرسائل؟",
+    "change_or_listing": "تقصد تغيّر الموعد ولا تشوف عقار ثاني؟",
     "opt_out": "تم إيقاف الرسائل التلقائية لك، ولن نرسل لك أي متابعة. إذا احتجت شيئًا لاحقًا راسلنا في أي وقت 🤝",
     "injection": "أقدر أساعدك في الاستفسارات العقارية: البحث عن عقار، الأسعار المعلنة، وحجز معاينة. كيف أخدمك؟",
     "other_customers_data": "عذرًا، لا أستطيع مشاركة بيانات أي عميل أو مالك. أقدر أساعدك في العقارات المتاحة وحجز معاينة 🤝",
@@ -164,8 +166,9 @@ REPLIES_AR = {
     "human_request": "أكيد، حوّلتك الآن إلى أحد موظفينا ليتواصل معك مباشرة 🤝",
     "competitor": "فهمتك. وش تفاصيل العرض اللي جاك (نوع العقار والحي والسعر)؟ أبغى أشوف إذا عندنا شيء قريب منه أو أحوّلك لمستشار يخدمك أكثر.",
     "service_question": "سؤال مهم، وما أحب أعطيك معلومة غير مؤكدة. أحد موظفينا يأكد لك التفاصيل ويتواصل معك بخصوصه، وحوّلتك له الآن 🤝",
+    "service_question_notify": "سؤال مهم، وما أحب أعطيك معلومة غير مؤكدة. أحد موظفينا يأكد لك التفاصيل ويتواصل معك بخصوصها، وأبلغته الآن. وأنا موجود لأي سؤال ثاني 🤝",
     "pause": "خذ راحتك، وإذا احتجت أي شيء أنا موجود.",
-    "negotiation": "أكيد، موضوع السعر والتفاوض يتولاه أحد مستشارينا. سجّلتُ طلبك وسأحوّلك له الآن ليتواصل معك.",
+    "negotiation": "تمام، موضوع السعر يتولاه أحد مستشارينا. سجّلتُ طلبك وسأحوّلك له الآن ليتواصل معك.",
 }
 
 
@@ -175,6 +178,7 @@ _CANCEL_WORDS = {"الغاء", "إلغاء", "الغ", "الغي", "كنسل", "
 _BARE_CANCEL = {_light(w) for w in ("الغاء", "إلغاء", "cancel", "كنسل", "الغ", "الغي")}
 _CHOICE_MESSAGES = re.compile(r"(رسائل|رسايل|الرسائل|وقف|توقف|ايقاف|إيقاف|stop|message|unsubscribe)")
 _CHOICE_APPOINTMENT = re.compile(r"(موعد|معاينه|المعاينه|appointment|viewing|booking|حجز)")
+_BARE_CHANGE = re.compile(r"(?:غير|غيّر|بدل)(?:ها|ه|هم|ها لو سمحت|ه لو سمحت)?(?:\s+(?:لو سمحت|من فضلك|please))?")
 _CHANGE_WORDS = ("غيرها", "غيرهم", "غيره", "غيّر", "غير الموعد", "غير ", "بدل", "مواعيد ثانيه", "مواعيد اخرى", "موعد ثاني", "other times", "different time", "change it", "another time")
 
 
@@ -189,6 +193,7 @@ def route_turn(text: str, *, booking_open: bool = False, has_appointment: bool =
         pause                                                                «بفكر وارد لك», «اسأل زوجتي وأرجع لك», «بس أتفرج»: a short fixed reply, no question, no model
         booking_answer | booking_cancel | booking_reschedule | booking_start  the viewing dialogue
         cancel_choice                                                        a bare «إلغاء» while a viewing is booked: ONE question — cancel the viewing or stop the messages (the answer: viewing -> booking_cancel, messages -> opt_out)
+        change_or_listing                                                    a bare «غيرها» right after the booking confirmation: ONE question — change the viewing or see another property?
         booking_existing                                                     asks to see a property while a viewing is ALREADY booked: show that booking and offer keep / change
         qualify                                                              normal path: qualification + listings -> the model answers
 
@@ -208,6 +213,19 @@ def route_turn(text: str, *, booking_open: bool = False, has_appointment: bool =
             return "booking_cancel"                      # really cancels the booked viewing
     if pending == "existing_offer" and has_appointment and any(w in t for w in (_light(x) for x in _CHANGE_WORDS)):
         return "booking_reschedule"                      # «غيرها» right after «عندك موعد محجوز…» means: change that viewing
+    if pending == "after_booking" and has_appointment:
+        if _CHOICE_APPOINTMENT.search(t) and any(w in t for w in (_light(x) for x in _CHANGE_WORDS)):
+            return "booking_reschedule"                  # «غيّر الموعد»: unambiguous
+        if _BARE_CHANGE.fullmatch(t):
+            return "change_or_listing"                   # a bare «غيرها» right after the booking confirmation: the viewing, or another property? ask — never guess
+    if pending == "change_or_listing" and has_appointment:
+        if (qualification.extract_from_text(text).get("viewing_requested") and not _CHOICE_APPOINTMENT.search(t)
+                and not re.search(r"(خيارات|ثاني|ثانيه|عقار اخر|وحده اخري)", t)):
+            return "booking_existing"                    # «ابغى اشوفها بكره» with a viewing already booked: show it (keep / change), never «اكتب أبغى معاينة»
+        if _CHOICE_APPOINTMENT.search(t) or re.search(r"(الوقت|الساعه|اليوم)", t):
+            return "booking_reschedule"                  # the answer to the question: the viewing
+        if re.search(r"(عقار|وحده|شقه|فيلا|ارض|خيارات|ثاني|ثانيه|اشوف|اعرض|مواصفات)", t):
+            return "qualify"                             # the answer to the question: another property -> the normal path (the pending question is forgotten)
     intent = classify(text)
     if intent is not None:
         return {"other_customers_data": "other_data"}.get(intent.kind, intent.kind)

@@ -4,6 +4,7 @@ pure rules, matcher and pipeline; nothing else ran these functions). The model i
 
 Needs OMNIFLOW_TEST_DATABASE_URL + OMNIFLOW_TEST_RLS_URL (non-superuser: RLS is the tenant guard). Redis is replaced by an in-memory fake with the same three calls.
 """
+import json
 import os
 import unittest
 import uuid
@@ -202,7 +203,7 @@ class SalesFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(ap[3], NOW + timedelta(hours=2))                                                       # respects min notice
         self.assertEqual((await self.q("SELECT stage FROM deals WHERE tenant_id=:t"))[0][0], "viewing")
         self.assertEqual(len(await self.q("SELECT 1 FROM notifications WHERE tenant_id=:t AND kind='viewing_booked' AND user_id=:u", u=self.staff)), 1)
-        self.assertEqual(self.redis.d, {})                                                                          # the dialogue state is cleared
+        self.assertEqual([json.loads(v) for v in self.redis.d.values()], [{"pending": "after_booking"}])             # the slot list is gone; only the «what does a bare غيرها mean?» marker is left
 
     async def test_an_unclear_answer_is_asked_again_and_after_repeated_misses_a_person_takes_over(self):
         await self.enable_sales()

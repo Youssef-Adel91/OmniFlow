@@ -140,11 +140,13 @@ Generated from `omniflow-backend/src/shared/core/config.py` (the `Settings` clas
 | `META_APP_SECRET` | secret | optional | yes |  |
 | `META_ES_CONFIG_ID` | str | optional | yes |  |
 | `META_GRAPH_API_VERSION` | str | optional | yes |  |
+| `META_GRAPH_BASE_URL` | str | optional | yes | Development only: points outbound Meta calls at a local stub (`python -m scripts.outbound_stub`, e.g. `http://127.0.0.1:9090`) so the bot runs end to end with nothing sent to a real customer. Refused outside `APP_ENV=development` and for non-local hosts. |
 | `META_INSTAGRAM_PAGE_ACCESS_TOKEN` | secret | optional | yes | Meta Page Access Token — env: META_INSTAGRAM_PAGE_ACCESS_TOKEN |
 | `META_INSTAGRAM_PAGE_ID` | str | optional | yes |  |
 | `META_INSTAGRAM_VERIFY_TOKEN` | secret | optional | yes |  |
 | `META_OAUTH_REDIRECT_URI` | str | optional | yes | OAuth callback URL — env: META_OAUTH_REDIRECT_URI. Must be registered in the Meta App's Fa |
 | `META_OAUTH_SCOPES` | str | optional | yes |  |
+| `META_SYSTEM_USER_TOKEN` | secret | optional | yes | Fallback send token, only for numbers under META_WHATSAPP_BUSINESS_ACCOUNT_ID |
 | `META_WEBHOOK_HMAC_SECRET` | secret | required | yes |  |
 | `META_WHATSAPP_ACCESS_TOKEN` | secret | optional | yes |  |
 | `META_WHATSAPP_BROADCAST_RATE_LIMIT` | int | optional | yes |  |

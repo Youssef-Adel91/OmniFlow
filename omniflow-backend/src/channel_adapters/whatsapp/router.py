@@ -217,6 +217,10 @@ async def _process_whatsapp_value(value: dict[str, Any]) -> None:
             # We persist BEFORE Kafka publish so downstream workers can
             # look up conversation_id from the DB immediately.
             try:
+                if tenant_id.int == 0:
+                    # No tenant owns this phone_number_id (the dev fallback above): persist NOTHING. A nil tenant is the system sentinel (RLS off): a customer / conversation
+                    # created or matched under it could belong to anybody. The router worker rejects such an event anyway.
+                    raise LookupError("no tenant resolved for this phone_number_id: inbound message not persisted")
                 conversation_id, _msg_id, _is_new = await persist_inbound_message(
                     tenant_id=tenant_id,
                     customer_phone=event.customer_phone or event.platform_user_id,

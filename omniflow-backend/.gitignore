@@ -113,3 +113,7 @@ artifacts/
 playwright-report/
 test-results/
 .gitignore.tmp
+
+# Local Redis dump (a dev Redis started in this directory writes it here)
+dump.rdb
+*.rdb

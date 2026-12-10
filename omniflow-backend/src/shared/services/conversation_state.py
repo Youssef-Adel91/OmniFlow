@@ -19,7 +19,10 @@ async def load_conversation_state(
 ) -> dict:
     """Fail closed when the conversation does not belong to this tenant."""
     async with get_tenant_session(tenant_id) as session:
-        stmt = select(Conversation, Customer).join(Customer, Conversation.customer_id == Customer.customer_id)
+        # Both tables are filtered by the tenant EXPLICITLY: RLS alone does not protect a connection whose role bypasses it (the development superuser), and a customer key / wa_id
+        # that exists in two tenants must never pull another tenant's conversation (a human takeover there silenced the AI here).
+        stmt = select(Conversation, Customer).join(Customer, Conversation.customer_id == Customer.customer_id).where(
+            Conversation.tenant_id == tenant_id, Customer.tenant_id == tenant_id)
         if conversation_id is not None:
             stmt = stmt.where(Conversation.conversation_id == conversation_id)
         elif platform_conversation_id and channel:

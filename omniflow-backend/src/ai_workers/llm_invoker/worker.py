@@ -93,6 +93,12 @@ _L0_RESPONSES: dict[str, str] = {
 }
 
 
+def sales_lang_en(text: str | None) -> bool:
+    from src.sales import lang
+
+    return lang.is_english(text)
+
+
 _VCARD_AWAITING = {"STATE_VCARD_SENT", "STATE_AWAITING_VALIDATION", "STATE_REMINDER_1", "STATE_REMINDER_2"}
 
 
@@ -197,6 +203,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         )
         self._outbound_producer = KafkaProducerManager()
         self._analytics_producer = KafkaProducerManager()
+        self._replied_events: set = set()          # event ids that got a real reply (bounded below) — the contact card only ever follows a reply
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -232,6 +239,36 @@ class LLMInvokerWorker(BaseKafkaConsumer):
     # ── Core processing ───────────────────────────────────────────────────────
 
     async def process_message(self, record: ConsumerRecord) -> None:
+        """Answer the customer; then, only if the office opted in, send the contact card as a separate message AFTER the real reply."""
+        await self._process_message(record)
+        await self._maybe_send_contact_card(record)
+
+    async def _maybe_send_contact_card(self, record: ConsumerRecord) -> None:
+        try:
+            raw = record.value.decode("utf-8") if isinstance(record.value, bytes) else record.value
+            decision = RoutingDecision.model_validate_json(raw)
+            event = decision.event
+            if event.event_id not in self._replied_events:                        # nothing was sent to this customer for this message: no card either
+                return
+            self._replied_events.discard(event.event_id)
+            if not (settings.feature_vcard_gatekeeper and str(event.channel) == "whatsapp"):
+                return
+            state = (decision.session_state or {}).get("vcard_state") or getattr(event, "vcard_state", None)
+            if str(getattr(state, "value", state) or "STATE_NEW") != "STATE_NEW":
+                return                                                              # already sent once: never repeat it
+            from src.shared.services import tenant_prefs
+
+            prefs = await tenant_prefs.get_prefs(decision.tenant_id)
+            if not (prefs.get("ai_behavior") or {}).get("contact_card_enabled"):
+                return
+            card = decision.model_copy(update={"target_tier": RoutingTier.VCARD_GATEKEEPER, "route_reason": "contact_card_after_reply", "skip_llm": True})
+            await self._outbound_producer.publish(topic=settings.kafka_topic_vcard_gatekeeper, event=card,
+                                                  key=RoutingDecision.kafka_key(decision.tenant_id, event.platform_user_id),
+                                                  headers={"tenant_id": str(decision.tenant_id), "channel": str(event.channel), "tier": "VCARD"})
+        except Exception as exc:  # noqa: BLE001 — the card is a courtesy: never fail (or retry) the customer's message because of it
+            logger.warning("contact_card_after_reply_failed", error=type(exc).__name__)
+
+    async def _process_message(self, record: ConsumerRecord) -> None:
         """
         Process a single RoutingDecision from Kafka.
 
@@ -292,7 +329,8 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         # the viewing-booking dialogue. Otherwise the qualification + matching listings + hard rules are appended to the system prompt below.
         sales_addendum: str | None = None
         sales_match = None
-        sales_show_ad = True
+        sales_has_ap, sales_requested, sales_service_mode, sales_english = False, None, "", False
+        sales_show_ad = False
         sales_followups = False
         if settings.feature_sales_closing and tier != RoutingTier.HUMAN_ESCALATION:
             from src.sales import hook as sales_hook
@@ -308,10 +346,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                     await self._handoff_to_human(decision, sres.handoff_reason, log, send_text=False)
                 elif sres.event in ("booking_offer", "booking_clarify"):
                     asyncio.create_task(sales_hook.after_reply(decision))
-                log.info("llm_invoker_sales_fixed_reply", event=sres.event, handoff=sres.handoff_reason)
+                log.info("llm_invoker_sales_fixed_reply", sales_event=sres.event, handoff=sres.handoff_reason)       # NOT event=: structlog reserves that name (TypeError after the reply was sent)
                 return
             sales_addendum = sres.system_addendum
-            sales_match, sales_show_ad = sres.match, sres.show_ad_number
+            sales_match, sales_show_ad, sales_has_ap, sales_requested = sres.match, sres.show_ad_number, sres.has_appointment, sres.requested
+            sales_service_mode = sres.service_mode
+            sales_english = sres.english
             if sres.failed:                    # the hook failed twice: never fall back to "model + semantic retrieval alone" — the model is told the inventory is unavailable
                 log.error("llm_invoker_sales_hook_failed_safe_context")
                 sales_addendum = sales_hook.INVENTORY_UNAVAILABLE_ADDENDUM
@@ -324,7 +364,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             # preferences (status -> ESCALATED, round-robin assignment, handoff / out-of-hours message). Previously
             # this was a bare `return`: the conversation stayed AI_ACTIVE and the customer got no reply at all.
             if decision.target_tier == RoutingTier.HUMAN_ESCALATION and decision.conversation_id:
-                await self._handoff_to_human(decision, decision.route_reason or "", log)
+                fallback = None
+                if (decision.route_reason or "").startswith("tenant_handoff_keyword"):
+                    from src.sales import intents
+
+                    fallback = intents.REPLIES_AR["human_request"]          # the customer ASKED for a person: he always gets an answer, even if the office configured no handoff message
+                await self._handoff_to_human(decision, decision.route_reason or "", log, fallback_text=fallback)
             return
 
         if tier == RoutingTier.L0_SEMANTIC_CACHE and "vcard" in (decision.route_reason or "").lower() and not _vcard_thanks_applies(decision):
@@ -479,6 +524,16 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                 last_exc = exc
                 log.warning("llm_invoker_call_failed", attempt=attempt + 1, error=str(exc)[:200])
 
+        if llm_response is None and sales_match is not None and sales_match.listings:
+            # The model failed (timeout, rate limit, outage) but the deterministic database match has the answer: send THAT — the customer gets his properties, not an apology.
+            from src.sales import matcher as sales_matcher
+
+            await credits.release(tenant_id, quota)
+            log.warning("llm_invoker_model_failed_answering_from_inventory", error=str(last_exc)[:200] if last_exc else None)
+            await self._publish_outbound(decision=decision, text=sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad, lang="en" if sales_lang_en(event.text_content) else "ar"), llm_response=None,
+                                         latency_ms=int((asyncio.get_event_loop().time() - start_ns) * 1000))
+            return
+
         if llm_response is None:
             await credits.release(tenant_id, quota)             # no AI answer was produced → no quota spent
             log.error("llm_invoker_fallback_after_retry", tier=tier, error=str(last_exc)[:200] if last_exc else None)
@@ -504,13 +559,18 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         if sales_addendum is not None and not llm_response.was_blocked:
             from src.sales import output_guard
 
-            findings = output_guard.vet_answer(llm_response.text, context=f"{system_prompt}\n{rag_context or ''}\n{gemini_messages}")
+            customer_said = [event.text_content] + [str(m.get("content") or "") for m in history if m.get("role") not in ("model",) and m.get("sender_type") not in ("ai_bot", "model")]
+            findings = output_guard.vet_answer(llm_response.text, context=f"{system_prompt}\n{rag_context or ''}\n{gemini_messages}", customer_texts=customer_said)
             from src.sales import matcher as sales_matcher
 
-            deterministic = sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad) if sales_match is not None and sales_match.listings else ""
+            from src.sales import lang as sales_lang
+
+            customer_en = sales_lang.is_english(event.text_content) if sales_lang.has_letters(event.text_content) else sales_english   # an English customer is answered in English (rules + prompt + this check)
+            L = "en" if customer_en else "ar"
+            deterministic = sales_matcher.render_reply(sales_match, show_ad_number=sales_show_ad, lang=L) if sales_match is not None and sales_match.listings else ""
             if findings:
                 log.warning("llm_invoker_output_guard_blocked", findings=findings)
-                llm_response.text = deterministic or output_guard.SAFE_FALLBACK_AR           # the database match answers when it can; the generic fallback only when there is none
+                llm_response.text = deterministic or (sales_lang.SAFE_FALLBACK_EN if customer_en else output_guard.SAFE_FALLBACK_AR)   # the database match answers when it can
             elif deterministic and self._contradicts_inventory(llm_response.text, sales_match):
                 log.warning("llm_invoker_answer_contradicts_inventory", tier=sales_match.tier)
                 llm_response.text = deterministic
@@ -523,11 +583,28 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                 from src.sales import matcher as sales_matcher
 
                 earlier = [str(m.get("content") or "") for m in history if m.get("role") == "model"]
-                llm_response.text = phrasing.polish(llm_response.text, customer_text=event.text_content, context=office_info, previous=earlier,
-                                                    districts=sales_matcher.districts_in_block(sales_addendum), first_reply=not earlier)
+                from src.sales import finalize as sales_finalize
+
+                # every deterministic rule on the model's answer lives in finalize_reply (polish, English tidy-up, the fixed "nothing in that district" sentence, ad number, trailing spaces);
+                # scripts/eval_bot.py --live calls the SAME function, so the evaluation sees what the customer receives
+                llm_response.text, language_mismatch = sales_finalize.finalize_reply(
+                    llm_response.text, customer_text=event.text_content, context=office_info, previous=earlier, districts=sales_matcher.districts_in_block(sales_addendum),
+                    first_reply=not earlier, keep_ad_numbers=bool(sales_match is not None and sales_show_ad), has_appointment=sales_has_ap,
+                    only_one_ok=bool(sales_match is not None and sales_match.tier == 1 and len(sales_match.listings) == 1),
+                    match=sales_match, requested=sales_requested, english=customer_en)
+                if language_mismatch:                                                           # the model answered an English customer in Arabic: never send that
+                    log.warning("llm_invoker_reply_language_mismatch")
+                    llm_response.text = deterministic or sales_lang.SAFE_FALLBACK_EN
                 if claimed:
                     log.warning("llm_invoker_unverified_service_claim", services=claimed)
                     handoff_after_reply = "unverified_service"
+
+            if sales_addendum is not None and not sales_show_ad and not sales_has_ap:
+                # last line of defence, on EVERY path (model answer, safe fallback, deterministic reply): the Hai'a ad number is only for a customer who asks for it or for the viewing confirmation
+                from src.sales import phrasing as _ph
+
+                if not _ph.asks_for_ad_number(event.text_content):
+                    llm_response.text = _ph.strip_ad_numbers(llm_response.text, [c.get("rega_ad_number") for c in (sales_match.listings if sales_match is not None else [])])
 
         total_latency_ms = int((asyncio.get_event_loop().time() - start_ns) * 1000)
 
@@ -539,7 +616,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             latency_ms=total_latency_ms,
         )
         if handoff_after_reply and conversation_id:                                         # the reply said an employee will confirm the service: make that true
-            await self._handoff_to_human(decision, handoff_after_reply, log, send_text=False)
+            if sales_service_mode == "handoff_and_stop":
+                await self._handoff_to_human(decision, handoff_after_reply, log, send_text=False)
+            else:                                                                           # default: tell the employee, keep the assistant active
+                from src.sales import hook as _hook
+
+                await _hook.notify_service_question_for(decision, claimed or ["service"])
 
         # ── 7b. Real cost of this reply (idempotent on the source event; never blocks the reply) ──
         asyncio.create_task(llm_cost.record(
@@ -608,6 +690,9 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         The text transcript is always preserved for Smart Inbox display.
         """
         event = decision.event
+        if len(self._replied_events) > 1000:
+            self._replied_events.clear()
+        self._replied_events.add(event.event_id)
 
         # ── Sprint 14: TTS / Voice Note synthesis ─────────────────────────────
         final_message_type = "text"
@@ -672,7 +757,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             },
         )
 
-    async def _handoff_to_human(self, decision: RoutingDecision, reason: str, log, *, send_text: bool = True) -> None:
+    async def _handoff_to_human(self, decision: RoutingDecision, reason: str, log, *, send_text: bool = True, fallback_text: str | None = None) -> None:
         """Escalate per the tenant's handoff preferences (status, assignment, handoff / out-of-hours message to the customer)."""
         if not decision.conversation_id:
             return
@@ -685,8 +770,9 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                     tenant_id=decision.tenant_id, event_type="conversation_update",
                     data={"id": str(decision.conversation_id), "status": ConversationStatus.ESCALATED.value, "is_ai_active": False,
                           "assigned_agent_id": str(result.agent_id) if result.agent_id else None})
-                if result.text and send_text:
-                    await self._publish_outbound(decision=decision, text=result.text, llm_response=None, latency_ms=0)
+                text = result.text or fallback_text
+                if text and send_text:
+                    await self._publish_outbound(decision=decision, text=text, llm_response=None, latency_ms=0)
         except Exception as exc:  # noqa: BLE001 - a handoff problem must not poison the Kafka message
             log.error("llm_invoker_handoff_failed", error=str(exc)[:200])
 
@@ -805,6 +891,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                             select(Message.text_content)
                             .where(
                                 Message.conversation_id == decision.conversation_id,
+                                Message.conversation_id.in_(select(Conversation.conversation_id).where(Conversation.tenant_id == decision.tenant_id)),
                                 Message.sender_type == "customer",
                                 Message.text_content.is_not(None),
                             )
@@ -841,7 +928,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
 
         from src.sales import matcher as sales_matcher, phrasing
 
-        if match.tier == 1 and sales_matcher.says_unavailable(text):
+        if match.tier in (1, 5) and sales_matcher.says_unavailable(text):          # tier 5 = the cheapest of the asked type, above the budget: «no villa matching your criteria» would be false
             return True
         allowed = sales_matcher.allowed_prices(match)
         for m in _re.finditer(r"(\d[\d,.]*)\s*(?:ريال|ر\.?\s?س|sar|riyal)", (text or "").translate(phrasing._AR_DIGITS), _re.I):

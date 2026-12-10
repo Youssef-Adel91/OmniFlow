@@ -45,7 +45,7 @@ def parse_template(raw: dict[str, Any]) -> dict[str, Any]:
 
 async def list_approved_templates(waba_id: str, access_token: str, *, client: httpx.AsyncClient | None = None) -> list[dict[str, Any]]:
     cfg = get_settings()
-    url = f"{_GRAPH}/{cfg.meta_graph_api_version}/{waba_id}/message_templates"
+    url = f"{cfg.graph_base_url}/{cfg.meta_graph_api_version}/{waba_id}/message_templates"
     params = {"status": "APPROVED", "limit": "100", "fields": "name,language,status,category,components"}
     own = client is None
     client = client or httpx.AsyncClient(timeout=15.0)

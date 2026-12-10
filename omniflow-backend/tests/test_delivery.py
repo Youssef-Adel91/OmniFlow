@@ -213,7 +213,7 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
 
         send = AsyncMock(side_effect=[RuntimeError("temporary"), SimpleNamespace(wamid="wamid.sent")])
         with patch.object(dispatcher, "get_tenant_session", session), \
-                patch.object(dispatcher, "_resolve_tenant_credentials", AsyncMock(return_value=SimpleNamespace(phone_number_id="number", access_token="test"))), \
+                patch.object(dispatcher, "_resolve_whatsapp_credentials", AsyncMock(return_value=SimpleNamespace(phone_number_id="number", access_token="test"))), \
                 patch.object(dispatcher, "persist_outbound_message", AsyncMock(return_value=msg.message_id)), \
                 patch.object(dispatcher, "update_message_delivery_status", AsyncMock()) as update, \
                 patch.object(dispatcher.redis_mgr, "get_raw", get_raw), \

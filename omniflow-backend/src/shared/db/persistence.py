@@ -41,6 +41,15 @@ logger = structlog.get_logger(__name__)
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+def _message_in_tenant(tenant_id: uuid.UUID):
+    """Messages carry no tenant_id: they belong to the tenant of their conversation. Explicit, so a role that bypasses RLS still cannot touch another tenant's message."""
+    from sqlalchemy import select
+
+    from src.shared.db.models import Conversation, Message
+
+    return Message.conversation_id.in_(select(Conversation.conversation_id).where(Conversation.tenant_id == tenant_id))
+
+
 async def persist_inbound_message(
     *,
     tenant_id: uuid.UUID,
@@ -321,7 +330,7 @@ async def update_message_delivery_status(
 
     conversation_id: uuid.UUID | None = None
     async with get_tenant_session(tenant_id) as session:
-        stmt = select(Message).where(Message.message_id == message_id)
+        stmt = select(Message).where(Message.message_id == message_id, _message_in_tenant(tenant_id))
         result = await session.scalars(stmt)
         msg = result.first()
         if msg is not None:
@@ -375,7 +384,7 @@ async def update_message_delivery_status_by_wamid(
     conversation_id: uuid.UUID | None = None
     async with get_tenant_session(tenant_id) as session:
         msg = await session.scalar(
-            select(Message).where(Message.platform_message_id == platform_message_id)
+            select(Message).where(Message.platform_message_id == platform_message_id, _message_in_tenant(tenant_id))
         )
         if msg is not None:
             msg.delivery_status = delivery_status
@@ -426,7 +435,7 @@ async def _update_broadcast_delivery_status(
     from src.shared.db.models import BroadcastDelivery
 
     async with get_tenant_session(tenant_id) as session:
-        row = await session.scalar(select(BroadcastDelivery).where(BroadcastDelivery.platform_message_id == platform_message_id))
+        row = await session.scalar(select(BroadcastDelivery).where(BroadcastDelivery.platform_message_id == platform_message_id, BroadcastDelivery.tenant_id == tenant_id))
         if row is None:
             return False
         now = datetime.now(timezone.utc)

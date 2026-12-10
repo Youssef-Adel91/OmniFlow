@@ -283,10 +283,16 @@ class Settings(BaseSettings):
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_graph_api_version: str = "v21.0"
+    # Where outbound Meta calls go. ONLY for local testing: in development it may point at a local stub (`python -m scripts.outbound_stub`, http://127.0.0.1:9090) so the whole
+    # bot can run end to end with nothing sent to a real customer. Any other value is refused outside development and for a non-local host.
+    meta_graph_base_url: str = "https://graph.facebook.com"
     feature_whatsapp_embedded_signup: bool = False   # OFF until Meta App Review / Tech Provider status is granted; endpoints answer 404 while off
     meta_es_config_id: str = ""                      # Embedded Signup configuration id (Facebook Login for Business); not a secret
     meta_whatsapp_phone_number_id: str = ""
-    meta_whatsapp_business_account_id: str = ""
+    meta_whatsapp_business_account_id: str = ""    # OUR WhatsApp Business Account: numbers registered under it are sent with META_SYSTEM_USER_TOKEN
+    # System-user token of OUR business: the only fallback when an office has no token of its own, and ONLY for a number that sits under
+    # META_WHATSAPP_BUSINESS_ACCOUNT_ID (see shared/services/whatsapp_credentials.py). Never used for another office's WABA.
+    meta_system_user_token: str = ""
     meta_whatsapp_access_token: str = ""
     meta_whatsapp_webhook_verify_token: str = ""
     meta_whatsapp_rate_limit_per_second: int = 80
@@ -374,16 +380,19 @@ class Settings(BaseSettings):
     # Legacy names remain available while the workers share this configuration.
     llm_l1_model: str = "gpt-4o-mini"
     llm_l3_model: str = "gpt-4o"
+    llm_rate_limit_fallback_model: str = ""       # used when the provider keeps answering 429 after one wait+retry; empty = no fallback model
     embedding_model: str = "text-embedding-3-small"
     embedding_model_dim: int = 1536
     # Local, no-API-key embedding fallback (ONNX via fastembed) — used
     # whenever no real OpenAI key is configured, instead of the previous
     # semantically-meaningless random-vector mock. See embedder.py.
-    embedding_local_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_local_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"      # multilingual (Arabic) — was the English-only BAAI/bge-small-en-v1.5
     embedding_local_model_dim: int = 384          # only used for a model that is NOT in LOCAL_EMBEDDING_DIMS below
     # Appended to every tenant's listings collection name. Changing the embedding model makes old vectors incompatible (a different space, often a different size): point the app at a
     # NEW collection with a suffix (e.g. "_ml") and fill it with `python -m scripts.reindex_listings`; the old collection is left untouched until you decide to drop it.
-    qdrant_collection_suffix: str = ""
+    # "_ml" = the multilingual MiniLM space. The pre-existing collections (English bge vectors, no suffix) are NOT touched: the app reads/writes the "_ml" ones, which are filled by
+    # `python -m scripts.reindex_listings --all --documents --shared-knowledge`. Until that runs, retrieval over them is simply empty (sales answers come from the SQL match anyway).
+    qdrant_collection_suffix: str = "_ml"
     whisper_api_model: str = "whisper-1"
     google_ai_api_key: str = Field(
         default="",
@@ -467,7 +476,8 @@ class Settings(BaseSettings):
     feature_multimodal_voice: bool = False
     feature_multimodal_vision: bool = False
     feature_reports_vault: bool = True
-    feature_vcard_gatekeeper: bool = True
+    feature_vcard_gatekeeper: bool = True          # the contact card is AVAILABLE; an office must still opt in (ai_behavior.contact_card_enabled, default off)
+    feature_vcard_reminders: bool = False          # the old «send "تم"» reminder state machine: off — nothing asks the customer for a keyword any more
     feature_vip_broadcast: bool = True
     feature_human_takeover: bool = True
     feature_social_comment_replies: bool = False   # OFF: Facebook/Instagram post comments are ignored until this is on AND the tenant enables it
@@ -496,6 +506,22 @@ class Settings(BaseSettings):
     rate_limit_webhook_per_min: int = 300
     rate_limit_api_per_min: int = 300         # per bearer token per minute (generous: an import wizard alone polls 40/min); nginx limit_req is the strict layer
     rate_limit_llm_per_min: int = 60
+
+    @model_validator(mode="after")
+    def validate_graph_base_url(self) -> "Settings":
+        """The Graph base URL carries every tenant's access token: it may differ from Meta's only in development and only for a local host."""
+        base = self.meta_graph_base_url.strip().rstrip("/")
+        if base != "https://graph.facebook.com":
+            from urllib.parse import urlparse
+
+            host = (urlparse(base).hostname or "").lower()
+            if self.app_env != "development" or host not in ("localhost", "127.0.0.1", "::1"):
+                raise ValueError("META_GRAPH_BASE_URL may only be changed in development, to a local stub (localhost / 127.0.0.1)")
+        return self
+
+    @property
+    def graph_base_url(self) -> str:
+        return self.meta_graph_base_url.strip().rstrip("/")
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":

@@ -628,20 +628,21 @@ async def run_job(tenant_id: uuid.UUID, import_id: uuid.UUID) -> None:
                     done_rows = job.processed_rows
                     break
                 state = await s.scalar(select(ImportJob.status).where(ImportJob.import_id == import_id))
-            if state not in ("validated", "failed") or attempt == 5:
+            if state not in ("validated", "failed", "queued") or attempt == 5:       # "queued": the commit became visible between the claim and this read, so retry
                 return                      # owned by another worker, finished, or not runnable
             await asyncio.sleep(0.5)        # the commit that queued it may not be visible yet
         table = _table_from_json(await storage.get(rows_key))
         results = list(validate_table(table, mapping, PROPERTY_SCHEMA, options.get("defaults")))
         on_dup = options.get("on_duplicate", "skip")
         report: list[tuple[RowResult, str, str]] = []
+        cancelled = False
 
         for start in range(done_rows, len(results), batch_size):
             batch = results[start:start + batch_size]
             async with get_tenant_session(tenant_id) as s:
                 job = await _load_job(s, import_id)
                 if job.cancel_requested:
-                    job.status, job.finished_at = "cancelled", datetime.now(timezone.utc)
+                    cancelled = True         # _finalize marks it cancelled AFTER the cleanup, so "cancelled" always means "storage already cleaned"
                     break
                 out = await _apply_batch(s, tenant_id, import_id, batch, on_dup, bool(options.get("activate")))
                 job.processed_rows = start + len(batch)
@@ -654,7 +655,7 @@ async def run_job(tenant_id: uuid.UUID, import_id: uuid.UUID) -> None:
             await _record_index(tenant_id, import_id, await _index(tenant_id, out["created"] + out["updated"]))
             await asyncio.sleep(0)                      # let the API breathe between batches
 
-        await _finalize(tenant_id, import_id, table.headers, report)
+        await _finalize(tenant_id, import_id, table.headers, report, cancelled=cancelled)
     except Exception as exc:  # noqa: BLE001
         logger.error("import_job_failed", import_id=str(import_id), tenant_id=str(tenant_id), exc_info=True)
         try:
@@ -666,19 +667,27 @@ async def run_job(tenant_id: uuid.UUID, import_id: uuid.UUID) -> None:
             logger.error("import_job_fail_mark_failed", import_id=str(import_id), exc_info=True)
 
 
-async def _finalize(tenant_id: uuid.UUID, import_id: uuid.UUID, headers: list[str], report: list[tuple[RowResult, str, str]]) -> None:
+async def _finalize(tenant_id: uuid.UUID, import_id: uuid.UUID, headers: list[str], report: list[tuple[RowResult, str, str]], cancelled: bool = False) -> None:
     errors_key = None
     if report:
         errors_key = _keys(tenant_id, import_id)["errors"]
         await storage.put(errors_key, build_error_csv(headers, sorted(report, key=lambda e: e[0].row_number)), "text/csv")
     async with get_tenant_session(tenant_id) as s:
         job = await _load_job(s, import_id)
-        if job.status == "running":
+        source_key, rows_key = job.source_key, job.rows_key
+    # The source sheet holds customer/listing data: don't keep it once the job is over. Delete BEFORE the terminal status is committed, so anyone who sees
+    # completed/cancelled (the UI, a poller, a test) can rely on the storage already being clean (a delete failure is only logged, never blocks the job).
+    await storage.delete(source_key)
+    await storage.delete(rows_key)
+    async with get_tenant_session(tenant_id) as s:
+        job = await _load_job(s, import_id)
+        if cancelled:
+            job.status = "cancelled"
+        elif job.status == "running":
             job.status = "completed"
         job.finished_at = job.finished_at or datetime.now(timezone.utc)
         job.errors_key = errors_key or job.errors_key
         job.lease_expires_at = None
-        source_key, rows_key = job.source_key, job.rows_key
         job.source_key = job.rows_key = None
         if (job.options or {}).get("activate"):
             await write_audit(
@@ -687,9 +696,6 @@ async def _finalize(tenant_id: uuid.UUID, import_id: uuid.UUID, headers: list[st
                 details={"created": job.created_count, "updated": job.updated_count,
                          "listings_activated": job.created_count + job.updated_count, "is_verified": False,
                          "filename": job.filename})
-    # The source sheet holds customer/listing data: don't keep it once the job is over.
-    await storage.delete(source_key)
-    await storage.delete(rows_key)
     logger.info("import_job_finished", import_id=str(import_id), tenant_id=str(tenant_id))
 
 

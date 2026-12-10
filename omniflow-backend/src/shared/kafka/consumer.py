@@ -96,6 +96,9 @@ class BaseKafkaConsumer(ABC):
 
     async def start(self) -> None:
         """Initialize consumer and DLQ producer, then subscribe to topics."""
+        from src.shared.db.session import assert_app_role_unprivileged
+
+        await assert_app_role_unprivileged()        # production: never consume as a role that bypasses tenant RLS
         self._consumer = AIOKafkaConsumer(
             *self.topics,
             bootstrap_servers=settings.kafka_bootstrap_servers,
@@ -272,6 +275,9 @@ class BaseKafkaConsumer(ABC):
                     exc_type=type(exc).__name__,
                     worker=self.__class__.__name__,
                 )
+                if getattr(exc, "retryable", True) is False:
+                    logger.warning("kafka_consumer_non_retryable_error", topic=record.topic, offset=record.offset, exc_type=type(exc).__name__, worker=self.__class__.__name__)
+                    break                     # e.g. an expired access token: retrying only repeats the same refusal; the record goes to the DLQ now
                 if attempt < self.max_retries:
                     backoff = self.retry_backoff_ms * (2 ** (attempt - 1)) / 1000
                     await asyncio.sleep(backoff)

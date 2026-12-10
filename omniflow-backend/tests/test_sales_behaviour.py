@@ -502,7 +502,8 @@ class WordingAndAdNumber(unittest.TestCase):
         card = {"listing_id": "1", "rega_ad_number": "7100000001", "type": "apartment", "type_ar": "شقة", "city": "الرياض", "district": "النرجس", "price": 850000.0, "area_sqm": None,
                 "bedrooms": 3, "bathrooms": None, "map_url": None, "summary": ""}
         res = matcher.MatchResult([card], 1, "")
-        self.assertIn("7100000001", matcher.format_block(res))
+        self.assertIn("7100000001", matcher.format_block(res, show_ad_number=True))
+        self.assertNotIn("7100000001", matcher.format_block(res))                  # safe default: hidden
         hidden = matcher.format_block(res, show_ad_number=False)
         self.assertNotIn("7100000001", hidden)
         self.assertIn("لا تذكر رقم إعلان الهيئة", hidden)
@@ -515,7 +516,7 @@ class WordingAndAdNumber(unittest.TestCase):
         first = phrasing.polish(answer, customer_text="كم سعر الشقة؟", first_reply=True)
         self.assertNotIn("7100000001", first)
         self.assertIn("850,000", first)
-        self.assertIn("7100000001", phrasing.polish(answer, customer_text="كم سعر الشقة؟", first_reply=False))
+        self.assertNotIn("7100000001", phrasing.polish(answer, customer_text="كم سعر الشقة؟", first_reply=False))      # any reply, not only the first
         self.assertIn("7100000001", phrasing.polish(answer, customer_text="كم سعر الشقة ورقم الإعلان؟", first_reply=True))
         self.assertIn("ad_number_unprompted", phrasing.behaviour_findings(answer, customer_line="ابغى شقة", qual={}, first_contact=True))
         self.assertNotIn("ad_number_unprompted", phrasing.behaviour_findings(answer, customer_line="ما رقم الإعلان؟", qual={}, first_contact=True))
@@ -560,7 +561,7 @@ class PolishInInvokerTests(CreditsBase):
     make = InvokerQuotaTests.make if InvokerQuotaTests else None
     run_one = InvokerQuotaTests.run_one if InvokerQuotaTests else None
 
-    async def invoke(self, model_text, *, history=(), company="", addendum="سياق"):
+    async def invoke(self, model_text, *, history=(), company="", addendum="سياق", hook_kw=None, customer_text=None):
         from src.ai_workers.llm_invoker.client import LLMResponse
         from src.sales import hook
         from src.sales.hook import HookResult
@@ -569,11 +570,14 @@ class PolishInInvokerTests(CreditsBase):
         self.worker = worker
         self.llm.return_value = LLMResponse(text=model_text, model_used="gpt-4o-mini", tier="L1", input_tokens=10, output_tokens=5, total_tokens=15, latency_ms=1, finish_reason="STOP")
         from src.ai_workers.llm_invoker import worker as invoker
-        patches = [patch.object(invoker, "get_company_context", AsyncMock(return_value=company)), patch.object(get_settings(), "feature_sales_closing", True), patch.object(hook, "before_llm", AsyncMock(return_value=HookResult(system_addendum=addendum, event="qualified"))),
+        patches = [patch.object(invoker, "get_company_context", AsyncMock(return_value=company)), patch.object(get_settings(), "feature_sales_closing", True), patch.object(hook, "before_llm", AsyncMock(return_value=HookResult(system_addendum=addendum, event="qualified", **(hook_kw or {})))),
+                   patch.object(hook, "notify_service_question_for", AsyncMock()),
                    patch.object(hook, "after_reply", AsyncMock()), patch.object(invoker.redis_mgr, "get_conversation_history", AsyncMock(return_value=list(history)))]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
+        if customer_text is not None:
+            decision.event.text_content = customer_text
         await self.run_one(worker, decision)
         return worker._publish_outbound.await_args.kwargs["text"]
 
@@ -582,13 +586,21 @@ class PolishInInvokerTests(CreditsBase):
         self.assertFalse(re.match(r"^\s*و?عليكم", text), text)
         self.assertIn("وش نوع العقار", text)
 
-    async def test_the_invoker_replaces_an_unconfirmed_service_promise_and_hands_over(self):
+    async def test_the_invoker_replaces_an_unconfirmed_service_promise_and_notifies_staff_by_default(self):
+        from src.sales import hook
         text = await self.invoke("الفيلا بسعر 1,950,000 ريال. نقدر نرتب لك تمويل بنكي بسهولة.", addendum="عقارات: فيلا بسعر 1,950,000 ريال")
         self.assertNotIn("نرتب", text)
         self.assertIn("أحد موظفينا يأكد لك", text)
         self.assertIn("1,950,000", text)
+        self.assertEqual(hook.notify_service_question_for.await_count, 1)                    # the employee is told…
+        self.worker._handoff_to_human.assert_not_awaited()                                    # …and the assistant stays active (the customer is not left without a reply)
+
+    async def test_the_old_behaviour_is_available_as_handoff_and_stop(self):
+        from src.sales import hook
+        await self.invoke("الفيلا بسعر 1,950,000 ريال. نقدر نرتب لك تمويل بنكي بسهولة.", addendum="عقارات: فيلا بسعر 1,950,000 ريال", hook_kw={"service_mode": "handoff_and_stop"})
         self.assertEqual(self.worker._handoff_to_human.await_count, 1)
         self.assertEqual(self.worker._handoff_to_human.await_args.args[1], "unverified_service")
+        hook.notify_service_question_for.assert_not_awaited()
 
     async def test_a_service_the_office_does_offer_is_left_alone(self):
         text = await self.invoke("نقدر نرتب لك تمويل بنكي بسهولة.", company="شركتنا تقدم خدمات التمويل العقاري")
@@ -610,11 +622,11 @@ class PolishInInvokerTests(CreditsBase):
         self.assertIn("وش ميزانيتك", text)
         self.assertNotRegex(text, r"ما\s+(?:هي|هو)")
 
-    async def test_the_ad_number_stays_in_a_later_reply(self):
+    async def test_the_ad_number_is_not_given_in_a_later_reply_either_unless_asked(self):
         addendum = "عقارات: 1) شقة في حي النرجس، 850,000 ريال، رقم إعلان الهيئة 7100000001"
         history = [{"role": "model", "content": "أهلًا فيك", "sender_type": "ai_bot"}]
         text = await self.invoke("عندنا شقة في حي النرجس بسعر 850,000 ريال، رقم إعلان الهيئة 7100000001.", history=history, addendum=addendum)
-        self.assertIn("7100000001", text)
+        self.assertNotIn("7100000001", text)                                                         # the customer did not ask for it (the viewing confirmation is the other place)
 
     async def test_the_invoker_drops_a_question_it_already_asked(self):
         history = [{"role": "model", "content": "كم الميزانية التقريبية اللي تفكر فيها؟", "sender_type": "ai_bot"}]

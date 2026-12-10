@@ -48,7 +48,7 @@ export function KpiCard({ label, value, hint, icon: Icon, changePct, previousLab
           </div>
         )}
       </div>
-      <p className="text-h2 font-extrabold text-[var(--foreground)] leading-tight">{value}</p>
+      <p className="text-h3 font-extrabold text-[var(--foreground)] leading-tight">{value}</p>
       <p className="text-xs text-[var(--muted-foreground)] leading-snug">{label}</p>
       <p className="text-xs font-medium flex items-center gap-1" style={{ color: tone }}>
         <Arrow className="w-3.5 h-3.5" aria-hidden />

@@ -36,7 +36,7 @@ export function TopNav({ locale }: TopNavProps) {
   };
 
   return (
-    <header className="fixed top-0 inset-x-0 z-20 h-16 bg-[var(--header)] flex items-center px-6 lg:px-8 gap-4">
+    <header className="fixed top-0 z-20 h-16 ltr:left-64 ltr:right-0 rtl:right-64 rtl:left-0 bg-[var(--header)] flex items-center px-6 lg:px-8 gap-4">
 
       {/* ── Search bar ──────────────────────────────────────────────────── */}
       <div className="flex-1 max-w-md">

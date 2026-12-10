@@ -10,6 +10,7 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
+    "@clerk/localizations": "^3.37.11",
     "@clerk/nextjs": "^6.39.6",
     "@hookform/resolvers": "^5.4.0",
     "@radix-ui/react-avatar": "^1.0.4",

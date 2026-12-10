@@ -24,6 +24,7 @@ from sqlalchemy import select
 from src.shared.db.models import Plan, PlanAddon
 
 CONFIG_PATH = Path(__file__).with_name("plans_config.json")
+PERSONA_TIERS = frozenset({"standard", "signature", "custom"})
 _LIMIT_KEYS = {"messages_per_month", "seats", "whatsapp_numbers", "properties", "contacts", "campaigns", "channels"}
 
 
@@ -50,7 +51,7 @@ def validate(cfg: dict[str, Any]) -> list[str]:
         out.append("duplicate plan code")
     for p in plans:
         code = p.get("code") or "?"
-        for key in ("code", "name_ar", "price_monthly_halalas", "price_yearly_halalas", "sort_order", "limits"):
+        for key in ("code", "name_ar", "price_monthly_halalas", "price_yearly_halalas", "sort_order", "limits", "persona_tier", "max_personas"):
             if key not in p:
                 out.append(f"{code}: missing {key}")
         for key in ("price_monthly_halalas", "price_yearly_halalas"):
@@ -58,6 +59,10 @@ def validate(cfg: dict[str, Any]) -> list[str]:
                 out.append(f"{code}: {key} must be a whole number of halalas >= 0")
         if p.get("contact_sales") and (p.get("price_monthly_halalas") or p.get("price_yearly_halalas")):
             out.append(f"{code}: a contact-sales plan must not carry a price")
+        if p.get("persona_tier") not in PERSONA_TIERS:
+            out.append(f"{code}: persona_tier must be one of {sorted(PERSONA_TIERS)}")
+        if not isinstance(p.get("max_personas"), int) or isinstance(p.get("max_personas"), bool) or p.get("max_personas", 0) < 1:
+            out.append(f"{code}: max_personas must be a whole number >= 1")
         unknown = set(p.get("limits") or {}) - _LIMIT_KEYS
         if unknown:
             out.append(f"{code}: unknown limit keys {sorted(unknown)}")
@@ -83,6 +88,7 @@ def _apply_fields(row: Plan, p: dict[str, Any]) -> None:
     row.price_monthly_halalas, row.price_yearly_halalas = p["price_monthly_halalas"], p["price_yearly_halalas"]
     row.limits, row.sort_order = dict(p["limits"]), p["sort_order"]
     row.contact_sales, row.is_active = bool(p.get("contact_sales")), True
+    row.persona_tier, row.max_personas = p["persona_tier"], p["max_personas"]
 
 
 async def seed(session, cfg: dict[str, Any], *, force: bool = False) -> dict[str, list[str]]:
@@ -104,6 +110,11 @@ async def seed(session, cfg: dict[str, Any], *, force: bool = False) -> dict[str
             report["updated"].append(p["code"])
         else:
             report["kept"].append(p["code"])                              # already finalized: real prices are not overwritten by a re-seed
+    for code in cfg.get("retired_plans", []):                  # no longer offered: closed to new purchases, existing subscriptions keep working (their persona stays the standard style)
+        old = existing.get(code)
+        if old is not None and old.is_active:
+            old.is_active = False
+            report.setdefault("retired", []).append(code)
     addons = {r.code: r for r in (await session.execute(select(PlanAddon))).scalars()}
     for a in cfg.get("addons", []):
         row = addons.get(a["code"]) or PlanAddon(code=a["code"])

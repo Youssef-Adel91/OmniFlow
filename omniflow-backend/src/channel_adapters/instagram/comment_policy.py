@@ -4,7 +4,7 @@ Whether (and how) to answer a Facebook/Instagram post comment. Pure decision log
 Order of checks (cheapest first): platform flag → the account's own comment → a reply inside a thread → empty text → the tenant's switch →
 duplicate (same comment_id seen in the last 7 days) → text rules (emoji-only / ignore words → IGNORE, insults / spam → HIDE) →
 business hours (optional) → per-tenant rate limit per minute → per-tenant cap per hour. Anything not answered is IGNORED, never queued.
-Actions: ignore | hide | public_reply | private_dm | public_and_private.
+Actions: ignore | hide | public_reply | private_dm | public_and_private | public_template (a pure compliment: only a short public thank-you, no private message, no AI).
 
 Conservative choices:
   * Redis unavailable → the comment is ignored (we cannot prove it is not a duplicate, and a public reply cannot be taken back).
@@ -26,7 +26,7 @@ SEEN_TTL_S = 7 * 24 * 3600          # Meta only allows a private reply within 7 
 
 @dataclass(frozen=True)
 class Decision:
-    action: str          # "ignore" | "hide" | "public_reply" | "private_dm" | "public_and_private"
+    action: str          # "ignore" | "hide" | "public_reply" | "private_dm" | "public_and_private" | "public_template"
     reason: str
 
     @property
@@ -89,4 +89,6 @@ async def decide(*, tenant_id: uuid.UUID, comment_id: str, sender_id: str, own_i
     per_hour = await redis_mgr.incr_counter(f"comment:rlh:{tenant_id}:{hour}", ttl=3700)
     if per_hour is not None and per_hour > pref["max_per_hour"]:
         return Decision("ignore", "hourly_cap")
+    if comment_moderation.is_pure_praise(text):
+        return Decision("public_template", "praise")       # compliment only (no question, no request): a short public thank-you, nothing private
     return Decision(pref["mode"], "ok")

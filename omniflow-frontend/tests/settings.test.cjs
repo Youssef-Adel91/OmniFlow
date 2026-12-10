@@ -94,7 +94,7 @@ test("comment prefs: defaults are conservative and reconnect/diagnostics/test-me
 
 test("plan labels never show the placeholder «الاقتصادية» plan; legacy tiers map to the real plans", () => {
   const m = load(recorder().api);
-  assert.equal(m.TIER_LABELS.starter, "الأساسية (Starter)");
+  assert.equal(m.TIER_LABELS.starter, "الانطلاقة (Launch)");
   assert.equal(m.TIER_LABELS.pro, "الاحترافية (Pro)");
   assert.equal(m.TIER_LABELS.business, "الأعمال (Business)");
   for (const label of Object.values(plain(m.TIER_LABELS))) assert.ok(!label.includes("الاقتصادية"), label);

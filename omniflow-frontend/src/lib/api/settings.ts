@@ -14,7 +14,7 @@ import { apiClient } from "@/lib/api/client";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
-export type SubscriptionTier = "starter" | "pro" | "business" | "enterprise" | (string & {});
+export type SubscriptionTier = "starter" | "pro" | "signature_ahmed" | "custom_persona" | "business" | "enterprise" | (string & {});
 
 export interface TenantSettings {
   business_name:             string;
@@ -124,12 +124,14 @@ export async function uploadLogo(file: File): Promise<LogoUploadResponse> {
 // ── Labels ─────────────────────────────────────────────────────────────────
 
 export const TIER_LABELS: Record<string, string> = {
-  starter:      "الأساسية (Starter)",
+  starter:      "الانطلاقة (Launch)",
   pro:          "الاحترافية (Pro)",
+  signature_ahmed: "صوت أحمد الصائغ",
+  custom_persona:  "شخصية مخصصة",
   business:     "الأعمال (Business)",
   enterprise:   "المؤسسات (Enterprise)",
   // legacy placeholder tiers from before the real plans: shown as the plan they were replaced by, never as "الاقتصادية"
-  economic:     "الأساسية (Starter)",
+  economic:     "الانطلاقة (Launch)",
   professional: "الاحترافية (Pro)",
 };
 

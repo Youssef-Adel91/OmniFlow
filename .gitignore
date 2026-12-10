@@ -1,6 +1,8 @@
 # Local-only helpers (may touch real tokens / data) — never commit
-omniflow-backend/scripts/local/
-scripts/local/
+omniflow-backend/scripts/local/*
+scripts/local/*
+!omniflow-backend/scripts/local/swift_home_*.py
+!scripts/local/swift_home_*.py
 fix-whatsapp-token.bat
 check-last-messages.bat
 test-whatsapp-send.bat

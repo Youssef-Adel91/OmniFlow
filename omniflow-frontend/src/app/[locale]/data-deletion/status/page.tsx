@@ -16,11 +16,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { code } = await searchParams;
   const c = copyFor(locale);
   return (
-    <PublicShell locale={locale}>
-      <section className="max-w-xl mx-auto px-4 py-12 space-y-6">
-        <h1 className="text-3xl font-bold">{c.status.title}</h1>
+    <PublicShell locale={locale} tone="light">
+      <section className="max-w-xl mx-auto px-5 py-12 space-y-6 text-navy-900">
+        <h1 className="text-h2 text-navy-900">{c.status.title}</h1>
         <DeletionStatus copy={c.status} initialCode={typeof code === "string" ? code : undefined} locale={locale} />
-        <p><Link className="text-[#C9A84C] underline underline-offset-4" href={`/${locale}/data-deletion`}>{c.deletion.backToInstructions}</Link></p>
+        <p><Link className="!text-gold-600 font-semibold underline underline-offset-4" href={`/${locale}/data-deletion`}>{c.deletion.backToInstructions}</Link></p>
       </section>
     </PublicShell>
   );

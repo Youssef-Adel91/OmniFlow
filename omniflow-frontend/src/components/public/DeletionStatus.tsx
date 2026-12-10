@@ -26,7 +26,7 @@ export function DeletionStatus({ copy, initialCode, locale }: { copy: Copy["stat
 
   useEffect(() => { if (initialCode) void check(initialCode); }, [initialCode, check]);
 
-  const fmt = (iso: string) => new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(iso));
+  const fmt = (iso: string) => new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(iso));
   return (
     <div className="space-y-4">
       <form onSubmit={(e) => { e.preventDefault(); void check(code); }} className="flex flex-col sm:flex-row gap-3">

@@ -9,7 +9,7 @@ import { fetchCustomers, type Customer } from "@/lib/api/customers";
 import { anonymizeCustomer, CONSENT_LABEL, canConfirmErase, exportCustomer, fetchConsents, fetchPrivacySummary, type ConsentEvent, type PrivacySummary } from "@/lib/api/privacy";
 import { LoadError, SectionHeader, SectionSkeleton, cardClass, inputClass } from "./common";
 
-const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "—");
+const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "—");
 const msg = (e: unknown, fb: string) => { const d = (e as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail; return d?.message ?? fb; };
 
 export default function PrivacySection() {

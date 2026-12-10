@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { commentActionLabel, fetchCommentActivity, type CommentActivityItem } from "@/lib/api/settings";
 
-const when = (iso: string) => new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
+const when = (iso: string) => new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
 const TONE = { ok: "text-success", warn: "text-warning", muted: "text-ink-600" } as const;
 
 /** The last 20 comments the assistant looked at, and what it did with each one. Kept for 14 days. */

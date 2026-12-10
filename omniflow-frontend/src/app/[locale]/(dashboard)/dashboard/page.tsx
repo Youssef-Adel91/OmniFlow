@@ -213,7 +213,7 @@ export default function DashboardOverviewPage() {
             <ul className="mt-2 space-y-1 list-disc ps-5">
               {KPI_DEFS.map((d) => <li key={d.key}><strong>{d.label}:</strong> {d.hint}</li>)}
               <li>التغيّر ٪ مقارنةً بفترة سابقة بنفس الطول ({data.range.previous_from} → {data.range.previous_to}).</li>
-              <li>التواريخ والساعات بتوقيت الرياض. آخر تحديث: {new Date(data.generated_at).toLocaleTimeString("ar-SA-u-ca-gregory")}.</li>
+              <li>التواريخ والساعات بتوقيت الرياض. آخر تحديث: {new Date(data.generated_at).toLocaleTimeString("ar-SA-u-ca-gregory-nu-latn")}.</li>
             </ul>
           </details>
         </div>

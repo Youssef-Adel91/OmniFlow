@@ -41,7 +41,7 @@ export function SalesSummary({ conversationId }: { conversationId: string }) {
             <p className="font-semibold text-[var(--foreground)]">عقارات مناسبة{data.match_note ? ` — ${data.match_note}` : ""}</p>
             <ul className="mt-1 space-y-0.5 text-[var(--muted-foreground)]">
               {data.suggested_listings.map((l) => (
-                <li key={l.listing_id}>{[l.type_ar, l.district, l.bedrooms ? `${l.bedrooms} غرف` : null, l.price ? `${Math.round(l.price).toLocaleString("ar-SA")} ريال` : null].filter(Boolean).join(" · ")}</li>
+                <li key={l.listing_id}>{[l.type_ar, l.district, l.bedrooms ? `${l.bedrooms} غرف` : null, l.price ? `${Math.round(l.price).toLocaleString("ar-SA-u-ca-gregory-nu-latn")} ريال` : null].filter(Boolean).join(" · ")}</li>
               ))}
             </ul>
           </div>

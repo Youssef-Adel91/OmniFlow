@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import { fetchFacebookDiagnostics, settingsErrorMessage, type PageDiagnostics } from "@/lib/api/settings";
 
-const fmtDate = (iso: string) => new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", dateStyle: "medium" }).format(new Date(iso));
+const fmtDate = (iso: string) => new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", dateStyle: "medium" }).format(new Date(iso));
 
 /** "ما الناقص؟": asks Meta (read-only) whether the Page token is valid, which permissions are missing and which webhook subscriptions are missing. */
 export default function ChannelDiagnostics() {

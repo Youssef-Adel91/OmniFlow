@@ -8,7 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 
 /** Format SAR price with Arabic-friendly notation */
 export function formatSAR(amount: number, locale: string = "ar"): string {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-SA", {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-SA", {
     style:    "currency",
     currency: "SAR",
     minimumFractionDigits: 0,
@@ -18,7 +18,7 @@ export function formatSAR(amount: number, locale: string = "ar"): string {
 
 /** Format a date string relative to now (e.g., "منذ 5 دقائق") */
 export function formatRelativeTime(date: string | Date, locale: string = "ar"): string {
-  const rtf    = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const rtf    = new Intl.RelativeTimeFormat(locale === "ar" ? "ar-u-nu-latn" : locale, { numeric: "auto" });
   const diffMs = new Date(date).getTime() - Date.now();
   const diffS  = Math.round(diffMs / 1000);
   const diffM  = Math.round(diffS  / 60);

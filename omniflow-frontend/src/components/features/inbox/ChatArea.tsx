@@ -45,7 +45,7 @@ function DeliveryStatusIcon({ status }: { status?: string }) {
 }
 
 function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("ar-SA", {
+  return new Date(iso).toLocaleTimeString("ar-SA-u-ca-gregory-nu-latn", {
     hour:   "2-digit",
     minute: "2-digit",
     hour12: true,
@@ -279,7 +279,7 @@ function DateSeparator({ date }: { date: string }) {
     <div className="flex items-center gap-3 my-4">
       <div className="flex-1 border-t border-[var(--border)]" />
       <span className="text-2xs text-[var(--muted-foreground)] px-2 py-0.5 bg-[var(--background)] rounded-full border border-[var(--border)]">
-        {new Date(date).toLocaleDateString("ar-SA", { weekday: "long", day: "numeric", month: "long" })}
+        {new Date(date).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", { weekday: "long", day: "numeric", month: "long" })}
       </span>
       <div className="flex-1 border-t border-[var(--border)]" />
     </div>

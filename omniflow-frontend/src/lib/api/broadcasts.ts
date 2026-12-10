@@ -122,7 +122,7 @@ export function formatRiyadh(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d) + " (الرياض)";
+  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d) + " (الرياض)";
 }
 
 /** Fill a template body for the WhatsApp-style preview: {{1}} ← params[0] with {name}/{city} replaced by sample values. */

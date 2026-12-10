@@ -24,7 +24,7 @@ interface Props {
   onEdit: (c: Customer) => void;
 }
 
-const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("ar-SA-u-ca-gregory", { dateStyle: "medium", timeStyle: "short" }) : "—");   // activity / conversations: browser time is fine
+const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "medium", timeStyle: "short" }) : "—");   // activity / conversations: browser time is fine
 const viewingTime = (iso: string | null | undefined, tz?: string | null) => formatOfficeTime(iso, tz);                                          // viewings: the OFFICE's timezone
 
 const ACTIVITY_LABELS: Record<string, string> = {

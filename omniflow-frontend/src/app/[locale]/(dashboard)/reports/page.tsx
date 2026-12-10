@@ -8,6 +8,7 @@
  * The previous version rendered hard-coded percentages and a fake CSS chart.
  */
 
+import { useParams } from "next/navigation";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
@@ -29,7 +30,8 @@ import {
   fetchAllReports,
   fetchRevenueAnalytics,
   REPORT_TYPE_LABELS,
-  REPORT_STATUS_LABELS,
+  reportTypeLabel,
+  reportStatusMeta,
   type Report,
   type ReportPage,
   type RevenuePoint,
@@ -47,7 +49,7 @@ function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("ar-SA", {
+  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -56,7 +58,7 @@ function formatDate(iso: string | null | undefined): string {
 
 function formatPrice(price: number | null | undefined, currency = "SAR"): string {
   if (price == null) return "—";
-  return new Intl.NumberFormat("ar-SA", {
+  return new Intl.NumberFormat("ar-SA-u-ca-gregory-nu-latn", {
     style: "currency",
     currency,
     maximumFractionDigits: 0,
@@ -68,13 +70,13 @@ function formatMonthLabel(month: string): string {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(month);
   if (day) {
     const d = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
-    return new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { day: "numeric", month: "short" }).format(d);
+    return new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "short" }).format(d);
   }
   const match = /^(\d{4})-(\d{2})/.exec(month);
   if (!match) return month || "—";
   const d = new Date(Number(match[1]), Number(match[2]) - 1, 1);
   if (Number.isNaN(d.getTime())) return month;
-  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { month: "short", year: "2-digit" }).format(d);
+  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { month: "short", year: "2-digit" }).format(d);
 }
 
 function compactNumber(value: number): string {
@@ -108,11 +110,11 @@ function reportsToCsv(reports: Report[]): string {
 
   const rows = reports.map((r) => [
     r.id,
-    REPORT_TYPE_LABELS[r.report_type] ?? r.report_type,
+    reportTypeLabel(r.report_type),
     r.title ?? "",
     r.customer_name ?? "",
     r.customer_id ?? "",
-    REPORT_STATUS_LABELS[r.status ?? "pending"]?.ar ?? r.status ?? "",
+    reportStatusMeta(r.status).label,
     r.price ?? "",
     r.currency ?? "",
     r.created_at ?? "",
@@ -254,7 +256,7 @@ function RevenueChart({
               return (
                 <li key={t.report_type} className="text-xs">
                   <div className="flex justify-between text-ink-600 mb-1">
-                    <span>{REPORT_TYPE_LABELS[t.report_type] ?? t.report_type}</span>
+                    <span>{reportTypeLabel(t.report_type)}</span>
                     <span>
                       <strong className="text-[#A8873F]">{formatPrice(t.total_revenue)}</strong>
                       <span className="text-ink-600 ms-2">({t.count} تقرير)</span>
@@ -309,6 +311,7 @@ function KpiCard({
 // ── Page ───────────────────────────────────────────────────────────────────
 
 export default function ReportsPage() {
+  const locale = (useParams()?.locale as string) ?? "ar";
   const [data, setData]       = useState<ReportPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
@@ -548,20 +551,20 @@ export default function ReportsPage() {
         <KpiCard
           icon={FileText}
           label="التقارير المُباعة"
-          value={(summary?.reports_sold_count ?? total).toLocaleString("ar")}
+          value={(summary?.reports_sold_count ?? total).toLocaleString("ar-u-nu-latn")}
           loading={summaryLoading && loading}
         />
         <KpiCard
           icon={Users}
           label="إجمالي العملاء"
-          value={(summary?.total_customers ?? 0).toLocaleString("ar")}
+          value={(summary?.total_customers ?? 0).toLocaleString("ar-u-nu-latn")}
           loading={summaryLoading}
           accent="#52A0E0"
         />
         <KpiCard
           icon={Flame}
           label="العملاء الساخنون"
-          value={(summary?.hot_leads_count ?? 0).toLocaleString("ar")}
+          value={(summary?.hot_leads_count ?? 0).toLocaleString("ar-u-nu-latn")}
           loading={summaryLoading}
           accent="#E05252"
         />
@@ -729,11 +732,7 @@ export default function ReportsPage() {
                 </tr>
               ) : (
                 items.map((report) => {
-                  const statusMeta =
-                    REPORT_STATUS_LABELS[report.status ?? "pending"] ?? {
-                      ar: report.status ?? "—",
-                      color: "#8B8FA8",
-                    };
+                  const statusMeta = reportStatusMeta(report.status, locale);
                   return (
                     <tr
                       key={report.id}
@@ -741,7 +740,7 @@ export default function ReportsPage() {
                     >
                       <td data-label="نوع التقرير" className="py-4 px-6">
                         <span className="font-semibold text-navy-900">
-                          {REPORT_TYPE_LABELS[report.report_type] ?? report.report_type}
+                          {reportTypeLabel(report.report_type, locale)}
                         </span>
                         {report.title && (
                           <span className="block text-xs text-ink-600 mt-0.5 truncate max-w-[220px]">
@@ -761,7 +760,7 @@ export default function ReportsPage() {
                             borderColor: `${statusMeta.color}40`,
                           }}
                         >
-                          {statusMeta.ar}
+                          {statusMeta.label}
                         </span>
                       </td>
                       <td data-label="السعر" className="py-4 px-6 text-gold-600 font-bold">

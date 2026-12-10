@@ -15,7 +15,7 @@ import CommentRepliesCard from "./CommentRepliesCard";
 import { Field, SaveBar, SectionHeader, SectionSkeleton, cardClass, inputClass } from "./common";
 import { useSection } from "./useSection";
 
-const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "لسه ما وصلتش رسالة");
+const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "لم تصل أي رسالة بعد");
 
 export default function ChannelsSection({ locale, settings, onSettings, onDirty }: {
   locale: string; settings: TenantSettings | null; onSettings: (s: TenantSettings) => void; onDirty: (d: boolean) => void;
@@ -27,13 +27,13 @@ export default function ChannelsSection({ locale, settings, onSettings, onDirty 
   const display = useSection<string>(
     settings ? settings.whatsapp_display_phone_number ?? "" : null,
     async (v) => { const s = await updateSettings({ whatsapp_display_phone_number: v.trim() }); onSettings(s); return s.whatsapp_display_phone_number ?? ""; },
-    onDirty, (e) => settingsErrorMessage(e, "ماقدرناش نحفظ الرقم"),
+    onDirty, (e) => settingsErrorMessage(e, "تعذّر حفظ الرقم"),
   );
 
   return (
     <div className="space-y-6">
       <div className={cardClass}>
-        <SectionHeader icon={PlugZap} title="ربط القنوات" description="اربط واتساب وإنستجرام وماسنجر عشان رسائل عملائك توصل هنا ويرد عليها المساعد." />
+        <SectionHeader icon={PlugZap} title="ربط القنوات" description="اربط واتساب وإنستجرام وماسنجر لتصلك رسائل عملائك هنا ويردّ عليها المساعد." />
         <ConnectChannels locale={locale} variant="settings" onChange={() => setVersion((v) => v + 1)} />
         {status && (status.whatsapp.connected || status.facebook.connected) && (
           <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1.5 text-sm pt-2 border-t border-cream-300" data-testid="last-inbound">
@@ -47,10 +47,10 @@ export default function ChannelsSection({ locale, settings, onSettings, onDirty 
 
       {/* Contact-card number */}
       <div className={cardClass}>
-        <SectionHeader icon={MessageSquare} title="رقم التواصل اللي يظهر للعملاء" description="الرقم اللي بيظهر في بطاقة التعارف اللي بتتبعت تلقائيًا لكل عميل جديد على واتساب." />
+        <SectionHeader icon={MessageSquare} title="رقم التواصل الظاهر للعملاء" description="الرقم الذي يظهر في بطاقة التعارف المرسلة تلقائيًا لكل عميل جديد على واتساب." />
         {!settings ? <SectionSkeleton /> : (
           <>
-            <Field label="الرقم" htmlFor="display-phone" hint="مثال: 0501234567 أو +966501234567. لو سبته فاضي هتتبعت البطاقة من غير رقم.">
+            <Field label="الرقم" htmlFor="display-phone" hint="مثال: 0501234567 أو +966501234567. إن تركته فارغًا تُرسل البطاقة دون رقم.">
               <input id="display-phone" value={display.draft ?? ""} onChange={(e) => display.setDraft(e.target.value)} dir="ltr" className={inputClass} />
             </Field>
             <SaveBar dirty={display.dirty} saving={display.saving} error={display.error} savedAt={display.savedAt} onSave={() => void display.submit()} onReset={display.reset} />

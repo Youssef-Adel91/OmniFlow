@@ -16,13 +16,16 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
-export const metadata: Metadata = {
-  title:       "Smart Inbox | Swift Home — صندوق الرسائل الذكي",
-  description:
-    "Manage and respond to real-time customer conversations across WhatsApp and " +
-    "all channels. AI-powered inbox with live SSE updates.",
-  robots: { index: false, follow: false }, // dashboard pages are private
-};
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const ar = (await params).locale === "ar";
+  return {
+    title: ar ? "صندوق الرسائل الذكي" : "Smart Inbox",
+    description: ar
+      ? "تابع محادثات عملائك على واتساب وبقية القنوات لحظة بلحظة، مع مساعد ذكي."
+      : "Manage and respond to real-time customer conversations across WhatsApp and all channels.",
+    robots: { index: false, follow: false }, // dashboard pages are private
+  };
+}
 
 export default function InboxLayout({ children }: { children: ReactNode }) {
   // Thin pass-through — no wrapper element to avoid layout shift.

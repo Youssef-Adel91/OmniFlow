@@ -39,6 +39,8 @@ import {
   type PropertyType,
   PROPERTY_TYPE_LABELS,
   LISTING_STATUS_LABELS,
+  listingStatusMeta,
+  propertyTypeLabel,
 } from "@/lib/api/properties";
 import { Select } from "@/components/ui/Select";
 
@@ -62,10 +64,8 @@ const GREEN    = "#16A34A";
 // Sub-components
 // ══════════════════════════════════════════════════════════════════════════════
 
-function StatusBadge({ status }: { status: ListingStatus }) {
-  const { ar, color } = LISTING_STATUS_LABELS[status] ?? {
-    ar: status, color: TEXT_DIM,
-  };
+function StatusBadge({ status, locale }: { status: string; locale: string }) {
+  const { label: ar, color } = listingStatusMeta(status, locale);
   return (
     <span style={{
       display: "inline-flex",
@@ -428,11 +428,11 @@ export default function PropertiesPage() {
   // ── Formatters ─────────────────────────────────────────────────────────────
   const formatPrice = (price: number | null) =>
     price != null
-      ? new Intl.NumberFormat("ar-SA", { style: "currency", currency: "SAR", maximumFractionDigits: 0 }).format(price)
+      ? new Intl.NumberFormat("ar-SA-u-ca-gregory-nu-latn", { style: "currency", currency: "SAR", maximumFractionDigits: 0 }).format(price)
       : "—";
 
   const formatArea = (area: number | null) =>
-    area != null ? `${area.toLocaleString("ar")} م²` : "—";
+    area != null ? `${area.toLocaleString("ar-u-nu-latn")} م²` : "—";
 
   const items = data?.items ?? [];
 
@@ -463,7 +463,7 @@ export default function PropertiesPage() {
           <h1 style={styles.pageTitle}>🏠 إدارة العقارات</h1>
           <p style={styles.pageSubtitle}>
             {data
-              ? `${data.total.toLocaleString("ar")} عقار — ${data.pages} صفحة`
+              ? `${data.total.toLocaleString("ar-u-nu-latn")} عقار — ${data.pages} صفحة`
               : "إدارة المخزون العقاري وفهرسة RAG"}
           </p>
         </div>
@@ -475,7 +475,7 @@ export default function PropertiesPage() {
             <button id="reindex-unindexed-btn" onClick={() => void startReindex({ filters: { indexed: false } })}
               disabled={bulkBusy || (reindexJob != null && ACTIVE_STATUSES.includes(reindexJob.status))} style={btnGhost}
               title="العقارات غير المفهرسة لا يجدها المساعد في البحث">
-              🔄 فهرسة غير المفهرس ({(unindexed ?? 0).toLocaleString("ar")})
+              🔄 فهرسة غير المفهرس ({(unindexed ?? 0).toLocaleString("ar-u-nu-latn")})
             </button>
           )}
           <button id="import-properties-btn" onClick={() => setImportOpen(true)} style={btnGhost}>
@@ -499,8 +499,8 @@ export default function PropertiesPage() {
           <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
             <span>
               🔄 {ACTIVE_STATUSES.includes(reindexJob.status) ? "جارٍ إعادة الفهرسة" : reindexJob.status === "completed" ? "اكتملت إعادة الفهرسة" : "توقفت إعادة الفهرسة"}
-              {" — "}{reindexJob.indexed.toLocaleString("ar")} / {reindexJob.total_rows.toLocaleString("ar")}
-              {reindexJob.index_failed > 0 && ` (فشل ${reindexJob.index_failed.toLocaleString("ar")})`}
+              {" — "}{reindexJob.indexed.toLocaleString("ar-u-nu-latn")} / {reindexJob.total_rows.toLocaleString("ar-u-nu-latn")}
+              {reindexJob.index_failed > 0 && ` (فشل ${reindexJob.index_failed.toLocaleString("ar-u-nu-latn")})`}
             </span>
             {!ACTIVE_STATUSES.includes(reindexJob.status) && (
               <button onClick={() => setReindexJob(null)} aria-label="إغلاق" style={{ ...btnGhost, fontSize: "12px", padding: "2px 10px" }}>✕</button>
@@ -602,14 +602,14 @@ export default function PropertiesPage() {
 
       {selected.size > 0 && (
         <div role="region" aria-label="إجراءات جماعية" style={{ ...styles.filterBar, borderColor: GOLD }}>
-          <strong style={{ color: GOLD_DIM }}>{selectionCount.toLocaleString("ar")} محدد{allMatching ? " (كل المطابق للفلتر)" : ""}</strong>
+          <strong style={{ color: GOLD_DIM }}>{selectionCount.toLocaleString("ar-u-nu-latn")} محدد{allMatching ? " (كل المطابق للفلتر)" : ""}</strong>
           {canSelectAllMatching && (
             data!.total <= MATCH_CAP ? (
               <button id="select-all-matching" onClick={() => setAllMatching(true)} style={btnGhost}>
-                تحديد كل الـ {data!.total.toLocaleString("ar")} عقارًا المطابقة للفلتر
+                تحديد كل الـ {data!.total.toLocaleString("ar-u-nu-latn")} عقارًا المطابقة للفلتر
               </button>
             ) : (
-              <span style={{ color: TEXT_DIM, fontSize: "12px" }}>النتائج تتجاوز {MATCH_CAP.toLocaleString("ar")} — ضيّق الفلاتر لتحديدها كلها.</span>
+              <span style={{ color: TEXT_DIM, fontSize: "12px" }}>النتائج تتجاوز {MATCH_CAP.toLocaleString("ar-u-nu-latn")} — ضيّق الفلاتر لتحديدها كلها.</span>
             )
           )}
           <Select
@@ -668,7 +668,7 @@ export default function PropertiesPage() {
                     <td data-label="نوع العقار" style={styles.td}>
                       <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                         <span style={{ color: TEXT, fontWeight: 600, fontSize: "14px" }}>
-                          {PROPERTY_TYPE_LABELS[listing.property_type]?.ar ?? listing.property_type}
+                          {propertyTypeLabel(listing.property_type, locale)}
                         </span>
                         <span style={{ color: TEXT_DIM, fontSize: "11px" }}>
                           {listing.rega_ad_number}
@@ -678,7 +678,7 @@ export default function PropertiesPage() {
 
                     {/* Status */}
                     <td data-label="الحالة" style={styles.td}>
-                      <StatusBadge status={listing.status} />
+                      <StatusBadge status={listing.status} locale={locale} />
                     </td>
 
                     {/* Price */}
@@ -814,7 +814,7 @@ export default function PropertiesPage() {
         onCancel={() => setBulkDeleteOpen(false)}
         onConfirm={handleBulkDelete}
         isDeleting={bulkBusy}
-        title={`حذف ${selected.size.toLocaleString("ar")} عقارًا`}
+        title={`حذف ${selected.size.toLocaleString("ar-u-nu-latn")} عقارًا`}
         message="سيتم حذف العقارات المحددة نهائياً من قاعدة البيانات ومن فهرس Qdrant. هذا الإجراء لا يمكن التراجع عنه."
         confirmLabel="🗑️ نعم، احذف المحدد"
       />

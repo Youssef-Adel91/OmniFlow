@@ -45,7 +45,7 @@ const OUTCOME: Record<string, { label: string; cls: string }> = {
   error: { label: "خطأ", cls: "text-[var(--chart-down)]" },
 };
 
-const fmt = (n: number | null | undefined) => new Intl.NumberFormat("ar-SA-u-ca-gregory").format(n ?? 0);
+const fmt = (n: number | null | undefined) => new Intl.NumberFormat("ar-SA-u-ca-gregory-nu-latn").format(n ?? 0);
 
 export default function ImportWizard({ open, onClose, onDone, adapter = propertiesAdapter }: {
   open: boolean; onClose: () => void; onDone: () => void; adapter?: ImportAdapter;

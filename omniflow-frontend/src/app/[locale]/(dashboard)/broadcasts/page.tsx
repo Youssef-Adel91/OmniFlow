@@ -172,7 +172,7 @@ export default function BroadcastsPage() {
       setBroadcasts((prev) => [scheduled, ...prev.filter((x) => x.id !== scheduled.id)]);
       setDraftId(null);
       setTitle(""); setConfirmed(false); setConfirmOpen(false);
-      setFormSuccess(when === "now" ? `جُدولت الحملة للإرسال خلال دقيقة تقريبًا إلى ${reach.toLocaleString("ar")} عميل.` : `جُدولت الحملة (${formatRiyadh(scheduled.scheduled_at)}) إلى ${reach.toLocaleString("ar")} عميل.`);
+      setFormSuccess(when === "now" ? `جُدولت الحملة للإرسال خلال دقيقة تقريبًا إلى ${reach.toLocaleString("ar-u-nu-latn")} عميل.` : `جُدولت الحملة (${formatRiyadh(scheduled.scheduled_at)}) إلى ${reach.toLocaleString("ar-u-nu-latn")} عميل.`);
     } catch (e) {
       const info = broadcastErrorInfo(e, "تعذّر إنشاء الحملة");
       setFormError(info.message);
@@ -279,7 +279,7 @@ export default function BroadcastsPage() {
                   <p role="alert" className="text-sm text-danger">{previewError}</p>
                 ) : preview ? (
                   <div className="space-y-2">
-                    <p className="text-lg font-bold text-gold-600 flex items-center gap-2"><Users className="w-5 h-5" aria-hidden />سيصل إلى {preview.recipients_count.toLocaleString("ar")} عميل</p>
+                    <p className="text-lg font-bold text-gold-600 flex items-center gap-2"><Users className="w-5 h-5" aria-hidden />سيصل إلى {preview.recipients_count.toLocaleString("ar-u-nu-latn")} عميل</p>
                     {preview.recipients_count === 0 && (
                       <p className="text-sm text-warning">
                         لا يوجد عملاء مؤهلون. سجّل موافقة العملاء من <Link href={`/${locale}/customers`} className="underline">صفحة العملاء</Link> (أو استوردهم مع إقرار الموافقة) ثم عد إلى هنا.
@@ -287,12 +287,12 @@ export default function BroadcastsPage() {
                     )}
                     {preview.matching_segment > preview.recipients_count && (
                       <div className="text-xs text-ink-600">
-                        <p className="font-semibold mb-0.5">من أصل {preview.matching_segment.toLocaleString("ar")} مطابقين للشريحة استُبعد:</p>
+                        <p className="font-semibold mb-0.5">من أصل {preview.matching_segment.toLocaleString("ar-u-nu-latn")} مطابقين للشريحة استُبعد:</p>
                         <ul className="list-disc ps-5 space-y-0.5">
-                          {preview.excluded_no_consent > 0 && <li>{preview.excluded_no_consent.toLocaleString("ar")} بلا موافقة تسويقية</li>}
-                          {preview.excluded_opted_out > 0 && <li>{preview.excluded_opted_out.toLocaleString("ar")} ألغوا الاشتراك</li>}
-                          {preview.excluded_restricted > 0 && <li>{preview.excluded_restricted.toLocaleString("ar")} اعترضوا على معالجة بياناتهم</li>}
-                          {preview.excluded_no_phone > 0 && <li>{preview.excluded_no_phone.toLocaleString("ar")} بلا رقم جوال (قنوات إنستجرام/ماسنجر)</li>}
+                          {preview.excluded_no_consent > 0 && <li>{preview.excluded_no_consent.toLocaleString("ar-u-nu-latn")} بلا موافقة تسويقية</li>}
+                          {preview.excluded_opted_out > 0 && <li>{preview.excluded_opted_out.toLocaleString("ar-u-nu-latn")} ألغوا الاشتراك</li>}
+                          {preview.excluded_restricted > 0 && <li>{preview.excluded_restricted.toLocaleString("ar-u-nu-latn")} اعترضوا على معالجة بياناتهم</li>}
+                          {preview.excluded_no_phone > 0 && <li>{preview.excluded_no_phone.toLocaleString("ar-u-nu-latn")} بلا رقم جوال (قنوات إنستجرام/ماسنجر)</li>}
                         </ul>
                       </div>
                     )}
@@ -364,7 +364,7 @@ export default function BroadcastsPage() {
             <Step n={4} title="المراجعة والتأكيد">
               <label className="flex items-start gap-2 text-sm text-navy-900 cursor-pointer">
                 <input type="checkbox" className="mt-1" checked={confirmed} disabled={!preview || reach === 0} onChange={(e) => setConfirmed(e.target.checked)} />
-                <span>أؤكد أنني راجعت الجمهور والقالب وأن الإرسال سيتم إلى <strong>{reach.toLocaleString("ar")}</strong> عميل وافقوا على الرسائل التسويقية.</span>
+                <span>أؤكد أنني راجعت الجمهور والقالب وأن الإرسال سيتم إلى <strong>{reach.toLocaleString("ar-u-nu-latn")}</strong> عميل وافقوا على الرسائل التسويقية.</span>
               </label>
               {formError && <p role="alert" className="text-sm text-danger flex items-start gap-1.5"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />{formError}</p>}
               {formSuccess && <p role="status" className="text-sm text-success flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" aria-hidden />{formSuccess}</p>}
@@ -408,7 +408,7 @@ export default function BroadcastsPage() {
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-ink-600">
                             <span className="flex items-center gap-1"><Users className="w-3 h-3" aria-hidden />{segmentLabel(b.target_audience)}</span>
                             {b.scheduled_at && <span className="flex items-center gap-1"><Clock className="w-3 h-3" aria-hidden />{formatRiyadh(b.scheduled_at)}</span>}
-                            {b.recipients_count != null && <span>{b.recipients_count.toLocaleString("ar")} مستلم</span>}
+                            {b.recipients_count != null && <span>{b.recipients_count.toLocaleString("ar-u-nu-latn")} مستلم</span>}
                           </div>
                           {b.last_error && <p className="text-xs text-danger mt-2 break-words" dir="auto">{b.last_error}</p>}
                         </div>
@@ -465,7 +465,7 @@ export default function BroadcastsPage() {
             <h3 id="bc-confirm-title" className="text-lg font-bold text-navy-900">تأكيد الإرسال</h3>
             <ul className="space-y-1.5 text-ink-600">
               <li>الحملة: <strong>{title.trim()}</strong></li>
-              <li>المستلمون: <strong>{reach.toLocaleString("ar")}</strong> عميل ({segmentLabel({ segment, tags: tagList, city: city.trim() || null, sources })})</li>
+              <li>المستلمون: <strong>{reach.toLocaleString("ar-u-nu-latn")}</strong> عميل ({segmentLabel({ segment, tags: tagList, city: city.trim() || null, sources })})</li>
               <li>القالب: <strong dir="ltr">{template?.name}</strong></li>
               <li>الموعد: <strong>{when === "now" ? "خلال دقيقة تقريبًا" : formatRiyadh(scheduledAt ? riyadhSafe(scheduledAt) : null)}</strong></li>
             </ul>
@@ -494,7 +494,7 @@ function StatsPanel({ s }: { s: BroadcastStats }) {
       <div className="grid grid-cols-3 md:grid-cols-6 gap-2 text-center text-xs">
         {bars.map((b) => (
           <div key={b.name} className="rounded-lg border border-cream-300 p-2">
-            <div className="text-lg font-bold" style={{ color: b.color }}>{b.value.toLocaleString("ar")}</div>
+            <div className="text-lg font-bold" style={{ color: b.color }}>{b.value.toLocaleString("ar-u-nu-latn")}</div>
             <div className="text-ink-600">{b.name}</div>
           </div>
         ))}

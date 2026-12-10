@@ -769,7 +769,7 @@ export default function KnowledgePage() {
           <div className="bg-white/95 backdrop-blur border border-cream-300 rounded-2xl px-5 py-4 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs text-ink-600">
               {profile.updated_at
-                ? `آخر تحديث: ${new Intl.DateTimeFormat("ar-SA", {
+                ? `آخر تحديث: ${new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", {
                     dateStyle: "medium",
                     timeStyle: "short",
                   }).format(new Date(profile.updated_at))}`
@@ -926,11 +926,11 @@ export default function KnowledgePage() {
                           )}
                           <span>{formatFileSize(doc.file_size_bytes)}</span>
                           {doc.chunk_count != null && doc.chunk_count > 0 && (
-                            <span>{doc.chunk_count.toLocaleString("ar")} مقطع مفهرس</span>
+                            <span>{doc.chunk_count.toLocaleString("ar-u-nu-latn")} مقطع مفهرس</span>
                           )}
                           {doc.created_at && (
                             <span>
-                              {new Intl.DateTimeFormat("ar-SA", {
+                              {new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", {
                                 dateStyle: "medium",
                               }).format(new Date(doc.created_at))}
                             </span>

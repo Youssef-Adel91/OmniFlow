@@ -132,6 +132,21 @@ async def _resolve_instagram_page_id(tenant_id: uuid.UUID) -> str | None:
         return await session.scalar(select(Tenant.instagram_page_id).where(Tenant.tenant_id == tenant_id))
 
 
+async def _private_safe_text(msg: OutboundMessage) -> str:
+    """The first private reply to a comment follows the price rule too, applied AFTER the model wrote it: unless the office allowed prices, every sentence with a number
+    or a currency is removed and "السعر يحدده الفريق بعد معرفة التفاصيل" says it instead."""
+    from src.channel_adapters.instagram import comment_moderation
+    from src.shared.services import tenant_prefs
+
+    pref = tenant_prefs.with_defaults("social_comments", (await tenant_prefs.get_prefs(msg.tenant_id)).get("social_comments"))
+    if pref["allow_price_in_private"]:
+        return msg.text
+    cleaned, changed = comment_moderation.strip_prices(msg.text)
+    if changed:
+        logger.info("outbound_comment_private_price_removed")
+    return cleaned
+
+
 async def _public_safe_text(msg: OutboundMessage) -> tuple[str, str | None]:
     """(text to post publicly, text to send as a private follow-up or None). Pure policy lives in comment_moderation."""
     from src.channel_adapters.instagram import comment_moderation
@@ -421,7 +436,7 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
                     if not _page_id:
                         raise RuntimeError("private reply needs a connected Facebook Page")
                     private_result = await send_private_reply(
-                        _page_id, msg.platform_conversation_id, msg.text, access_token=instagram_access_token)
+                        _page_id, msg.platform_conversation_id, await _private_safe_text(msg), access_token=instagram_access_token)
                     result = SimpleNamespace(wamid=str(private_result.get("message_id", "")))
                     log.info("outbound_comment_private_reply_dispatched", comment_id=msg.platform_conversation_id)
                 elif msg.reply_target_type in ("comment", "instagram_comment"):

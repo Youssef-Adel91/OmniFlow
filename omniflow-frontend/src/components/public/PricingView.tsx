@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { Check } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Chip } from "@/components/ui/Chip";
 import React from "react";
 import { copyFor, type Copy } from "@/lib/public/copy";
 import { sar, sarWhole, withVat, yearlySaving, type Catalog, type CatalogPlan } from "@/lib/public/catalog";
@@ -18,67 +22,85 @@ export function planLines(p: CatalogPlan, c: Copy["pricing"]): string[] {
   return out;
 }
 
-/** The public pricing grid: monthly + yearly net prices, "+ VAT", the VAT-inclusive total, limits, top-up packs and add-ons. */
+/** The public pricing grid: monthly + yearly net prices, "+ VAT", the VAT-inclusive total, limits, top-up packs and add-ons. All figures come from the catalog (API, static fallback). */
 export function PricingView({ catalog, locale }: { catalog: Catalog; locale: PublicLocale }) {
   const c = copyFor(locale).pricing;
   const cur = locale === "ar" ? "ر.س" : "SAR";
   const vat = catalog.vat_rate_bp;
   return (
-    <div className="max-w-6xl mx-auto px-4 py-12 space-y-14">
-      <header className="text-center space-y-3 max-w-3xl mx-auto">
-        <h1 className="text-4xl font-black">{c.title}</h1>
-        <p className="text-white/70 leading-8">{c.subtitle}</p>
-        <p className="text-[#C9A84C] font-semibold">{c.trialNote}</p>
-      </header>
+    <>
+      <div className="max-w-[1440px] mx-auto px-5 md:px-12 pt-16 md:pt-[88px] pb-24 space-y-14 text-navy-900">
+        <header className="text-center space-y-4 max-w-3xl mx-auto">
+          <p className="text-[15px] font-semibold text-gold-600">{c.eyebrow}</p>
+          <h1 className="text-[32px] leading-[44px] md:text-h1 text-navy-900">{c.title}</h1>
+          <p className="text-body md:text-body-l text-ink-600">{c.subtitle}</p>
+          <p className="text-small text-gold-600">{c.trialNote}</p>
+        </header>
 
-      <section aria-label={c.limitsTitle} className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {catalog.plans.map((p) => {
-          const highlight = p.code === "pro";
-          const name = c.names[p.code] ?? p.name_ar;
-          const save = yearlySaving(p.monthly_halalas, p.yearly_halalas);
-          return (
-            <div key={p.code} data-testid={`plan-${p.code}`} className={`rounded-2xl p-6 flex flex-col gap-4 border ${highlight ? "border-[#C9A84C] bg-[#C9A84C]/5" : "border-white/10 bg-white/[0.03]"}`}>
-              <div><h2 className="text-xl font-bold">{name}</h2><p className="text-sm text-white/60">{c.blurbs[p.code] ?? ""}</p></div>
-              {p.contact_sales ? <p className="text-2xl font-bold text-[#E6C766]">{c.contact}</p> : (
-                <div className="space-y-1">
-                  <p className="text-3xl font-black text-[#E6C766]" dir="ltr"><span data-testid={`monthly-${p.code}`}>{sarWhole(p.monthly_halalas)}</span> <span className="text-sm font-normal text-white/70">{cur} {c.perMonth}</span></p>
-                  <p className="text-xs text-white/60">{c.plusVat} · {c.totalWithVat}: <span dir="ltr">{sar(withVat(p.monthly_halalas, vat))} {cur}</span></p>
-                  <p className="text-sm text-white/80" dir="ltr">{sarWhole(p.yearly_halalas)} {cur} {c.perYear} <span className="text-xs text-white/60">{c.plusVat}</span>{save > 0 ? <span className="ms-2 text-emerald-300 text-xs">{c.save} {save}%</span> : null}</p>
-                </div>
-              )}
-              <ul className="space-y-1.5 text-sm text-white/85 flex-1">{planLines(p, c).map((l) => <li key={l} className="flex gap-2"><span aria-hidden className="text-[#C9A84C]">✓</span><span>{l}</span></li>)}</ul>
-              {p.contact_sales
-                ? <Link href={`/${locale}/sign-in`} className="text-center border border-white/25 rounded-lg py-2.5 font-semibold hover:bg-white/10">{c.contactCta}</Link>
-                : <Link href={`/${locale}/sign-up`} className={`text-center rounded-lg py-2.5 font-bold ${highlight ? "bg-[#C9A84C] text-[#0a1128] hover:brightness-110" : "border border-[#C9A84C]/60 text-[#C9A84C] hover:bg-[#C9A84C]/10"}`}>{c.startTrial}</Link>}
-            </div>
-          );
-        })}
-      </section>
+        <section aria-label={c.limitsTitle} className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4 items-start">
+          {catalog.plans.map((p) => {
+            const hi = p.code === "pro";
+            const name = c.names[p.code] ?? p.name_ar;
+            const save = yearlySaving(p.monthly_halalas, p.yearly_halalas);
+            const sub = hi ? "text-white/80" : "text-ink-600";
+            return (
+              <Card key={p.code} data-testid={`plan-${p.code}`} tone={hi ? "featured" : "light"} radius="lg" className="p-7 flex flex-col gap-[18px]">
+                {hi ? <Chip tone="goldSolid" className="self-start !py-1.5 !px-3.5 !text-small !font-medium">{c.popular}</Chip> : null}
+                <div><h2 className={`text-h3 ${hi ? "text-white" : "text-navy-900"}`}>{name}</h2><p className={`text-small ${sub}`}>{c.blurbs[p.code] ?? ""}</p></div>
+                {p.contact_sales ? <p className="text-[32px] leading-[44px] font-bold">{c.contact}</p> : (
+                  <div className="space-y-1">
+                    <p className={`text-[44px] leading-[56px] font-extrabold ${hi ? "text-gold-400" : "text-navy-900"}`} dir="ltr"><span data-testid={`monthly-${p.code}`}>{sarWhole(p.monthly_halalas)}</span> <span className={`text-small font-medium ${sub}`}>{cur} {c.perMonth}</span></p>
+                    <p className={`text-small ${sub}`}>{c.plusVat} · {c.totalWithVat}: <span dir="ltr">{sar(withVat(p.monthly_halalas, vat))} {cur}</span></p>
+                    <p className={`text-small ${hi ? "text-white" : "text-navy-900"}`} dir="ltr">{sarWhole(p.yearly_halalas)} {cur} {c.perYear} <span className={sub}>{c.plusVat}</span>{save > 0 ? <span className={`ms-2 ${hi ? "text-gold-400" : "text-success"}`}>{c.save} {save}%</span> : null}</p>
+                  </div>
+                )}
+                <hr className={hi ? "border-white/20" : "border-cream-300"} />
+                <ul className="space-y-3 flex-1">{planLines(p, c).map((l) => (
+                  <li key={l} className={`flex gap-2.5 text-small ${hi ? "text-white" : "text-navy-900"}`}>
+                    <span aria-hidden className={`grid place-items-center shrink-0 size-5 rounded-full ${hi ? "bg-white/15 text-gold-400" : "bg-cream-200 text-gold-600"}`}><Check size={12} strokeWidth={3} /></span><span>{l}</span>
+                  </li>))}
+                </ul>
+                {p.contact_sales
+                  ? <Button href={`/${locale}/sign-in`} variant="outline" size="block">{c.contactCta}</Button>
+                  : <Button href={`/${locale}/sign-up`} variant={hi ? "primary" : "outline"} size="block">{c.startTrial}</Button>}
+              </Card>
+            );
+          })}
+        </section>
 
-      <section className="grid gap-8 md:grid-cols-2" aria-label={c.topupsTitle}>
-        <div className="rounded-2xl border border-white/10 p-6 space-y-4">
-          <h2 className="text-xl font-bold">{c.topupsTitle}</h2><p className="text-sm text-white/70">{c.topupsDesc}</p>
-          <ul className="space-y-2">{catalog.topup_packs.map((k) => (
-            <li key={k.code} data-testid={`pack-${k.code}`} className="flex justify-between gap-3 border-b border-white/10 pb-2">
-              <span>{k.replies.toLocaleString("en-US")} {c.replies}<span className="block text-xs text-white/50">{c.validity}</span></span>
-              <span dir="ltr" className="text-[#E6C766] font-bold">{sarWhole(k.price_halalas)} {cur} <span className="text-xs text-white/60 font-normal">{c.plusVat}</span></span>
-            </li>))}</ul>
+        <section className="grid gap-6 md:grid-cols-2 max-w-[1200px] mx-auto" aria-label={c.topupsTitle}>
+          <Card radius="lg" className="p-7 space-y-4">
+            <h2 className="text-h3">{c.topupsTitle}</h2><p className="text-small text-ink-600">{c.topupsDesc}</p>
+            <ul className="space-y-2">{catalog.topup_packs.map((k) => (
+              <li key={k.code} data-testid={`pack-${k.code}`} className="flex justify-between gap-3 border-b border-cream-300 pb-2">
+                <span>{k.replies.toLocaleString("en-US")} {c.replies}<span className="block text-small text-ink-600">{c.validity}</span></span>
+                <span dir="ltr" className="font-bold">{sarWhole(k.price_halalas)} {cur} <span className="text-small text-ink-600 font-normal">{c.plusVat}</span></span>
+              </li>))}</ul>
+          </Card>
+          <Card radius="lg" className="p-7 space-y-4">
+            <h2 className="text-h3">{c.addonsTitle}</h2><p className="text-small text-ink-600">{c.addonsDesc}</p>
+            <ul className="space-y-2">{catalog.addons.map((a) => (
+              <li key={a.code} className="flex justify-between gap-3 border-b border-cream-300 pb-2">
+                <span>{a.code === "seat" ? c.seatAddon : c.numberAddon}{!a.available && <Chip tone="muted" className="ms-2 !py-0.5 !px-2 !text-xs">{c.unavailable}</Chip>}</span>
+                <span dir="ltr" className="font-bold">{sarWhole(a.monthly_halalas)} {cur} <span className="text-small text-ink-600 font-normal">{c.perMonth} {c.plusVat}</span></span>
+              </li>))}</ul>
+          </Card>
+        </section>
+
+        <Card radius="lg" tone="cream" className="max-w-3xl mx-auto p-7 space-y-3">
+          <h2 className="text-h3">{c.notesTitle}</h2>
+          <ul className="list-disc ps-5 space-y-2 text-ink-600 text-body">{c.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+          <p><Link className="text-gold-600 font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-600" href={`/${locale}/refund`}>{c.refundLink}</Link></p>
+        </Card>
+      </div>
+
+      <section className="bg-navy-900 text-white px-5 md:px-16 py-[72px]">
+        <div className="max-w-3xl mx-auto flex flex-col items-center gap-5 text-center">
+          <h2 className="text-[28px] leading-10 md:text-h2 text-white">{c.questionsTitle}</h2>
+          <p className="text-body md:text-body-l text-white/80">{c.questionsDesc}</p>
+          <Button href={`/${locale}/sign-in`}>{c.contactCta}</Button>
         </div>
-        <div className="rounded-2xl border border-white/10 p-6 space-y-4">
-          <h2 className="text-xl font-bold">{c.addonsTitle}</h2><p className="text-sm text-white/70">{c.addonsDesc}</p>
-          <ul className="space-y-2">{catalog.addons.map((a) => (
-            <li key={a.code} className="flex justify-between gap-3 border-b border-white/10 pb-2">
-              <span>{a.code === "seat" ? c.seatAddon : c.numberAddon}{!a.available && <span className="ms-2 text-xs rounded-full border border-white/20 px-2 py-0.5 text-white/60">{c.unavailable}</span>}</span>
-              <span dir="ltr" className="text-[#E6C766] font-bold">{sarWhole(a.monthly_halalas)} {cur} <span className="text-xs text-white/60 font-normal">{c.perMonth} {c.plusVat}</span></span>
-            </li>))}</ul>
-        </div>
       </section>
-
-      <section className="max-w-3xl mx-auto rounded-2xl border border-white/10 p-6 space-y-3">
-        <h2 className="text-xl font-bold">{c.notesTitle}</h2>
-        <ul className="list-disc ps-5 space-y-2 text-white/80 leading-7">{c.notes.map((n) => <li key={n}>{n}</li>)}</ul>
-        <p><Link className="text-[#C9A84C] underline underline-offset-4" href={`/${locale}/refund`}>{c.refundLink}</Link></p>
-      </section>
-    </div>
+    </>
   );
 }

@@ -21,31 +21,31 @@ const config: Config = {
           300: "#7e93ba",
           400: "#5370a3",
           500: "#2d4d8c",
-          600: "#243d70",
-          700: "#1a2d54",
-          800: "#1a2332",  // ← PRIMARY (sidebar, header)
-          900: "#0f141d",
-          950: "#080c12",
+          600: "#243252",
+          700: "#1a2540",
+          800: "#111a2e",  // ← PRIMARY (sidebar, header)
+          900: "#0b1220",
+          950: "#080e1a",
         },
         // Accent — Royal Gold (CTA buttons, highlights, active states)
         gold: {
           50:  "#fdf9ed",
           100: "#f8f0d0",
           200: "#f1de99",
-          300: "#e9c962",
-          400: "#e2b53b",
+          300: "#ead8a3",
+          400: "#e2c97e",
           500: "#c9a961",  // ← PRIMARY GOLD
-          600: "#b8942a",
+          600: "#a8873f",
           700: "#9a7920",
           800: "#7d601e",
           900: "#65501d",
         },
         // Background — Warm Cream / Champagne (reduces eye strain)
         cream: {
-          50:  "#ffffff",
-          100: "#fdfcf8",
-          200: "#faf7f0",  // ← PRIMARY BACKGROUND
-          300: "#f5efdf",
+          50:  "#fefcf8",
+          100: "#fbf8f1",
+          200: "#f4eedf",  // ← PRIMARY BACKGROUND
+          300: "#e9dfc6",
           400: "#ede3c8",
           500: "#e0d1a8",
           600: "#c9b87a",
@@ -54,6 +54,8 @@ const config: Config = {
           900: "#524625",
         },
         // Semantic colors
+        ink: { 900: "#0f172a", 600: "#475569", 400: "#94a3b8" },
+        whatsapp: "#25d366",
         success: { DEFAULT: "#16a34a", light: "#dcfce7", dark: "#14532d" },
         warning: { DEFAULT: "#ca8a04", light: "#fef9c3", dark: "#713f12" },
         danger:  { DEFAULT: "#dc2626", light: "#fee2e2", dark: "#7f1d1d" },
@@ -63,9 +65,9 @@ const config: Config = {
       // ── Typography ────────────────────────────────────────────────────────
       fontFamily: {
         // Latin (dashboard headings, English UI)
-        sans:    ["var(--font-inter)", "system-ui", "sans-serif"],
+        sans:    ["var(--font-inter)", "var(--font-cairo)", "system-ui", "sans-serif"],
         // Arabic (RTL layouts, bilingual labels)
-        arabic:  ["var(--font-noto-kufi)", "var(--font-inter)", "sans-serif"],
+        arabic:  ["var(--font-cairo)", "var(--font-inter)", "sans-serif"],
         // Monospace (code snippets, IDs)
         mono:    ["var(--font-geist-mono)", "monospace"],
       },
@@ -80,6 +82,14 @@ const config: Config = {
         "2xl": ["1.5rem",    { lineHeight: "2rem"  }],
         "3xl": ["1.875rem",  { lineHeight: "2.25rem" }],
         "4xl": ["2.25rem",   { lineHeight: "2.5rem" }],
+        // Swift Home type scale (Figma): size / line-height
+        display:   ["4rem",     { lineHeight: "5rem",    fontWeight: "800" }],
+        h1:        ["3rem",     { lineHeight: "4rem",    fontWeight: "800" }],
+        h2:        ["2.375rem", { lineHeight: "3.25rem", fontWeight: "700" }],
+        h3:        ["1.5rem",   { lineHeight: "2.375rem", fontWeight: "700" }],
+        "body-l":  ["1.25rem",  { lineHeight: "2.25rem" }],
+        body:      ["1.0625rem", { lineHeight: "1.875rem" }],
+        small:     ["0.875rem", { lineHeight: "1.375rem", fontWeight: "500" }],
       },
 
       // ── Spacing & Layout ──────────────────────────────────────────────────

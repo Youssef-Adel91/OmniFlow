@@ -74,8 +74,8 @@ function DashboardShell({
       {/* Main area — offset by sidebar width via padding */}
       <div
         className={cn(
-          "flex-1 flex flex-col min-h-full transition-all duration-300",
-          isRTL ? "pr-64 pl-0" : "pl-64 pr-0",
+          "flex-1 min-w-0 flex flex-col min-h-full transition-all duration-300",
+          isRTL ? "lg:pr-64" : "lg:pl-64",
           "data-[collapsed=true]:ps-[4.5rem]"
         )}
       >
@@ -84,7 +84,7 @@ function DashboardShell({
 
         {/* Scrollable page content */}
         <main
-          className="flex-1 overflow-y-auto mt-16 p-6 lg:p-8"
+          className="flex-1 overflow-y-auto mt-16 p-4 sm:p-6 lg:p-8"
           id="main-content"
           role="main"
         >

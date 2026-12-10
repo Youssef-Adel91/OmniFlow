@@ -18,10 +18,12 @@ import {
   ChevronRight,
   LogOut,
   Loader2,
+  X,
   KanbanSquare,
 } from "lucide-react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
+import { useMobileNav } from "@/store/mobileNavStore";
 import { useSidebar, useUnreadCount, useTenant, useTenantStore } from "@/store/tenantStore";
 import type { Locale } from "@/i18n/config";
 import { fetchPreferences } from "@/lib/api/settings";
@@ -62,7 +64,18 @@ interface SidebarProps {
 export function Sidebar({ locale }: SidebarProps) {
   const t          = useTranslations("nav");
   const pathname   = usePathname();
-  const { collapsed, toggle } = useSidebar();
+  const { collapsed: collapsedPref, toggle } = useSidebar();
+  const { open: mobileOpen, setOpen: setMobileOpen } = useMobileNav();
+  // Below lg the sidebar is an off-canvas drawer and is always shown expanded.
+  const [desktop, setDesktop] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  const collapsed = collapsedPref && desktop;
   const unread     = useUnreadCount();
   const tenant     = useTenant();
   const isRTL      = locale === "ar";
@@ -85,16 +98,30 @@ export function Sidebar({ locale }: SidebarProps) {
   // Strip locale prefix for active matching
   const cleanPath  = pathname.replace(`/${locale}`, "") || "/";
 
+  // Close the drawer after navigating and on Escape.
+  useEffect(() => { setMobileOpen(false); }, [pathname, setMobileOpen]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMobileOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileOpen, setMobileOpen]);
+
   const isActive = (href: string) =>
     href === "/"
       ? cleanPath === "/" || cleanPath === "/dashboard"
       : cleanPath.startsWith(href);
 
   return (
+    <>
+    {mobileOpen && <div className="fixed inset-0 z-30 bg-navy-950/60 lg:hidden" onClick={() => setMobileOpen(false)} aria-hidden />}
     <aside
+      id="dashboard-sidebar"
       className={cn(
-        "fixed inset-y-0 z-30 flex flex-col bg-[var(--sidebar)] transition-all duration-300 ease-in-out",
+        "fixed inset-y-0 z-40 lg:z-30 flex flex-col bg-[var(--sidebar)] transition-all duration-300 ease-in-out",
         collapsed ? "w-[4.5rem]" : "w-64",
+        mobileOpen ? "translate-x-0" : (isRTL ? "translate-x-full" : "-translate-x-full"),
+        "lg:translate-x-0",
         isRTL ? "right-0 border-l border-l-navy-800" : "left-0 border-r border-r-navy-800"
       )}
     >
@@ -110,6 +137,9 @@ export function Sidebar({ locale }: SidebarProps) {
             {tenant && <p className="text-2xs text-white/60 truncate mt-0.5">{tenant.businessName}</p>}
           </div>
         )}
+        <button type="button" onClick={() => setMobileOpen(false)} aria-label={isRTL ? "إغلاق القائمة" : "Close menu"} className="lg:hidden ms-auto text-white/70 hover:text-white p-1">
+          <X className="w-5 h-5" aria-hidden />
+        </button>
       </div>
 
       {/* ── Primary Navigation ──────────────────────────────────────────── */}
@@ -255,12 +285,12 @@ export function Sidebar({ locale }: SidebarProps) {
           )}
         </button>
 
-        {/* Collapse toggle */}
+        {/* Collapse toggle (desktop only) */}
         <button
           onClick={toggle}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           className={cn(
-            "w-full flex items-center gap-2 px-3 py-2 rounded-[var(--radius-sm)]",
+            "hidden lg:flex w-full items-center gap-2 px-3 py-2 rounded-[var(--radius-sm)]",
             "text-white/70 hover:text-white hover:bg-navy-800",
             "transition-colors duration-150 text-xs font-medium",
             collapsed && "justify-center"
@@ -285,5 +315,6 @@ export function Sidebar({ locale }: SidebarProps) {
         )}
       </div>
     </aside>
+    </>
   );
 }

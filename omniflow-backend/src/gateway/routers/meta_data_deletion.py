@@ -1,12 +1,19 @@
 """gateway/routers/meta_data_deletion.py — Meta "Data Deletion Request Callback" + the public status lookup + the public pricing catalogue.
 
-    POST /api/v1/meta/data-deletion                 form field `signed_request` (Meta) -> {"url": <status page>, "confirmation_code": <code>}
-    GET  /api/v1/meta/data-deletion/status/{code}   public: {"status", "requested_at", "completed_at"}
+    POST /api/v1/webhooks/meta/data-deletion        form field `signed_request` (Meta) -> {"url": <status page>, "confirmation_code": <code>}
+         (/api/v1/meta/data-deletion is the same handler, kept for the URL already registered)
+    GET  /api/v1/webhooks/meta/data-deletion/status?code=...   public: {"status", "requested_at", "completed_at"}
+         (/api/v1/meta/data-deletion/status/{code} is the same lookup)
     GET  /api/v1/public/catalog                     public: plans, top-up packs, add-ons (no secrets)
 
 `signed_request` = base64url(HMAC-SHA256 signature) "." base64url(JSON payload), signed with the Meta app secret. We verify the signature in
 constant time, reject any algorithm other than HMAC-SHA256, and then remove everything we hold for that Facebook user: Page / Instagram
-connection tokens and ids on every workspace they connected (audited). We keep only a hash of the user id.
+connection tokens and ids on every workspace they connected, AND irreversibly anonymise every customer record (identity + messages + stored files) whose
+contact key or channel user id equals that id, in every workspace (audited per workspace, through the same code as the in-app "erase customer" tool).
+We keep only a hash of the user id.
+
+Honest limit: Meta sends the APP-scoped id of the person. Customers who write to a Page / Instagram account are known to us by their PAGE-scoped id,
+which is a different number, so for them the match only happens when the ids coincide. Their erasure goes through the in-app tool or a support ticket.
 """
 from __future__ import annotations
 
@@ -19,12 +26,13 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Form, HTTPException, Path
-from sqlalchemy import select, update
+from fastapi import APIRouter, Form, HTTPException, Path, Query
+from sqlalchemy import select, text, update
 
 from src.shared.core.config import get_settings
 from src.shared.db.models import AuditLog, DataDeletionRequest, Plan, PlanAddon, Tenant, TopupPack
 from src.shared.db.session import get_system_session
+from src.shared.services import privacy
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(tags=["Meta data deletion"])
@@ -81,8 +89,24 @@ async def process_user(session, fb_user_id: str, now: datetime | None = None) ->
     return len(tenants)
 
 
-@router.post("/api/v1/meta/data-deletion", summary="Meta Data Deletion Request Callback")
-async def data_deletion_callback(signed_request: Annotated[str, Form()]) -> dict:
+async def process_customers(session, fb_user_id: str) -> tuple[set, int]:
+    """Anonymise every not-yet-erased customer (any workspace) keyed by this id. Returns (workspaces touched, failures). One bad record never blocks the rest."""
+    rows = (await session.execute(text(
+        "SELECT customer_id, tenant_id FROM customers WHERE erased_at IS NULL AND (unified_phone = :u OR EXISTS "
+        "(SELECT 1 FROM jsonb_each_text(channel_user_ids) j WHERE j.value = :u))"), {"u": fb_user_id})).all()
+    touched, failed = set(), 0
+    for customer_id, tenant_id in rows:
+        try:
+            async with session.begin_nested():
+                await privacy.anonymize_customer(session, tenant_id, customer_id, None, "meta_data_deletion")
+            touched.add(tenant_id)
+        except Exception as exc:  # noqa: BLE001 - PrivacyError (files not deletable) or anything else: report "partial", keep going
+            failed += 1
+            logger.warning("meta_data_deletion_customer_failed", error=type(exc).__name__)
+    return touched, failed
+
+
+async def _handle(signed_request: str) -> dict:
     try:
         payload = parse_signed_request(signed_request, get_settings().meta_app_secret)
     except InvalidSignedRequest as exc:
@@ -91,20 +115,41 @@ async def data_deletion_callback(signed_request: Annotated[str, Form()]) -> dict
     fb_user_id = str(payload["user_id"])
     code = secrets.token_urlsafe(18).replace("-", "A").replace("_", "B")[:24]
     async with get_system_session() as session:
-        affected = await process_user(session, fb_user_id)
-        session.add(DataDeletionRequest(confirmation_code=code, fb_user_hash=hashlib.sha256(fb_user_id.encode()).hexdigest(),
-                                        status="completed" if affected else "no_data", tenants_affected=affected, completed_at=datetime.now(timezone.utc)))
-    logger.info("meta_data_deletion_processed", affected=affected)
+        connections = await process_user(session, fb_user_id)
+        touched, failed = await process_customers(session, fb_user_id)
+        status = "partial" if failed else ("completed" if (connections or touched) else "no_data")
+        session.add(DataDeletionRequest(confirmation_code=code, fb_user_hash=hashlib.sha256(fb_user_id.encode()).hexdigest(), status=status,
+                                        tenants_affected=connections + len(touched), completed_at=None if failed else datetime.now(timezone.utc)))
+    logger.info("meta_data_deletion_processed", workspaces_connection=connections, workspaces_customers=len(touched), failed=failed, status=status)
     return {"url": status_url(code), "confirmation_code": code}
 
 
-@router.get("/api/v1/meta/data-deletion/status/{code}", summary="Public status of a data-deletion request")
-async def data_deletion_status(code: Annotated[str, Path(min_length=8, max_length=32, pattern=r"^[A-Za-z0-9]+$")]) -> dict:
+@router.post("/api/v1/webhooks/meta/data-deletion", summary="Meta Data Deletion Request Callback")
+async def data_deletion_webhook(signed_request: Annotated[str, Form()]) -> dict:
+    return await _handle(signed_request)
+
+
+@router.post("/api/v1/meta/data-deletion", summary="Meta Data Deletion Request Callback (original path)")
+async def data_deletion_callback(signed_request: Annotated[str, Form()]) -> dict:
+    return await _handle(signed_request)
+
+
+async def _status(code: str) -> dict:
     async with get_system_session() as session:
         req = await session.scalar(select(DataDeletionRequest).where(DataDeletionRequest.confirmation_code == code))
     if req is None:
         raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Unknown confirmation code."})
     return {"status": req.status, "requested_at": req.created_at.isoformat(), "completed_at": req.completed_at.isoformat() if req.completed_at else None}
+
+
+@router.get("/api/v1/webhooks/meta/data-deletion/status", summary="Public status of a data-deletion request (?code=)")
+async def data_deletion_status_query(code: Annotated[str, Query(min_length=8, max_length=32, pattern=r"^[A-Za-z0-9]+$")]) -> dict:
+    return await _status(code)
+
+
+@router.get("/api/v1/meta/data-deletion/status/{code}", summary="Public status of a data-deletion request")
+async def data_deletion_status(code: Annotated[str, Path(min_length=8, max_length=32, pattern=r"^[A-Za-z0-9]+$")]) -> dict:
+    return await _status(code)
 
 
 @catalog_router.get("/catalog", summary="Plans, top-up packs and add-ons (public, read-only)")

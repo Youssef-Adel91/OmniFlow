@@ -23,6 +23,17 @@ The current working tree is a verified local development milestone, not an appro
 - **Meta errors.** An invalid token is logged with a structured reason and is no longer retried; watch for it in Sentry/logs and renew the token rather than waiting for retries.
 - **CI** runs on ubuntu-latest with Postgres and Redis; all three checks (`backend`, `frontend`, `secrets`) must be green before merge.
 
+## Meta app settings — after the domain is decided
+
+Do this in the Meta developer console for the OmniFlow app once `SERVER_DOMAIN` is final and `PUBLIC_BASE_URL` / `NEXT_PUBLIC_BASE_URL` are set (the three links must be reachable without signing in; Meta checks them):
+
+- **Privacy Policy URL:** `https://SERVER_DOMAIN/ar/privacy` (English: `/en/privacy`).
+- **Terms of Service URL:** `https://SERVER_DOMAIN/ar/terms`.
+- **User data deletion:** choose "Data deletion request URL" and enter `https://SERVER_DOMAIN/api/v1/webhooks/meta/data-deletion`. The instructions page for people is `https://SERVER_DOMAIN/ar/data-deletion`.
+- Fill `PUBLIC_CONTACT_EMAIL`, `PUBLIC_LEGAL_ENTITY_NAME`, `PUBLIC_LEGAL_ADDRESS` and `PUBLIC_RETENTION_PERIOD` in `.env.prod` and restart the frontend; until then the three pages show a visible "not configured yet" marker instead of the value. The legal texts are drafts until a lawyer approves them.
+- `META_APP_SECRET` must be the real app secret: the deletion callback refuses every request when it is empty or wrong.
+- Test with the console's "Send test" request, then open the returned confirmation link (or `GET /api/v1/webhooks/meta/data-deletion/status?code=...`). Honest limit: Meta sends an app-scoped user id, while customers who message a Page are known by a page-scoped id, so those customers are erased through the in-app tool or a support ticket, not by this callback.
+
 ## Operator documents (added with the launch-readiness work)
 
 - `MANUAL_STEPS.md` — everything only a human can do (domain, VPS, Clerk/Moyasar/Sentry/email accounts, off-host backup target, legal texts, pricing decisions) and the acceptance tests to run on the real host.

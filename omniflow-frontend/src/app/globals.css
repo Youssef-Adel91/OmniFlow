@@ -70,40 +70,7 @@
     --radius-xl:           1.75rem;
   }
 
-  /* Dark theme (auto when system preference is dark) */
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --background:          #0f141d;
-      --card:                #1a2332;
-      --card-foreground:     #faf7f0;
-      --sidebar:             #080c12;
-      --sidebar-foreground:  #faf7f0;
-      --header:              #1a2332;
-      --foreground:          #faf7f0;
-      --muted-foreground:    #9ca3af;
-      --border:              #243044;
-      --input:               #243044;
-
-      --menu-bg:             #1a2332;
-      --menu-hover:          #243044;
-      --menu-selected-bg:    #3a3220;
-      --menu-selected-fg:    #e6c97f;
-      --hot-bg:              #3b2314;
-      --hot-fg:              #ffb27a;
-      --hot-border:          #7a4a2a;
-      color-scheme: dark;
-
-      --chart-1:             #e2b53b;
-      --chart-2:             #22b8cf;
-      --chart-3:             #a99bff;
-      --chart-4:             #ff9a5c;
-      --chart-5:             #4ade80;
-      --chart-grid:          #2a3850;
-      --chart-axis:          #9ca3af;
-      --chart-up:            #4ade80;
-      --chart-down:          #f87171;
-    }
-  }
+  /* Swift Home is light-only: no prefers-color-scheme dark override. */
 }
 
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•

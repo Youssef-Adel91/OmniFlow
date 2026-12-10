@@ -19,13 +19,14 @@ def cfg(tag="", **over):
     for p in c["plans"]:
         p["code"] = f"{p['code']}{tag}"
     c.update(over)
+    c["retired_plans"] = []          # tests use tagged codes; they must never retire the real business / enterprise rows
     return c
 
 
 class ConfigTests(unittest.TestCase):
     def test_the_shipped_config_is_valid_and_not_final(self):
         c = ps.load_config()
-        self.assertEqual([p["code"] for p in c["plans"]], ["starter", "pro", "business", "enterprise"])
+        self.assertEqual([p["code"] for p in c["plans"]], ["starter", "pro", "signature_ahmed", "custom_persona"])
         self.assertIs(c["prices_final"], False)                                  # nobody finalizes prices by accident
         self.assertEqual(ps.validate(c), [])
 
@@ -38,7 +39,7 @@ class ConfigTests(unittest.TestCase):
         c = cfg()
         c["plans"][0]["price_monthly_halalas"] = 299.5
         c["plans"][1]["limits"]["seatz"] = 3
-        c["plans"][3]["price_monthly_halalas"] = 100                              # enterprise with a price
+        c["plans"][3]["price_monthly_halalas"] = 100                              # custom_persona (contact sales) with a price
         c["plans"].append(dict(c["plans"][0]))                                    # duplicate code
         problems = " | ".join(ps.validate(c))
         for needle in ("whole number", "unknown limit keys", "contact-sales plan must not carry a price", "duplicate plan code"):
@@ -91,11 +92,11 @@ class SeedDbTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as s:
             first = await ps.seed(s, self.c())
             await s.commit()
-        self.assertEqual(sorted(first["created"]), sorted(self.code(x) for x in ("starter", "pro", "business", "enterprise")))
+        self.assertEqual(sorted(first["created"]), sorted(self.code(x) for x in ("starter", "pro", "signature_ahmed", "custom_persona")))
         rows = await self.plans()
-        self.assertTrue(all(rows[c][1] for c in ("starter", "pro", "business")))                 # placeholder
-        self.assertFalse(rows["enterprise"][1])
-        self.assertTrue(rows["enterprise"][3])
+        self.assertTrue(all(rows[c][1] for c in ("starter", "pro", "signature_ahmed")))                 # placeholder
+        self.assertFalse(rows["custom_persona"][1])
+        self.assertTrue(rows["custom_persona"][3])
         async with self.Session() as s:
             second = await ps.seed(s, self.c())
             await s.commit()
@@ -122,7 +123,7 @@ class SeedDbTests(unittest.IsolatedAsyncioTestCase):
                 await ps.finalize(s, self.c())
             await s.commit()
         rows = await self.plans()
-        self.assertTrue(all(rows[c][1] for c in ("starter", "pro", "business")))
+        self.assertTrue(all(rows[c][1] for c in ("starter", "pro", "signature_ahmed")))
 
     async def test_finalize_applies_prices_and_makes_priced_plans_sellable_then_reseed_keeps_them(self):
         final = self.c(prices_final=True)
@@ -132,14 +133,14 @@ class SeedDbTests(unittest.IsolatedAsyncioTestCase):
             await ps.seed(s, self.c())
             done = await ps.finalize(s, final)
             await s.commit()
-        self.assertEqual(done, [self.code(x) for x in ("starter", "pro", "business")])
+        self.assertEqual(done, [self.code(x) for x in ("starter", "pro", "signature_ahmed")])
         rows = await self.plans()
         self.assertEqual((rows["starter"][1], rows["starter"][2]), (False, 31900))
-        self.assertTrue(rows["enterprise"][3])
+        self.assertTrue(rows["custom_persona"][3])
         async with self.Session() as s:                                                           # a later seed must NOT turn paid plans back into placeholders or revert prices
             report = await ps.seed(s, self.c())
             await s.commit()
-        self.assertEqual(sorted(report["kept"]), sorted(self.code(x) for x in ("starter", "pro", "business")))
+        self.assertEqual(sorted(report["kept"]), sorted(self.code(x) for x in ("starter", "pro", "signature_ahmed")))
         self.assertEqual((await self.plans())["starter"][2], 31900)
 
     async def test_finalize_needs_the_plans_seeded_first(self):

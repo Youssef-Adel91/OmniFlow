@@ -52,9 +52,9 @@ function ToastContainer({
           dir="rtl"
         >
           {t.type === "success" ? (
-            <CheckCircle2 className="w-5 h-5 text-green-400 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
           ) : (
-            <X className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+            <X className="w-5 h-5 text-danger shrink-0 mt-0.5" />
           )}
           <span className="flex-1">{t.message}</span>
           <button
@@ -76,7 +76,7 @@ function ToastContainer({
 function CharCounter({ value, limit }: { value: string; limit: number }) {
   const over = value.length > limit;
   return (
-    <span className={`text-xs ${over ? "text-red-400" : "text-gray-400"}`}>
+    <span className={`text-xs ${over ? "text-danger" : "text-ink-600"}`}>
       {value.length.toLocaleString("ar")} / {limit.toLocaleString("ar")}
     </span>
   );
@@ -274,31 +274,31 @@ export default function OnboardingPage() {
       <>
         <ToastContainer toasts={toasts} onRemove={removeToast} />
         <div
-          className="min-h-screen bg-[#0A0F1C] flex flex-col items-center justify-center p-6 text-center"
+          className="min-h-screen bg-cream-100 flex flex-col items-center justify-center p-6 text-center"
           dir="rtl"
         >
-          <div className="bg-[#111827] border border-[#C9A84C]/30 p-12 rounded-3xl max-w-lg shadow-2xl shadow-[#C9A84C]/5 relative overflow-hidden">
+          <div className="bg-white border border-cream-300 p-12 rounded-[28px] max-w-lg shadow-card-lg relative overflow-hidden">
             {/* Glow */}
-            <div className="absolute inset-0 bg-gradient-to-br from-[#C9A84C]/10 via-transparent to-transparent pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-br from-gold-300/20 via-transparent to-transparent pointer-events-none" />
 
             <div className="relative z-10">
-              <div className="w-20 h-20 rounded-full bg-[#C9A84C]/10 border border-[#C9A84C]/30 flex items-center justify-center mx-auto mb-6">
-                <CheckCircle2 className="w-10 h-10 text-[#C9A84C]" />
+              <div className="w-20 h-20 rounded-full bg-gold-500/10 border border-gold-500/30 flex items-center justify-center mx-auto mb-6">
+                <CheckCircle2 className="w-10 h-10 text-gold-600" />
               </div>
 
-              <h2 className="text-3xl font-bold text-white mb-3">
+              <h2 className="text-3xl font-bold text-navy-900 mb-3">
                 تم تسجيل طلبك بنجاح!
               </h2>
-              <p className="text-gray-400 text-base leading-relaxed mb-2">
+              <p className="text-ink-600 text-base leading-relaxed mb-2">
                 سيتواصل معك أحد خبرائنا قريباً لإتمام عملية الربط الشامل.
               </p>
-              <p className="text-[#C9A84C]/80 text-sm mb-8">
+              <p className="text-gold-600/80 text-sm mb-8">
                 تم إضافتك إلى قائمة الأولويات VIP — متوسط وقت الاستجابة أقل من 24 ساعة.
               </p>
 
               <button
                 onClick={() => router.push(`/${params.locale}/inbox`)}
-                className="w-full bg-[#C9A84C] text-[#0A0F1C] py-4 rounded-xl font-bold text-lg hover:bg-[#D4B55A] transition-all hover:shadow-lg hover:shadow-[#C9A84C]/20 flex items-center justify-center gap-2"
+                className="w-full bg-gold-500 text-navy-900 py-4 rounded-xl font-bold text-lg hover:bg-gold-400 transition-all hover:shadow-lg hover:shadow-gold-500/20 flex items-center justify-center gap-2"
               >
                 <Zap className="w-5 h-5" />
                 الذهاب إلى لوحة التحكم
@@ -315,21 +315,21 @@ export default function OnboardingPage() {
     <>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 
-      <div className="min-h-screen bg-[#0A0F1C] text-white" dir="rtl">
+      <div className="min-h-screen bg-cream-100 text-navy-900" dir="rtl">
         {/* ── Business Profile (shared by both paths below) ────────────────── */}
         <div className="max-w-3xl mx-auto px-6 pt-10 pb-2 md:pt-14">
-          <div className="bg-[#111827] border border-white/10 rounded-2xl p-6 md:p-8">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C9A84C]/10 border border-[#C9A84C]/20 text-[#C9A84C] text-sm mb-4">
+          <div className="bg-white border border-cream-300 rounded-[28px] p-6 md:p-8">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-600 text-sm mb-4">
               <Building2 className="w-4 h-4" />
               <span>عن شركتك</span>
             </div>
-            <p className="text-gray-400 text-sm mb-5">
+            <p className="text-ink-600 text-sm mb-5">
               هذه المعلومات هي ما يعتمد عليه المساعد الذكي في الرد على عملائك — عبّئها هنا قبل ربط واتساب.
             </p>
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  اسم الشركة <span className="text-[#C9A84C]">*</span>
+                <label className="block text-sm font-medium text-ink-600 mb-2">
+                  اسم الشركة <span className="text-gold-600">*</span>
                 </label>
                 <input
                   type="text"
@@ -339,11 +339,11 @@ export default function OnboardingPage() {
                     setBusinessProfile({ ...businessProfile, businessName: e.target.value })
                   }
                   placeholder="مثال: نعيم"
-                  className="w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all"
+                  className="w-full bg-white border border-cream-300 rounded-xl py-3.5 px-4 text-navy-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent transition-all"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-ink-600 mb-2">
                   التصنيف / المجال
                 </label>
                 <input
@@ -353,13 +353,13 @@ export default function OnboardingPage() {
                     setBusinessProfile({ ...businessProfile, businessCategory: e.target.value })
                   }
                   placeholder="مثال: أجهزة مساج احترافية"
-                  className="w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all"
+                  className="w-full bg-white border border-cream-300 rounded-xl py-3.5 px-4 text-navy-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent transition-all"
                 />
               </div>
             </div>
             <div className="mt-4">
               <div className="flex items-center justify-between mb-2">
-                <label className="block text-sm font-medium text-gray-300">
+                <label className="block text-sm font-medium text-ink-600">
                   نبذة عن الشركة
                 </label>
                 <CharCounter value={businessProfile.aboutText} limit={FIELD_LIMITS.aboutText} />
@@ -371,11 +371,11 @@ export default function OnboardingPage() {
                 }
                 rows={4}
                 placeholder="اكتب قصة علامتك التجارية بإيجاز... مثال: متجر متخصص في أجهزة المساج المنزلي منذ 2019، نستهدف العملاء الباحثين عن حلول علاج طبيعي بالمنزل."
-                className="w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all resize-none"
+                className="w-full bg-white border border-cream-300 rounded-xl py-3.5 px-4 text-navy-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent transition-all resize-none"
               />
             </div>
             <div className="mt-4">
-              <label className="block text-sm font-medium text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-600 mb-2">
                 المنتجات (افصل بينها بفاصلة)
               </label>
               <input
@@ -385,14 +385,14 @@ export default function OnboardingPage() {
                   setBusinessProfile({ ...businessProfile, productsText: e.target.value })
                 }
                 placeholder="مثال: أجهزة مساج القدم، أجهزة مساج الركبة"
-                className="w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all"
+                className="w-full bg-white border border-cream-300 rounded-xl py-3.5 px-4 text-navy-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent transition-all"
               />
             </div>
             <div className="mt-4">
               <div className="flex items-center justify-between mb-2">
-                <label className="block text-sm font-medium text-gray-300">
+                <label className="block text-sm font-medium text-ink-600">
                   سياسات الشركة والأسئلة الشائعة{" "}
-                  <span className="text-gray-400 font-normal">(معلومات حقيقية عن عملك)</span>
+                  <span className="text-ink-600 font-normal">(معلومات حقيقية عن عملك)</span>
                 </label>
                 <CharCounter
                   value={businessProfile.detailedInstructions}
@@ -406,17 +406,17 @@ export default function OnboardingPage() {
                 }
                 rows={4}
                 placeholder="مثال: سياسة الاستبدال والاسترجاع خلال 14 يوم، مواعيد الشحن (2-5 أيام عمل)، أسعار المنتجات، كيفية الرد على استفسارات الضمان..."
-                className="w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all resize-none"
+                className="w-full bg-white border border-cream-300 rounded-xl py-3.5 px-4 text-navy-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent transition-all resize-none"
               />
-              <p className="text-xs text-gray-400 mt-1.5">
+              <p className="text-xs text-ink-600 mt-1.5">
                 هذه المعلومات "الحقائق" — ما هو صحيح عن شركتك. لتحديد كيف يتحدث المساعد ويتعامل مع العملاء، استخدم الحقل التالي.
               </p>
             </div>
             <div className="mt-4">
               <div className="flex items-center justify-between mb-2">
-                <label className="block text-sm font-medium text-gray-300">
+                <label className="block text-sm font-medium text-ink-600">
                   تعليمات خاصة لسلوك المساعد الذكي مع العملاء{" "}
-                  <span className="text-gray-400 font-normal">(اختياري)</span>
+                  <span className="text-ink-600 font-normal">(اختياري)</span>
                 </label>
                 <CharCounter
                   value={businessProfile.aiInstructions}
@@ -432,14 +432,14 @@ export default function OnboardingPage() {
                 placeholder={
                   "مثال: تحدث بأسلوب ودود وغير رسمي مع لهجة سعودية خفيفة. إذا اعترض العميل على السعر، اذكر أن هناك خصم 10% عند الشراء من موقعنا وضمان استرجاع 30 يوم. اسأل دائماً إذا كان العميل يريد إتمام الطلب الآن قبل إنهاء المحادثة. لا تناقش أسعار المنافسين."
                 }
-                className="w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-[#C9A84C] focus:border-transparent transition-all resize-none"
+                className="w-full bg-white border border-cream-300 rounded-xl py-3.5 px-4 text-navy-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent transition-all resize-none"
               />
-              <p className="text-xs text-gray-400 mt-1.5">
+              <p className="text-xs text-ink-600 mt-1.5">
                 نغمة الحديث، كيفية التعامل مع تردد العميل أو اعتراضه على السعر، وكيفية توجيه المحادثة لإتمام عملية الشراء. هذا يغيّر فعلياً طريقة رد المساعد الذكي على عملائك — يمكنك تعديله في أي وقت من الإعدادات لاحقاً.
               </p>
             </div>
             <div className="mt-4">
-              <label className="block text-sm font-medium text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-600 mb-2">
                 ملفات إضافية (كتالوج، قائمة أسعار، أسئلة شائعة — PDF/DOCX/TXT/CSV، حتى 20 ميجا لكل ملف)
               </label>
               <input
@@ -447,15 +447,15 @@ export default function OnboardingPage() {
                 multiple
                 accept=".pdf,.docx,.txt,.csv"
                 onChange={(e) => setKnowledgeFiles(Array.from(e.target.files || []))}
-                className="w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 px-4 text-gray-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-[#C9A84C]/10 file:text-[#C9A84C] file:cursor-pointer hover:file:bg-[#C9A84C]/20"
+                className="w-full bg-white border border-cream-300 rounded-xl py-3.5 px-4 text-ink-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-gold-300/30 file:text-gold-600 file:cursor-pointer hover:file:bg-gold-500/20"
               />
               {knowledgeFiles.length > 0 && (
-                <p className="text-xs text-gray-400 mt-2">
+                <p className="text-xs text-ink-600 mt-2">
                   {knowledgeFiles.length} ملف جاهز للرفع — سيُرفع تلقائيًا بعد إتمام الربط، ويُعالج من قاعدة المعرفة (استخراج → تقسيم → فهرسة).
                 </p>
               )}
               {isUploadingFiles && (
-                <p className="text-xs text-[#C9A84C] mt-2 flex items-center gap-2">
+                <p className="text-xs text-gold-600 mt-2 flex items-center gap-2">
                   <Loader2 className="w-3 h-3 animate-spin" /> جاري رفع الملفات...
                 </p>
               )}
@@ -465,12 +465,12 @@ export default function OnboardingPage() {
 
         {/* ── اربط قنواتك (skippable) ───────────────────────────────────────── */}
         <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
-          <div className="bg-[#111827] border border-white/10 rounded-2xl p-6 md:p-8 space-y-5" data-testid="onboarding-channels">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C9A84C]/10 border border-[#C9A84C]/20 text-[#C9A84C] text-sm">
+          <div className="bg-white border border-cream-300 rounded-[28px] p-6 md:p-8 space-y-5" data-testid="onboarding-channels">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-600 text-sm">
               <PlugZap className="w-4 h-4" aria-hidden />
               <span>اربط قنواتك</span>
             </div>
-            <p className="text-gray-300 text-sm">{COPY.sectionHint} {COPY.skipHint}</p>
+            <p className="text-ink-600 text-sm">{COPY.sectionHint} {COPY.skipHint}</p>
             <ConnectChannels locale={params.locale} variant="onboarding" onChange={(o) => setAnyChannelConnected(o.any_connected)} />
           </div>
 
@@ -479,7 +479,7 @@ export default function OnboardingPage() {
               type="button"
               onClick={handleSelfServiceSubmit}
               disabled={isLoadingSelfService}
-              className="flex-1 bg-[#C9A84C] text-[#0A0F1C] py-4 rounded-xl font-bold text-lg hover:bg-[#D4B55A] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+              className="flex-1 bg-gold-500 text-navy-900 py-4 rounded-xl font-bold text-lg hover:bg-gold-400 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isLoadingSelfService ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden /> : <Zap className="w-5 h-5" aria-hidden />}
               <span>{anyChannelConnected ? "كمّل للوحة التحكم" : "تخطّي دلوقتي وكمّل"}</span>
@@ -488,16 +488,16 @@ export default function OnboardingPage() {
               type="button"
               onClick={handleWhiteGloveSubmit}
               disabled={isLoadingWhiteGlove}
-              className="flex-1 group bg-white/5 hover:bg-[#C9A84C]/10 border border-white/10 hover:border-[#C9A84C]/30 py-4 px-5 rounded-xl flex items-center justify-between transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              className="flex-1 group bg-cream-100 hover:bg-gold-300/20 border border-cream-300 hover:border-gold-500 py-4 px-5 rounded-xl flex items-center justify-between transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <span className="flex items-center gap-3">
-                <Calendar className="w-6 h-6 text-[#C9A84C]" aria-hidden />
+                <Calendar className="w-6 h-6 text-gold-600" aria-hidden />
                 <span className="font-semibold text-lg">احجز موعد مع خبير</span>
               </span>
-              {isLoadingWhiteGlove ? <Loader2 className="w-5 h-5 animate-spin text-gray-400" /> : <ArrowLeft className="w-5 h-5 text-gray-400 group-hover:-translate-x-1 transition-transform" aria-hidden />}
+              {isLoadingWhiteGlove ? <Loader2 className="w-5 h-5 animate-spin text-ink-600" /> : <ArrowLeft className="w-5 h-5 text-ink-600 group-hover:-translate-x-1 transition-transform" aria-hidden />}
             </button>
           </div>
-          <p className="text-center text-xs text-gray-400">لو حجزت موعد مع خبير هيتواصل معاك خلال 24 ساعة عمل ويربط القنوات معاك.</p>
+          <p className="text-center text-xs text-ink-600">لو حجزت موعد مع خبير هيتواصل معاك خلال 24 ساعة عمل ويربط القنوات معاك.</p>
         </div>
       </div>
     </>

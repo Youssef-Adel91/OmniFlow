@@ -167,17 +167,17 @@ function MessageBubble({ msg }: { msg: Message }) {
 
         {/* Text bubble */}
         <div className={cn(
-          "rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap",
+          "rounded-[20px] px-4 py-3 text-body leading-relaxed whitespace-pre-wrap",
           // Customer — cream/warm background, navy text, rounded end removed
           isCustomer && [
-            "bg-cream-200 text-navy-900 border border-cream-400/40 shadow-sm",
+            "bg-cream-200 text-navy-900",
             "rounded-ss-sm",   // remove top-start radius (top-right in RTL -> tail on right)
           ],
           // AI — deep navy with gold shimmer border
           isAI && [
-            "bg-navy-800 text-cream-100",
+            "bg-navy-900 text-cream-100",
             "rounded-se-sm",   // remove top-end radius (top-left in RTL -> tail on left)
-            "border border-gold-500/20 shadow-sm shadow-gold-500/5",
+            "",
             // Gold border intensified for voice-note messages
             isAudio && "border-gold-500/50 shadow-gold-500/10",
           ],

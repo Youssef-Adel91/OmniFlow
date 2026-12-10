@@ -15,8 +15,8 @@ import {
   type Board, type DealCard, type DealStage, type LostReason,
 } from "@/lib/api/deals";
 
-const LABEL_STYLE: Record<string, string> = { hot: "bg-red-500/20 text-red-200", warm: "bg-amber-500/20 text-amber-200", cold: "bg-sky-500/20 text-sky-200" };
-const field = "w-full bg-[#0A0F1C] border border-white/15 rounded-lg py-1.5 px-2 text-xs text-white focus:outline-none focus:border-[#C9A84C]/60";
+const LABEL_STYLE: Record<string, string> = { hot: "bg-red-500/20 text-danger", warm: "bg-amber-500/20 text-warning", cold: "bg-sky-500/20 text-sky-200" };
+const field = "w-full bg-cream-100 border border-cream-300 rounded-lg py-1.5 px-2 text-xs text-navy-900 focus:outline-none focus:border-gold-500/60";
 
 function money(v: number | null) { return v == null ? null : `${Math.round(v).toLocaleString("ar-SA")} ريال`; }
 
@@ -25,18 +25,18 @@ function Card({ deal, locale, onMove }: { deal: DealCard; locale: string; onMove
   const [busy, setBusy] = useState(false);
   const go = async (stage: DealStage, reason?: LostReason) => { setBusy(true); try { await onMove(deal, stage, reason); } finally { setBusy(false); setPickingReason(false); } };
   return (
-    <li className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-2">
+    <li className="rounded-xl border border-cream-300 bg-cream-100 p-3 space-y-2">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-semibold text-white truncate">{deal.customer_name}</p>
+        <p className="text-sm font-semibold text-navy-900 truncate">{deal.customer_name}</p>
         {deal.lead_label && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${LABEL_STYLE[deal.lead_label]}`}>{LABEL_TEXT[deal.lead_label]}</span>}
       </div>
-      <p className="text-xs text-gray-300">
+      <p className="text-xs text-ink-600">
         {[deal.property_type, deal.district, deal.budget_max ? `حتى ${money(deal.budget_max)}` : null].filter(Boolean).join(" · ") || "لم تتحدد المتطلبات بعد"}
       </p>
-      {(deal.offer_sar || deal.value_sar) && <p className="text-xs text-[#C9A84C]">{deal.value_sar ? `القيمة ${money(deal.value_sar)}` : `عرض العميل ${money(deal.offer_sar)}`}</p>}
-      {deal.stage === "lost" && deal.lost_reason && <p className="text-xs text-gray-300">السبب: {LOST_REASON_LABELS[deal.lost_reason]}</p>}
+      {(deal.offer_sar || deal.value_sar) && <p className="text-xs text-gold-600">{deal.value_sar ? `القيمة ${money(deal.value_sar)}` : `عرض العميل ${money(deal.offer_sar)}`}</p>}
+      {deal.stage === "lost" && deal.lost_reason && <p className="text-xs text-ink-600">السبب: {LOST_REASON_LABELS[deal.lost_reason]}</p>}
       <div className="flex items-center gap-2">
-        {deal.conversation_id && <Link href={`/${locale}/inbox?conversation=${deal.conversation_id}`} className="shrink-0 text-xs text-[#C9A84C] underline">المحادثة</Link>}
+        {deal.conversation_id && <Link href={`/${locale}/inbox?conversation=${deal.conversation_id}`} className="shrink-0 text-xs text-gold-600 underline">المحادثة</Link>}
         <label className="sr-only" htmlFor={`mv-${deal.deal_id}`}>نقل الصفقة</label>
         <select id={`mv-${deal.deal_id}`} className={field} disabled={busy} value="" onChange={(e) => {
           const st = e.target.value as DealStage;
@@ -49,7 +49,7 @@ function Card({ deal, locale, onMove }: { deal: DealCard; locale: string; onMove
       </div>
       {pickingReason && (
         <div className="space-y-1">
-          <label className="text-xs text-gray-200" htmlFor={`lr-${deal.deal_id}`}>سبب الخسارة</label>
+          <label className="text-xs text-ink-600" htmlFor={`lr-${deal.deal_id}`}>سبب الخسارة</label>
           <select id={`lr-${deal.deal_id}`} className={field} defaultValue="" onChange={(e) => { if (e.target.value) void go("lost", e.target.value as LostReason); }}>
             <option value="">اختر السبب…</option>
             {(Object.keys(LOST_REASON_LABELS) as LostReason[]).map((r) => <option key={r} value={r}>{LOST_REASON_LABELS[r]}</option>)}
@@ -80,27 +80,27 @@ export default function PipelinePage() {
   return (
     <div className="space-y-4 p-4 md:p-6" dir="rtl">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-white">مسار الصفقات</h1>
+        <h1 className="text-xl font-bold text-navy-900">مسار الصفقات</h1>
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-sm text-gray-200"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> صفقاتي فقط</label>
-          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white hover:bg-white/5"><RefreshCw className="h-4 w-4" aria-hidden /> تحديث</button>
+          <label className="flex items-center gap-2 text-sm text-ink-600"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> صفقاتي فقط</label>
+          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-1 rounded-lg border border-cream-300 px-3 py-1.5 text-sm text-navy-900 hover:bg-cream-100"><RefreshCw className="h-4 w-4" aria-hidden /> تحديث</button>
         </div>
       </header>
-      {error && <p role="alert" className="flex items-center gap-2 rounded-lg bg-red-500/10 p-3 text-sm text-red-200"><AlertTriangle className="h-4 w-4" aria-hidden />{error}</p>}
-      {board === undefined && !error && <p className="flex items-center gap-2 text-gray-300" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> جارٍ التحميل…</p>}
+      {error && <p role="alert" className="flex items-center gap-2 rounded-lg bg-red-500/10 p-3 text-sm text-danger"><AlertTriangle className="h-4 w-4" aria-hidden />{error}</p>}
+      {board === undefined && !error && <p className="flex items-center gap-2 text-ink-600" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> جارٍ التحميل…</p>}
       {board === null && (
-        <div className="rounded-xl border border-white/10 bg-white/5 p-6 text-center text-gray-200">
+        <div className="rounded-xl border border-cream-300 bg-cream-100 p-6 text-center text-ink-600">
           <p className="font-semibold">مساعد إغلاق الصفقات غير مفعّل بعد.</p>
-          <p className="mt-1 text-sm text-gray-300">يُفعَّل من الإعدادات بعد تفعيله على مستوى المنصة.</p>
+          <p className="mt-1 text-sm text-ink-600">يُفعَّل من الإعدادات بعد تفعيله على مستوى المنصة.</p>
         </div>
       )}
       {board && (
         <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
           {board.stages.map((stage) => (
             <section key={stage} aria-label={STAGE_LABELS[stage]} className="min-w-0">
-              <h2 className="mb-2 flex items-center justify-between text-sm font-bold text-white">{STAGE_LABELS[stage]}<span className="rounded-full bg-white/10 px-2 text-xs">{board.columns[stage].total}</span></h2>
+              <h2 className="mb-2 flex items-center justify-between text-sm font-bold text-navy-900">{STAGE_LABELS[stage]}<span className="rounded-full bg-cream-200 px-2 text-xs">{board.columns[stage].total}</span></h2>
               {board.columns[stage].cards.length === 0
-                ? <p className="rounded-lg border border-dashed border-white/10 p-3 text-xs text-gray-400">لا توجد صفقات</p>
+                ? <p className="rounded-lg border border-dashed border-cream-300 p-3 text-xs text-ink-600">لا توجد صفقات</p>
                 : <ul className="space-y-2">{board.columns[stage].cards.map((d) => <Card key={d.deal_id} deal={d} locale={locale} onMove={onMove} />)}</ul>}
             </section>
           ))}

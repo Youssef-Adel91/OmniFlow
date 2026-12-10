@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+  Menu,
   Search,
   Globe,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
 import { UserButton, SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { cn } from "@/lib/utils";
+import { useMobileNav } from "@/store/mobileNavStore";
 import { useTenantStore } from "@/store/tenantStore";
 import { localeMeta, type Locale } from "@/i18n/config";
 import { NotificationBell } from "./NotificationBell";
@@ -22,6 +24,8 @@ interface TopNavProps {
 export function TopNav({ locale }: TopNavProps) {
   const t          = useTranslations("header");
   const router     = useRouter();
+  const mobileOpen = useMobileNav((s) => s.open);
+  const setMobileOpen = useMobileNav((s) => s.setOpen);
   const setLocale  = useTenantStore((s) => s.setLocale);
 
   // NOTE: sign-out is handled by Clerk's <UserButton /> below (and by the
@@ -36,10 +40,13 @@ export function TopNav({ locale }: TopNavProps) {
   };
 
   return (
-    <header className="fixed top-0 inset-x-0 z-20 h-16 bg-[var(--header)] border-b border-[var(--border)] flex items-center px-4 gap-4 shadow-card">
+    <header className="fixed top-0 z-20 h-16 ltr:left-0 ltr:right-0 rtl:left-0 rtl:right-0 lg:ltr:left-64 lg:rtl:right-64 bg-[var(--header)] flex items-center px-4 lg:px-8 gap-2 lg:gap-4">
+      <button type="button" onClick={() => setMobileOpen(true)} aria-label={locale === "ar" ? "فتح القائمة" : "Open menu"} aria-expanded={mobileOpen} aria-controls="dashboard-sidebar" className="lg:hidden shrink-0 w-11 h-11 rounded-[14px] border border-[var(--border)] bg-white flex items-center justify-center text-navy-900">
+        <Menu className="w-5 h-5" aria-hidden />
+      </button>
 
       {/* ── Search bar ──────────────────────────────────────────────────── */}
-      <div className="flex-1 max-w-md">
+      <div className="flex-1 min-w-0 max-w-md">
         <div className="relative">
           <Search className={cn(
             "absolute top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]",
@@ -49,7 +56,7 @@ export function TopNav({ locale }: TopNavProps) {
             type="text"
             placeholder={t("search")}
             className={cn(
-              "input text-sm h-9",
+              "input text-sm h-11 rounded-[14px]",
               locale === "ar" ? "pr-9 text-right" : "pl-9"
             )}
             dir={locale === "ar" ? "rtl" : "ltr"}

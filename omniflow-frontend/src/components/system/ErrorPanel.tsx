@@ -12,8 +12,8 @@ export function ErrorPanel({ error, retry, locale, tone }: { error: Error & { di
     console.error("[OmniFlow] route error", { digest: error.digest, message: error.message });
   }, [error]);
   const dir = locale === "ar" ? "rtl" : "ltr";
-  const wrap = tone === "page" ? "min-h-screen grid place-items-center bg-[#0a1128] text-white px-4 [&_h1]:text-inherit" : "grid place-items-center py-16 px-4";
-  const card = tone === "page" ? "border-white/15 bg-white/[0.04]" : "border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)]";
+  const wrap = tone === "page" ? "min-h-screen grid place-items-center bg-white text-navy-900 px-4 [&_h1]:text-inherit" : "grid place-items-center py-16 px-4";
+  const card = tone === "page" ? "border-cream-300 bg-cream-100" : "border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)]";
   return (
     <div dir={dir} lang={locale} className={wrap}>
       <section role="alert" aria-labelledby="err-title" className={`max-w-md w-full rounded-2xl border p-8 text-center space-y-4 ${card}`}>
@@ -21,8 +21,8 @@ export function ErrorPanel({ error, retry, locale, tone }: { error: Error & { di
         <p className="leading-7 opacity-90">{c.errorBody}</p>
         {error.digest && <p className="text-xs opacity-70">{c.reference}: <code dir="ltr">{error.digest}</code></p>}
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
-          <button type="button" onClick={() => retry()} className="min-h-11 px-6 rounded-lg bg-[#C9A84C] text-[#0a1128] font-bold hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]">{c.retry}</button>
-          <Link href={`/${locale}`} className="min-h-11 px-6 inline-flex items-center justify-center rounded-lg border border-current/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]">{c.home}</Link>
+          <button type="button" onClick={() => retry()} className="min-h-11 px-6 rounded-lg bg-gold-500 text-navy-900 font-bold hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]">{c.retry}</button>
+          <Link href={`/${locale}`} className="min-h-11 px-6 inline-flex items-center justify-center rounded-lg border border-navy-900/30 !text-navy-900 hover:bg-cream-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]">{c.home}</Link>
         </div>
       </section>
     </div>

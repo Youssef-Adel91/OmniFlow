@@ -20,14 +20,14 @@ import WhatsappTestMessage from "@/components/settings/WhatsappTestMessage";
 
 const ICON: Record<ChannelKey, React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>> = { whatsapp: MessageSquare, instagram: Camera, messenger: MessageCircle };
 const TONE: Record<string, string> = {
-  ok: "bg-emerald-500/15 text-emerald-200 border-emerald-500/40",
-  warn: "bg-amber-500/15 text-amber-200 border-amber-500/40",
+  ok: "bg-emerald-500/15 text-success border-emerald-500/40",
+  warn: "bg-amber-500/15 text-warning border-amber-500/40",
   wait: "bg-sky-500/15 text-sky-200 border-sky-500/40",
-  idle: "bg-white/5 text-gray-200 border-white/20",
+  idle: "bg-cream-100 text-ink-600 border-cream-300",
 };
-const input = "w-full bg-[#0A0F1C] border border-white/15 rounded-lg py-2.5 px-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#C9A84C]";
-const btnGold = "px-4 py-2 text-sm rounded-lg bg-[#C9A84C] text-[#0A0F1C] font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5";
-const btnLine = "px-4 py-2 text-sm rounded-lg border border-white/25 text-gray-100 hover:bg-white/10 disabled:opacity-50 flex items-center gap-1.5";
+const input = "w-full bg-cream-100 border border-cream-300 rounded-lg py-2.5 px-3 text-sm text-navy-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-gold-500";
+const btnGold = "px-4 py-2 text-sm rounded-lg bg-gold-500 text-navy-900 font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5";
+const btnLine = "px-4 py-2 text-sm rounded-lg border border-cream-300 text-navy-900 hover:bg-cream-200 disabled:opacity-50 flex items-center gap-1.5";
 
 const dateAr = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", dateStyle: "medium" }).format(new Date(iso)) : "");
 
@@ -49,24 +49,24 @@ function RequestDialog({ channel, onClose, onSent }: { channel: ChannelKey; onCl
     } catch (err) { setError(channelErrorMessage(err)); } finally { setBusy(false); }
   };
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" dir="rtl">
-      <form role="dialog" aria-modal="true" aria-label={`${COPY.requestTitle} ${CHANNEL_INFO[channel].label}`} onSubmit={submit} className="w-full max-w-md bg-[#111827] border border-white/15 rounded-2xl p-6 space-y-4">
+    <div className="fixed inset-0 z-50 bg-navy-950/60 flex items-center justify-center p-4" dir="rtl">
+      <form role="dialog" aria-modal="true" aria-label={`${COPY.requestTitle} ${CHANNEL_INFO[channel].label}`} onSubmit={submit} className="w-full max-w-md bg-white border border-cream-300 rounded-2xl p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold text-white">{COPY.requestTitle} — {CHANNEL_INFO[channel].label}</h3>
-            <p className="text-sm text-gray-300 mt-1">{COPY.requestIntro}</p>
+            <h3 className="text-lg font-bold text-navy-900">{COPY.requestTitle} — {CHANNEL_INFO[channel].label}</h3>
+            <p className="text-sm text-ink-600 mt-1">{COPY.requestIntro}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label={COPY.cancel} className="text-gray-300 hover:text-white"><X className="w-5 h-5" aria-hidden /></button>
+          <button type="button" onClick={onClose} aria-label={COPY.cancel} className="text-ink-600 hover:text-navy-900"><X className="w-5 h-5" aria-hidden /></button>
         </div>
-        <div className="space-y-1.5"><label htmlFor="rq-phone" className="text-sm text-gray-200">{COPY.fieldPhone}</label>
+        <div className="space-y-1.5"><label htmlFor="rq-phone" className="text-sm text-ink-600">{COPY.fieldPhone}</label>
           <input id="rq-phone" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" inputMode="tel" placeholder="+9665xxxxxxxx" className={input} /></div>
-        <div className="space-y-1.5"><label htmlFor="rq-name" className="text-sm text-gray-200">{COPY.fieldName}</label>
+        <div className="space-y-1.5"><label htmlFor="rq-name" className="text-sm text-ink-600">{COPY.fieldName}</label>
           <input id="rq-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={input} /></div>
-        <div className="space-y-1.5"><label htmlFor="rq-time" className="text-sm text-gray-200">{COPY.fieldTime}</label>
+        <div className="space-y-1.5"><label htmlFor="rq-time" className="text-sm text-ink-600">{COPY.fieldTime}</label>
           <select id="rq-time" value={time} onChange={(e) => setTime(e.target.value)} className={input}>{COPY.times.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-        <div className="space-y-1.5"><label htmlFor="rq-notes" className="text-sm text-gray-200">{COPY.fieldNotes}</label>
+        <div className="space-y-1.5"><label htmlFor="rq-notes" className="text-sm text-ink-600">{COPY.fieldNotes}</label>
           <textarea id="rq-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={500} className={`${input} resize-none`} /></div>
-        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <div className="flex items-center gap-3 pt-1">
           <button type="submit" disabled={!ready || busy} className={btnGold}>{busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}{COPY.submit}</button>
           <button type="button" onClick={onClose} className={btnLine}>{COPY.cancel}</button>
@@ -92,23 +92,23 @@ function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, o
   const renew = card.state === "needs_renewal";
   const showPrereq = card.state === "not_connected" || card.state === "needs_renewal";
   return (
-    <section aria-label={card.label} data-testid={`channel-${card.channel}`} data-state={card.state} className="rounded-xl border border-white/10 bg-[#0A0F1C]/40 p-5 space-y-3">
+    <section aria-label={card.label} data-testid={`channel-${card.channel}`} data-state={card.state} className="rounded-xl border border-cream-300 bg-cream-100/40 p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-bold text-white flex items-center gap-2"><Icon className="w-5 h-5 text-[#C9A84C]" aria-hidden />{card.label}</h3>
+        <h3 className="font-bold text-navy-900 flex items-center gap-2"><Icon className="w-5 h-5 text-gold-600" aria-hidden />{card.label}</h3>
         <span className={`inline-flex items-center gap-1.5 text-xs rounded-full border px-2.5 py-1 ${TONE[copy.tone]}`}>
           {copy.tone === "ok" ? <CheckCircle2 className="w-3.5 h-3.5" aria-hidden /> : copy.tone === "wait" ? <Clock className="w-3.5 h-3.5" aria-hidden /> : copy.tone === "warn" ? <AlertTriangle className="w-3.5 h-3.5" aria-hidden /> : null}
           {copy.label}
         </span>
       </div>
-      <p className="text-sm text-gray-200">{card.state === "connected" || renew ? (card.name ? <><span className="font-semibold text-white" dir="auto">{card.name}</span> — </> : null) : null}{card.state === "not_connected" ? CHANNEL_INFO[card.channel].blurb : copy.line}</p>
-      {card.hint && card.state !== "connected" && <p className="text-xs text-amber-200">{card.hint}</p>}
-      {card.state === "connected" && card.hint && <p className="text-xs text-amber-200">{card.hint}</p>}
-      {card.state === "pending" && card.request && <p className="text-xs text-gray-300">اتبعت الطلب {dateAr(card.request.created_at)} · هنكلمك على {card.request.contact_phone}</p>}
+      <p className="text-sm text-ink-600">{card.state === "connected" || renew ? (card.name ? <><span className="font-semibold text-navy-900" dir="auto">{card.name}</span> — </> : null) : null}{card.state === "not_connected" ? CHANNEL_INFO[card.channel].blurb : copy.line}</p>
+      {card.hint && card.state !== "connected" && <p className="text-xs text-warning">{card.hint}</p>}
+      {card.state === "connected" && card.hint && <p className="text-xs text-warning">{card.hint}</p>}
+      {card.state === "pending" && card.request && <p className="text-xs text-ink-600">اتبعت الطلب {dateAr(card.request.created_at)} · هنكلمك على {card.request.contact_phone}</p>}
 
       {showPrereq && (
-        <div className="rounded-lg bg-white/[0.04] border border-white/10 p-3">
-          <p className="text-sm font-semibold text-white mb-1.5">{COPY.prereqTitle}</p>
-          <ul className="list-disc ps-5 space-y-1 text-xs text-gray-200">{PREREQS[card.channel].map((t) => <li key={t}>{t}</li>)}</ul>
+        <div className="rounded-lg bg-cream-100 border border-cream-300 p-3">
+          <p className="text-sm font-semibold text-navy-900 mb-1.5">{COPY.prereqTitle}</p>
+          <ul className="list-disc ps-5 space-y-1 text-xs text-ink-600">{PREREQS[card.channel].map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
       )}
 
@@ -117,16 +117,16 @@ function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, o
           {act.connect === "whatsapp" && <WhatsappEmbeddedSignup label={renew ? COPY.renewWhatsapp : COPY.connectWhatsapp} onConnected={onWhatsappDone} />}
           {act.connect === "facebook" && <button type="button" onClick={onFacebook} disabled={busy} className={btnGold}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? COPY.renewFacebook : COPY.connectFacebook}</button>}
           {act.request === "primary" && <button type="button" onClick={onRequest} className={btnGold}>{COPY.request}</button>}
-          {act.request === "link" && <button type="button" onClick={onRequest} className="text-sm text-[#E4D5A5] underline underline-offset-4 hover:text-white">{COPY.requestHelp}</button>}
+          {act.request === "link" && <button type="button" onClick={onRequest} className="text-sm text-gold-600 underline underline-offset-4 hover:text-navy-900">{COPY.requestHelp}</button>}
           {act.cancel && <button type="button" onClick={onCancel} className={btnLine}>{COPY.cancelRequest}</button>}
           {act.test && card.channel !== "whatsapp" && <button type="button" onClick={() => void runCheck()} disabled={check === "loading"} className={btnLine}><RefreshCw className="w-4 h-4" aria-hidden />{COPY.testConnection}</button>}
-          {act.disconnect && <button type="button" onClick={onDisconnect} disabled={busy} className="px-4 py-2 text-sm rounded-lg border border-red-500/40 text-red-300 hover:bg-red-500/10 disabled:opacity-50 flex items-center gap-1.5"><Unplug className="w-4 h-4" aria-hidden />{COPY.disconnect}</button>}
+          {act.disconnect && <button type="button" onClick={onDisconnect} disabled={busy} className="px-4 py-2 text-sm rounded-lg border border-red-500/40 text-danger hover:bg-red-500/10 disabled:opacity-50 flex items-center gap-1.5"><Unplug className="w-4 h-4" aria-hidden />{COPY.disconnect}</button>}
         </div>
-      ) : (card.state !== "connected" && <p className="text-xs text-gray-300">{COPY.adminOnly}</p>)}
+      ) : (card.state !== "connected" && <p className="text-xs text-ink-600">{COPY.adminOnly}</p>)}
 
-      {check && <p role="status" className={`text-xs flex items-center gap-1.5 ${check === "loading" || check.ok ? "text-emerald-300" : "text-red-300"}`}>{check === "loading" ? <><Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />جارٍ الفحص…</> : check.text}</p>}
+      {check && <p role="status" className={`text-xs flex items-center gap-1.5 ${check === "loading" || check.ok ? "text-success" : "text-danger"}`}>{check === "loading" ? <><Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />جارٍ الفحص…</> : check.text}</p>}
       {act.test && card.channel === "whatsapp" && canManage && <WhatsappTestMessage />}
-      <Link href={`/${locale}/help/connect#${card.channel}`} className="inline-flex items-center gap-1.5 text-xs text-[#E4D5A5] hover:text-white"><HelpCircle className="w-3.5 h-3.5" aria-hidden />{COPY.help}</Link>
+      <Link href={`/${locale}/help/connect#${card.channel}`} className="inline-flex items-center gap-1.5 text-xs text-gold-600 hover:text-navy-900"><HelpCircle className="w-3.5 h-3.5" aria-hidden />{COPY.help}</Link>
     </section>
   );
 }
@@ -173,12 +173,12 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
     try { await disconnectFacebook(); setNotice({ ok: true, text: "اتفصلت الصفحة." }); await load(); } catch (e) { setNotice({ ok: false, text: channelErrorMessage(e) }); } finally { setBusy(false); }
   };
 
-  if (error) return <div role="alert" className="text-sm text-red-300 flex items-center gap-3">{error}<button onClick={() => void load()} className={btnLine}>حاول تاني</button></div>;
-  if (!data) return <p role="status" className="text-sm text-gray-300 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />جارٍ التحميل…</p>;
+  if (error) return <div role="alert" className="text-sm text-danger flex items-center gap-3">{error}<button onClick={() => void load()} className={btnLine}>حاول تاني</button></div>;
+  if (!data) return <p role="status" className="text-sm text-ink-600 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />جارٍ التحميل…</p>;
   const cards = CHANNEL_ORDER.map((k) => data.channels.find((c) => c.channel === k)).filter((c): c is ChannelCard => Boolean(c));
   return (
     <div className="space-y-4" data-testid="connect-channels">
-      {notice && <p role="status" className={`text-sm rounded-lg px-3 py-2 border ${notice.ok ? "text-emerald-200 bg-emerald-500/10 border-emerald-500/30" : "text-amber-100 bg-amber-500/10 border-amber-500/30"}`}>{notice.text}</p>}
+      {notice && <p role="status" className={`text-sm rounded-lg px-3 py-2 border ${notice.ok ? "text-success bg-emerald-500/10 border-emerald-500/30" : "text-warning bg-amber-500/10 border-amber-500/30"}`}>{notice.text}</p>}
       <div className="grid gap-4 lg:grid-cols-3">
         {cards.map((card) => (
           <Card key={card.channel} card={card} locale={locale} variant={variant} canManage={data.can_manage} busy={busy}
@@ -188,10 +188,10 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
         ))}
       </div>
       {pages && (
-        <div role="dialog" aria-label="اختيار الصفحة" className="rounded-lg border border-white/15 p-4 space-y-2">
-          <p className="text-sm text-gray-100">عندك أكتر من صفحة. اختار الصفحة اللي عايز تربطها:</p>
+        <div role="dialog" aria-label="اختيار الصفحة" className="rounded-lg border border-cream-300 p-4 space-y-2">
+          <p className="text-sm text-navy-900">عندك أكتر من صفحة. اختار الصفحة اللي عايز تربطها:</p>
           {pages.options.map((p) => (
-            <button key={p.page_id} onClick={() => void pick(p.page_id)} disabled={busy} className="block w-full text-start rounded-lg border border-white/15 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50">
+            <button key={p.page_id} onClick={() => void pick(p.page_id)} disabled={busy} className="block w-full text-start rounded-lg border border-cream-300 px-3 py-2 text-sm hover:bg-cream-200 disabled:opacity-50">
               {p.page_name}{p.instagram_username ? ` · @${p.instagram_username}` : " · من غير حساب إنستجرام"}
             </button>
           ))}

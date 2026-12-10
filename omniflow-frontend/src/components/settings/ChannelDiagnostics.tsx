@@ -17,17 +17,17 @@ export default function ChannelDiagnostics() {
   const result = typeof state === "object" ? state : null;
   return (
     <div className="space-y-2" data-testid="channel-diagnostics">
-      <button onClick={() => void run()} disabled={state === "loading"} className="px-3 py-1.5 text-xs rounded-lg border border-white/20 hover:bg-white/10 disabled:opacity-50 flex items-center gap-1.5">
+      <button onClick={() => void run()} disabled={state === "loading"} className="px-3 py-1.5 text-xs rounded-lg border border-cream-300 hover:bg-cream-200 disabled:opacity-50 flex items-center gap-1.5">
         {state === "loading" ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : <ShieldCheck className="w-3.5 h-3.5" aria-hidden />}ما الناقص في الربط؟ (صلاحيات واشتراكات)
       </button>
-      {result && "error" in result && <p role="alert" className="text-xs text-red-300">{result.error}</p>}
+      {result && "error" in result && <p role="alert" className="text-xs text-danger">{result.error}</p>}
       {result && "issues" in result && (
         <div role="status" className="text-xs space-y-1">
           {result.ok
-            ? <p className="text-emerald-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" aria-hidden />كل الصلاحيات والاشتراكات المطلوبة موجودة.</p>
-            : <ul className="space-y-0.5">{result.issues.map((i) => <li key={i} className="text-amber-200 flex items-start gap-1.5"><AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden />{i}</li>)}</ul>}
-          {result.expires_at && <p className="text-gray-300">ينتهي الرمز في {fmtDate(result.expires_at)}.</p>}
-          {!result.ok && !result.needs_reconnect && (result.missing_fields?.length || result.missing_scopes?.length) ? <p className="text-gray-300">للإصلاح: اضغط «إعادة الربط» ووافق على كل الصلاحيات المطلوبة.</p> : null}
+            ? <p className="text-success flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" aria-hidden />كل الصلاحيات والاشتراكات المطلوبة موجودة.</p>
+            : <ul className="space-y-0.5">{result.issues.map((i) => <li key={i} className="text-warning flex items-start gap-1.5"><AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden />{i}</li>)}</ul>}
+          {result.expires_at && <p className="text-ink-600">ينتهي الرمز في {fmtDate(result.expires_at)}.</p>}
+          {!result.ok && !result.needs_reconnect && (result.missing_fields?.length || result.missing_scopes?.length) ? <p className="text-ink-600">للإصلاح: اضغط «إعادة الربط» ووافق على كل الصلاحيات المطلوبة.</p> : null}
         </div>
       )}
     </div>

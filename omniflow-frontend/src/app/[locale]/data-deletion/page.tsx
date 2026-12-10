@@ -19,9 +19,9 @@ export default async function Page({ params }: { params: Promise<{ locale: strin
   const locale = asLocale((await params).locale);
   const c = copyFor(locale).deletion;
   return (
-    <PublicShell locale={locale}>
-      <Doc title={c.title} draft={c.draft} sections={resolveSections(c.sections, legalFacts(), locale)}>
-        <p><Link className="text-[#C9A84C] underline underline-offset-4" href={`/${locale}/data-deletion/status`}>{c.statusTitle}</Link></p>
+    <PublicShell locale={locale} tone="light">
+      <Doc locale={locale} title={c.title} draft={c.draft} sections={resolveSections(c.sections, legalFacts(), locale)}>
+        <p><Link className="!text-gold-600 font-semibold underline underline-offset-4" href={`/${locale}/data-deletion/status`}>{c.statusTitle}</Link></p>
       </Doc>
     </PublicShell>
   );

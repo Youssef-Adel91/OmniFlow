@@ -17,7 +17,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  title:       "Smart Inbox | OmniFlow AI — صندوق الرسائل الذكي",
+  title:       "Smart Inbox | Swift Home — صندوق الرسائل الذكي",
   description:
     "Manage and respond to real-time customer conversations across WhatsApp and " +
     "all channels. AI-powered inbox with live SSE updates.",

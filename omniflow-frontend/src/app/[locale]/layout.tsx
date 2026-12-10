@@ -20,8 +20,8 @@ const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700"], 
 
 export const metadata: Metadata = {
   title: {
-    template: "%s | OmniFlow AI",
-    default: "OmniFlow AI — منصة إدارة العقارات",
+    template: "%s | Swift Home",
+    default: "Swift Home — منصة إدارة العقارات",
   },
   description: "منصة إدارة العقارات والمحادثات بالذكاء الاصطناعي",
 };

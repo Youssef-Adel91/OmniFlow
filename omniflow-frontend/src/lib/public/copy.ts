@@ -92,8 +92,8 @@ const ar: Copy = {
       properties: (n) => `${n} عقار`, contacts: (n) => `${n} جهة اتصال`, campaigns: "حملات تسويقية (بموافقة العملاء)", noCampaigns: "بدون الحملات التسويقية",
       custom: ["حدود مخصّصة حسب احتياجك", "عرض سعر خاص", "تواصل معنا لمناقشة احتياجك"],
     },
-    names: { starter: "الأساسية", pro: "الاحترافية", business: "الأعمال", enterprise: "المؤسسات" },
-    blurbs: { starter: "للمكاتب الصغيرة", pro: "للمكاتب النشطة", business: "للشركات المتوسطة", enterprise: "للمؤسسات الكبيرة" },
+    names: { starter: "الانطلاقة", pro: "الاحترافية", signature_ahmed: "صوت أحمد الصائغ", custom_persona: "شخصية مخصصة" },
+    blurbs: { starter: "أسلوب قياسي على واتساب", pro: "كل القنوات والحملات", signature_ahmed: "بنبرة أحمد الصائغ", custom_persona: "شخصية يحددها مكتبك" },
   },
   refund: {
     metaTitle: "سياسة الاسترداد", title: "سياسة الاسترداد", draft: "مسودة بانتظار مراجعة محامٍ — لا تُعدّ نصًا قانونيًا نهائيًا.",
@@ -232,8 +232,8 @@ const en: Copy = {
       properties: (n) => `${n} listings`, contacts: (n) => `${n} contacts`, campaigns: "Marketing campaigns (opted-in customers)", noCampaigns: "No marketing campaigns",
       custom: ["Limits tailored to you", "Custom quote", "Contact us to discuss your needs"],
     },
-    names: { starter: "Starter", pro: "Pro", business: "Business", enterprise: "Enterprise" },
-    blurbs: { starter: "For small offices", pro: "For active offices", business: "For mid-sized companies", enterprise: "For large organisations" },
+    names: { starter: "Launch", pro: "Pro", signature_ahmed: "Ahmed Al-Sayegh's voice", custom_persona: "Custom persona" },
+    blurbs: { starter: "Standard style on WhatsApp", pro: "All channels and campaigns", signature_ahmed: "In Ahmed Al-Sayegh's tone", custom_persona: "A persona your office defines" },
   },
   refund: {
     metaTitle: "Refund policy", title: "Refund policy", draft: "Draft awaiting lawyer review — not a final legal text.",

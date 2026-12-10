@@ -57,42 +57,42 @@ export default function PrivacySection() {
         {summary && (
           <>
             <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
-              <div><dt className="text-gray-300">العملاء</dt><dd className="text-xl font-bold text-white">{summary.customers}</dd></div>
-              <div><dt className="text-gray-300">موافقون على التسويق</dt><dd className="text-xl font-bold text-white">{summary.marketing_opt_in}</dd></div>
-              <div><dt className="text-gray-300">مقيّدو المعالجة</dt><dd className="text-xl font-bold text-white">{summary.processing_restricted}</dd></div>
-              <div><dt className="text-gray-300">سجلات ممحوّة</dt><dd className="text-xl font-bold text-white">{summary.erased}</dd></div>
+              <div><dt className="text-ink-600">العملاء</dt><dd className="text-xl font-bold text-navy-900">{summary.customers}</dd></div>
+              <div><dt className="text-ink-600">موافقون على التسويق</dt><dd className="text-xl font-bold text-navy-900">{summary.marketing_opt_in}</dd></div>
+              <div><dt className="text-ink-600">مقيّدو المعالجة</dt><dd className="text-xl font-bold text-navy-900">{summary.processing_restricted}</dd></div>
+              <div><dt className="text-ink-600">سجلات ممحوّة</dt><dd className="text-xl font-bold text-navy-900">{summary.erased}</dd></div>
             </dl>
-            <p className="text-sm text-gray-100 leading-relaxed">{summary.retention_note}</p>
+            <p className="text-sm text-navy-900 leading-relaxed">{summary.retention_note}</p>
           </>
         )}
-        <p className="text-sm text-gray-100">الصفحتان العامتان: <Link className="underline text-[#E6C766]" href={`/${locale}/privacy`}>سياسة الخصوصية</Link> · <Link className="underline text-[#E6C766]" href={`/${locale}/terms`}>الشروط والأحكام</Link> (نصّان مؤقتان بانتظار المراجعة القانونية).</p>
+        <p className="text-sm text-navy-900">الصفحتان العامتان: <Link className="underline text-[#A8873F]" href={`/${locale}/privacy`}>سياسة الخصوصية</Link> · <Link className="underline text-[#A8873F]" href={`/${locale}/terms`}>الشروط والأحكام</Link> (نصّان مؤقتان بانتظار المراجعة القانونية).</p>
       </div>
 
       <div className={cardClass}>
-        <h3 className="text-lg font-bold text-white">طلب من عميل</h3>
+        <h3 className="text-lg font-bold text-navy-900">طلب من عميل</h3>
         <form onSubmit={(e) => void search(e)} className="flex flex-wrap gap-3">
           <label htmlFor="priv-q" className="sr-only">ابحث برقم الجوال أو الاسم</label>
           <input id="priv-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="رقم الجوال أو الاسم (3 أحرف على الأقل)" className={`${inputClass} flex-1 min-w-[14rem]`} />
-          <button type="submit" disabled={searching || q.trim().length < 3} className="bg-[#C9A84C] text-[#0A0F1C] px-5 py-2.5 rounded-lg font-bold inline-flex items-center gap-2 disabled:opacity-50">
+          <button type="submit" disabled={searching || q.trim().length < 3} className="bg-gold-500 text-navy-900 px-5 py-2.5 rounded-lg font-bold inline-flex items-center gap-2 disabled:opacity-50">
             {searching ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Search className="w-4 h-4" aria-hidden />}بحث</button>
         </form>
-        {notice && <p role={notice.ok ? "status" : "alert"} className={`text-sm flex items-center gap-2 ${notice.ok ? "text-emerald-300" : "text-red-300"}`}>{notice.ok ? <CheckCircle2 className="w-4 h-4" aria-hidden /> : <AlertTriangle className="w-4 h-4" aria-hidden />}{notice.text}</p>}
-        {results && results.length === 0 && <p className="text-sm text-gray-300">لا نتائج مطابقة.</p>}
+        {notice && <p role={notice.ok ? "status" : "alert"} className={`text-sm flex items-center gap-2 ${notice.ok ? "text-success" : "text-danger"}`}>{notice.ok ? <CheckCircle2 className="w-4 h-4" aria-hidden /> : <AlertTriangle className="w-4 h-4" aria-hidden />}{notice.text}</p>}
+        {results && results.length === 0 && <p className="text-sm text-ink-600">لا نتائج مطابقة.</p>}
         {results && results.length > 0 && !selected && (
           <ul className="space-y-2">{results.map((c) => (
-            <li key={c.id}><button onClick={() => void pick(c)} className="w-full text-start border border-white/15 rounded-lg px-4 py-3 hover:bg-white/5 text-gray-100">
-              <span className="font-semibold" dir="auto">{c.display_name || "بدون اسم"}</span> <span className="text-sm text-gray-300" dir="ltr">{c.phone_e164 || ""}</span></button></li>))}</ul>
+            <li key={c.id}><button onClick={() => void pick(c)} className="w-full text-start border border-cream-300 rounded-lg px-4 py-3 hover:bg-cream-100 text-navy-900">
+              <span className="font-semibold" dir="auto">{c.display_name || "بدون اسم"}</span> <span className="text-sm text-ink-600" dir="ltr">{c.phone_e164 || ""}</span></button></li>))}</ul>
         )}
 
         {selected && (
-          <div className="space-y-4 border-t border-white/10 pt-4">
-            <p className="text-white font-semibold" dir="auto">{selected.display_name || "بدون اسم"} <span className="text-sm text-gray-300 font-normal" dir="ltr">{selected.phone_e164 || ""}</span></p>
+          <div className="space-y-4 border-t border-cream-300 pt-4">
+            <p className="text-navy-900 font-semibold" dir="auto">{selected.display_name || "بدون اسم"} <span className="text-sm text-ink-600 font-normal" dir="ltr">{selected.phone_e164 || ""}</span></p>
             <div>
-              <h4 className="text-sm font-bold text-gray-100 mb-2">سجل الموافقات</h4>
-              {consents === null ? <p className="text-sm text-gray-300">جارٍ التحميل…</p> : consents.length === 0 ? <p className="text-sm text-gray-300">لا أحداث موافقة مسجّلة.</p> : (
-                <ul className="text-sm text-gray-100 space-y-1">{consents.map((c, i) => <li key={i}>{CONSENT_LABEL[c.action] ?? c.action} — {fmt(c.at)}{c.source ? ` (${c.source})` : ""}</li>)}</ul>)}
+              <h4 className="text-sm font-bold text-navy-900 mb-2">سجل الموافقات</h4>
+              {consents === null ? <p className="text-sm text-ink-600">جارٍ التحميل…</p> : consents.length === 0 ? <p className="text-sm text-ink-600">لا أحداث موافقة مسجّلة.</p> : (
+                <ul className="text-sm text-navy-900 space-y-1">{consents.map((c, i) => <li key={i}>{CONSENT_LABEL[c.action] ?? c.action} — {fmt(c.at)}{c.source ? ` (${c.source})` : ""}</li>)}</ul>)}
             </div>
-            <button onClick={() => void doExport()} disabled={busy !== null} className="text-sm text-gray-100 border border-white/25 rounded-lg px-4 py-2 hover:bg-white/10 inline-flex items-center gap-2 disabled:opacity-50">
+            <button onClick={() => void doExport()} disabled={busy !== null} className="text-sm text-navy-900 border border-cream-300 rounded-lg px-4 py-2 hover:bg-cream-200 inline-flex items-center gap-2 disabled:opacity-50">
               {busy === "export" ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Download className="w-4 h-4" aria-hidden />}تصدير بيانات العميل (JSON)</button>
             <div className="rounded-xl border border-red-300/40 bg-red-500/10 p-4 space-y-3">
               <h4 className="font-bold text-red-100 flex items-center gap-2"><Trash2 className="w-4 h-4" aria-hidden />محو هوية العميل (نهائي)</h4>

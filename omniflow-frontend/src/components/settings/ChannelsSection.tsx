@@ -36,9 +36,9 @@ export default function ChannelsSection({ locale, settings, onSettings, onDirty 
         <SectionHeader icon={PlugZap} title="ربط القنوات" description="اربط واتساب وإنستجرام وماسنجر عشان رسائل عملائك توصل هنا ويرد عليها المساعد." />
         <ConnectChannels locale={locale} variant="settings" onChange={() => setVersion((v) => v + 1)} />
         {status && (status.whatsapp.connected || status.facebook.connected) && (
-          <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1.5 text-sm pt-2 border-t border-white/10" data-testid="last-inbound">
-            {status.whatsapp.connected && <><dt className="text-gray-300">آخر رسالة وصلت من واتساب</dt><dd>{fmt(status.whatsapp.last_inbound_at)}</dd></>}
-            {status.facebook.connected && <><dt className="text-gray-300">آخر رسالة وصلت من الصفحة</dt><dd>{fmt(status.facebook.last_inbound_at)}</dd></>}
+          <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1.5 text-sm pt-2 border-t border-cream-300" data-testid="last-inbound">
+            {status.whatsapp.connected && <><dt className="text-ink-600">آخر رسالة وصلت من واتساب</dt><dd>{fmt(status.whatsapp.last_inbound_at)}</dd></>}
+            {status.facebook.connected && <><dt className="text-ink-600">آخر رسالة وصلت من الصفحة</dt><dd>{fmt(status.facebook.last_inbound_at)}</dd></>}
           </dl>
         )}
         {status?.facebook.connected && <ChannelDiagnostics />}

@@ -21,15 +21,15 @@ export default function ComingSoonSection({ sectionKey, settings }: { sectionKey
   return (
     <div className={cardClass} data-testid={`soon-${sectionKey}`}>
       <SectionHeader icon={Hourglass} title={s.title} description={s.description} />
-      <p className="inline-block text-xs rounded-full border border-[#C9A84C]/50 text-[#E4D5A5] px-3 py-1">قريبًا — هذا القسم غير متاح بعد</p>
-      <ul className="list-disc ps-5 text-sm text-gray-200 space-y-1">{s.planned.map((p) => <li key={p}>{p}</li>)}</ul>
+      <p className="inline-block text-xs rounded-full border border-gold-500/50 text-gold-600 px-3 py-1">قريبًا — هذا القسم غير متاح بعد</p>
+      <ul className="list-disc ps-5 text-sm text-ink-600 space-y-1">{s.planned.map((p) => <li key={p}>{p}</li>)}</ul>
       {sectionKey === "billing" && settings && (
-        <div className="rounded-xl border border-white/10 p-4 text-sm text-gray-100" data-testid="billing-current">
-          <p>الباقة الحالية: <strong className="text-[#C9A84C]">{TIER_LABELS[settings.subscription_tier] ?? settings.subscription_tier}</strong></p>
-          <p className="text-xs text-gray-300 mt-1">للتغيير أو الاستفسار عن الفوترة تواصل مع الدعم.</p>
+        <div className="rounded-xl border border-cream-300 p-4 text-sm text-navy-900" data-testid="billing-current">
+          <p>الباقة الحالية: <strong className="text-gold-600">{TIER_LABELS[settings.subscription_tier] ?? settings.subscription_tier}</strong></p>
+          <p className="text-xs text-ink-600 mt-1">للتغيير أو الاستفسار عن الفوترة تواصل مع الدعم.</p>
         </div>
       )}
-      <p className="text-xs text-gray-300">لا نعرض هنا خيارات غير فعّالة. أخبرنا من صفحة الدعم بما تحتاجه أولًا.</p>
+      <p className="text-xs text-ink-600">لا نعرض هنا خيارات غير فعّالة. أخبرنا من صفحة الدعم بما تحتاجه أولًا.</p>
     </div>
   );
 }

@@ -81,7 +81,7 @@ const EMPTY_PROFILE: CompanyProfile = {
 // ── Shared field styles (نفس نمط properties/broadcasts) ────────────────────
 
 const FIELD_CLASS =
-  "w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:border-[#C9A84C]/50 transition-colors text-sm";
+  "w-full bg-cream-100 border border-cream-300 rounded-lg py-3 px-4 text-navy-900 placeholder-ink-400 focus:outline-none focus:border-gold-500/50 transition-colors text-sm";
 
 function SectionCard({
   icon: Icon,
@@ -95,13 +95,13 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="bg-[#111827] border border-white/10 rounded-2xl p-6 shadow-xl">
-      <div className="border-b border-white/5 pb-4 mb-6">
-        <h2 className="text-lg font-bold text-white flex items-center gap-2">
-          <Icon className="w-5 h-5 text-[#C9A84C]" />
+    <section className="bg-white border border-cream-300 rounded-2xl p-6 shadow-xl">
+      <div className="border-b border-cream-300 pb-4 mb-6">
+        <h2 className="text-lg font-bold text-navy-900 flex items-center gap-2">
+          <Icon className="w-5 h-5 text-gold-600" />
           {title}
         </h2>
-        {hint && <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">{hint}</p>}
+        {hint && <p className="text-xs text-ink-600 mt-1.5 leading-relaxed">{hint}</p>}
       </div>
       {children}
     </section>
@@ -119,9 +119,9 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-300 mb-2">{label}</label>
+      <label className="block text-sm font-medium text-ink-600 mb-2">{label}</label>
       {children}
-      {hint && <p className="text-xs text-gray-400 mt-1.5">{hint}</p>}
+      {hint && <p className="text-xs text-ink-600 mt-1.5">{hint}</p>}
     </div>
   );
 }
@@ -129,8 +129,8 @@ function Field({
 function FieldSkeleton() {
   return (
     <div className="space-y-2">
-      <div className="h-4 w-32 rounded bg-white/5 animate-pulse" />
-      <div className="h-12 w-full rounded-lg bg-white/5 animate-pulse" />
+      <div className="h-4 w-32 rounded bg-cream-100 animate-pulse" />
+      <div className="h-12 w-full rounded-lg bg-cream-100 animate-pulse" />
     </div>
   );
 }
@@ -156,19 +156,19 @@ function TagsInput({
   };
 
   return (
-    <div className="bg-[#0A0F1C] border border-white/10 rounded-lg p-2 focus-within:border-[#C9A84C]/50 transition-colors">
+    <div className="bg-cream-100 border border-cream-300 rounded-lg p-2 focus-within:border-gold-500/50 transition-colors">
       <div className="flex flex-wrap gap-2">
         {value.map((tag) => (
           <span
             key={tag}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[#C9A84C]/15 border border-[#C9A84C]/40 text-[#C9A84C]"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-gold-500/15 border border-gold-500 text-gold-600"
           >
             {tag}
             <button
               type="button"
               onClick={() => onChange(value.filter((t) => t !== tag))}
               aria-label={`حذف ${tag}`}
-              className="hover:text-white transition-colors"
+              className="hover:text-navy-900 transition-colors"
             >
               <X className="w-3 h-3" />
             </button>
@@ -188,7 +188,7 @@ function TagsInput({
           }}
           onBlur={commit}
           placeholder={value.length ? "" : placeholder}
-          className="flex-1 min-w-[140px] bg-transparent border-0 outline-none text-white placeholder-gray-600 text-sm px-2 py-1.5"
+          className="flex-1 min-w-[140px] bg-transparent border-0 outline-none text-navy-900 placeholder-ink-400 text-sm px-2 py-1.5"
         />
       </div>
     </div>
@@ -442,11 +442,11 @@ export default function KnowledgePage() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-            <BookOpen className="w-8 h-8 text-[#C9A84C]" />
+          <h1 className="text-3xl font-bold text-navy-900 flex items-center gap-3">
+            <BookOpen className="w-8 h-8 text-gold-600" />
             معلومات شركتك (تلقين الذكاء الاصطناعي)
           </h1>
-          <p className="text-gray-400 mt-2 text-sm max-w-3xl leading-relaxed">
+          <p className="text-ink-600 mt-2 text-sm max-w-3xl leading-relaxed">
             كل ما تكتبه هنا يستخدمه المساعد الذكي مباشرة للرد على عملائك. كلما كانت
             المعلومات أدق وأشمل، كانت ردود الذكاء الاصطناعي أقرب لأسلوب شركتك وأقل
             احتمالاً للخطأ.
@@ -458,7 +458,7 @@ export default function KnowledgePage() {
             void loadDocuments();
           }}
           disabled={profileLoading || docsLoading}
-          className="bg-white/5 border border-white/10 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-white/10 transition-colors disabled:opacity-50 shrink-0"
+          className="bg-cream-100 border border-cream-300 text-navy-900 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-cream-200 transition-colors disabled:opacity-50 shrink-0"
         >
           <RefreshCw
             className={`w-4 h-4 ${profileLoading || docsLoading ? "animate-spin" : ""}`}
@@ -468,9 +468,9 @@ export default function KnowledgePage() {
       </div>
 
       {/* Explainer banner */}
-      <div className="flex items-start gap-3 bg-[#C9A84C]/10 border border-[#C9A84C]/30 rounded-xl px-4 py-3">
-        <Sparkles className="w-5 h-5 text-[#C9A84C] shrink-0 mt-0.5" />
-        <p className="text-sm text-[#E4D5A5] leading-relaxed">
+      <div className="flex items-start gap-3 bg-gold-300/30 border border-cream-300 rounded-xl px-4 py-3">
+        <Sparkles className="w-5 h-5 text-gold-600 shrink-0 mt-0.5" />
+        <p className="text-sm text-gold-600 leading-relaxed">
           هذه الصفحة هي «عقل» المساعد الذكي. املأ الحقول أدناه بمعلومات شركتك، وارفع
           الكتالوجات وقوائم الأسعار وأي مستندات تريد أن يعرفها الذكاء الاصطناعي —
           سيقرأها ويستخدمها في محادثات الواتساب مع عملائك.
@@ -481,7 +481,7 @@ export default function KnowledgePage() {
       {profileError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 bg-red-500/10 border border-red-500/40 text-red-300 rounded-xl px-4 py-3 text-sm"
+          className="flex items-center justify-between gap-3 bg-red-500/10 border border-red-500/40 text-danger rounded-xl px-4 py-3 text-sm"
         >
           <span className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
@@ -655,7 +655,7 @@ export default function KnowledgePage() {
 
               <Field label="العنوان">
                 <div className="relative">
-                  <MapPin className="w-4 h-4 text-gray-600 absolute top-1/2 -translate-y-1/2 right-3 pointer-events-none" />
+                  <MapPin className="w-4 h-4 text-ink-600 absolute top-1/2 -translate-y-1/2 right-3 pointer-events-none" />
                   <input
                     type="text"
                     value={profile.contact_address ?? ""}
@@ -667,14 +667,14 @@ export default function KnowledgePage() {
               </Field>
 
               <div>
-                <p className="text-sm font-medium text-gray-300 mb-3 flex items-center gap-2">
-                  <Link2 className="w-4 h-4 text-gray-500" />
+                <p className="text-sm font-medium text-ink-600 mb-3 flex items-center gap-2">
+                  <Link2 className="w-4 h-4 text-ink-400" />
                   روابط التواصل الاجتماعي
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {SOCIAL_PLATFORMS.map((platform) => (
                     <div key={platform.key}>
-                      <label className="block text-xs text-gray-400 mb-1.5">
+                      <label className="block text-xs text-ink-600 mb-1.5">
                         {platform.label}
                       </label>
                       <input
@@ -707,10 +707,10 @@ export default function KnowledgePage() {
           ) : (
             <div className="space-y-4">
               {profile.faq.length === 0 && (
-                <div className="text-center py-8 border border-dashed border-white/10 rounded-xl">
-                  <HelpCircle className="w-8 h-8 text-gray-600 mx-auto mb-2" />
-                  <p className="text-sm text-gray-400">لم تُضف أي سؤال شائع بعد.</p>
-                  <p className="text-xs text-gray-400 mt-1">
+                <div className="text-center py-8 border border-dashed border-cream-300 rounded-xl">
+                  <HelpCircle className="w-8 h-8 text-ink-600 mx-auto mb-2" />
+                  <p className="text-sm text-ink-600">لم تُضف أي سؤال شائع بعد.</p>
+                  <p className="text-xs text-ink-600 mt-1">
                     ابدأ بأكثر 5 أسئلة يسألها عملاؤك يومياً.
                   </p>
                 </div>
@@ -719,17 +719,17 @@ export default function KnowledgePage() {
               {profile.faq.map((item, index) => (
                 <div
                   key={index}
-                  className="border border-white/10 rounded-xl p-4 bg-[#0A0F1C]/60 space-y-3"
+                  className="border border-cream-300 rounded-xl p-4 bg-cream-100/60 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs font-semibold text-[#C9A84C]">
+                    <span className="text-xs font-semibold text-gold-600">
                       سؤال #{index + 1}
                     </span>
                     <button
                       type="button"
                       onClick={() => removeFaq(index)}
                       aria-label={`حذف السؤال ${index + 1}`}
-                      className="text-gray-400 hover:text-red-400 transition-colors flex items-center gap-1 text-xs"
+                      className="text-ink-600 hover:text-danger transition-colors flex items-center gap-1 text-xs"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       حذف
@@ -755,7 +755,7 @@ export default function KnowledgePage() {
               <button
                 type="button"
                 onClick={addFaq}
-                className="w-full border border-dashed border-white/15 text-gray-300 rounded-xl py-3 flex items-center justify-center gap-2 text-sm hover:border-[#C9A84C]/50 hover:text-[#C9A84C] transition-colors"
+                className="w-full border border-dashed border-cream-300 text-ink-600 rounded-xl py-3 flex items-center justify-center gap-2 text-sm hover:border-gold-500/50 hover:text-gold-600 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 إضافة سؤال وجواب
@@ -766,8 +766,8 @@ export default function KnowledgePage() {
 
         {/* ── Save bar ───────────────────────────────────────────────────── */}
         <div className="sticky bottom-4 z-10">
-          <div className="bg-[#111827]/95 backdrop-blur border border-white/10 rounded-2xl px-5 py-4 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs text-gray-400">
+          <div className="bg-white/95 backdrop-blur border border-cream-300 rounded-2xl px-5 py-4 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-ink-600">
               {profile.updated_at
                 ? `آخر تحديث: ${new Intl.DateTimeFormat("ar-SA", {
                     dateStyle: "medium",
@@ -777,14 +777,14 @@ export default function KnowledgePage() {
             </div>
             <div className="flex items-center gap-4">
               {saveSuccess && (
-                <span className="text-sm text-green-400 flex items-center gap-1.5">
+                <span className="text-sm text-success flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" /> تم الحفظ بنجاح
                 </span>
               )}
               {saveError && (
                 <span
                   role="alert"
-                  className="text-sm text-red-400 flex items-center gap-1.5"
+                  className="text-sm text-danger flex items-center gap-1.5"
                 >
                   <AlertTriangle className="w-4 h-4" /> {saveError}
                 </span>
@@ -792,7 +792,7 @@ export default function KnowledgePage() {
               <button
                 type="submit"
                 disabled={saving || profileLoading}
-                className="bg-[#C9A84C] text-[#0A0F1C] px-6 py-3 rounded-xl font-bold hover:bg-[#D4B55A] transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#C9A84C]/10 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="bg-gold-500 text-navy-900 px-6 py-3 rounded-xl font-bold hover:bg-gold-400 transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#C9A84C]/10 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {saving ? (
                   <Loader2 className="w-5 h-5 animate-spin" />
@@ -832,8 +832,8 @@ export default function KnowledgePage() {
           }}
           className={`border-2 border-dashed rounded-2xl p-10 text-center cursor-pointer transition-colors ${
             dragOver
-              ? "border-[#C9A84C] bg-[#C9A84C]/10"
-              : "border-white/15 hover:border-[#C9A84C]/50 bg-[#0A0F1C]/40"
+              ? "border-gold-500 bg-gold-300/30"
+              : "border-cream-300 hover:border-gold-500/50 bg-cream-100/40"
           }`}
         >
           <input
@@ -846,16 +846,16 @@ export default function KnowledgePage() {
           />
           {uploading ? (
             <>
-              <Loader2 className="w-10 h-10 text-[#C9A84C] mx-auto mb-3 animate-spin" />
-              <p className="text-sm text-gray-300">جارٍ رفع الملف…</p>
+              <Loader2 className="w-10 h-10 text-gold-600 mx-auto mb-3 animate-spin" />
+              <p className="text-sm text-ink-600">جارٍ رفع الملف…</p>
             </>
           ) : (
             <>
-              <UploadCloud className="w-10 h-10 text-gray-500 mx-auto mb-3" />
-              <p className="text-sm text-gray-200 font-medium">
+              <UploadCloud className="w-10 h-10 text-ink-400 mx-auto mb-3" />
+              <p className="text-sm text-ink-600 font-medium">
                 اسحب الملفات هنا أو اضغط للاختيار
               </p>
-              <p className="text-xs text-gray-400 mt-1.5">
+              <p className="text-xs text-ink-600 mt-1.5">
                 PDF، Word، Excel، أو نص عادي — يمكنك رفع أكثر من ملف دفعة واحدة.
               </p>
             </>
@@ -863,7 +863,7 @@ export default function KnowledgePage() {
         </div>
 
         {uploadError && (
-          <p role="alert" className="text-sm text-red-400 flex items-center gap-1.5 mt-4">
+          <p role="alert" className="text-sm text-danger flex items-center gap-1.5 mt-4">
             <AlertTriangle className="w-4 h-4" /> {uploadError}
           </p>
         )}
@@ -871,7 +871,7 @@ export default function KnowledgePage() {
         {docsError && (
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 bg-red-500/10 border border-red-500/40 text-red-300 rounded-xl px-4 py-3 text-sm mt-4"
+            className="flex items-center justify-between gap-3 bg-red-500/10 border border-red-500/40 text-danger rounded-xl px-4 py-3 text-sm mt-4"
           >
             <span className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4" />
@@ -891,14 +891,14 @@ export default function KnowledgePage() {
           {docsLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="h-20 rounded-xl bg-white/5 animate-pulse" />
+                <div key={i} className="h-20 rounded-xl bg-cream-100 animate-pulse" />
               ))}
             </div>
           ) : documents.length === 0 ? (
             <div className="text-center py-12">
-              <FileText className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-400 text-sm">لا توجد مستندات مرفوعة بعد.</p>
-              <p className="text-gray-400 text-xs mt-1">
+              <FileText className="w-10 h-10 text-ink-600 mx-auto mb-3" />
+              <p className="text-ink-600 text-sm">لا توجد مستندات مرفوعة بعد.</p>
+              <p className="text-ink-600 text-xs mt-1">
                 ابدأ برفع كتالوج مشاريعك أو ملف الأسئلة الشائعة.
               </p>
             </div>
@@ -907,18 +907,18 @@ export default function KnowledgePage() {
               {documents.map((doc) => (
                 <li
                   key={doc.document_id}
-                  className="border border-white/10 rounded-xl p-4 hover:bg-white/[0.02] transition-colors"
+                  className="border border-cream-300 rounded-xl p-4 hover:bg-white/[0.02] transition-colors"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-[#C9A84C]/10 flex items-center justify-center shrink-0">
-                        <FileText className="w-5 h-5 text-[#C9A84C]" />
+                      <div className="w-10 h-10 rounded-lg bg-gold-300/30 flex items-center justify-center shrink-0">
+                        <FileText className="w-5 h-5 text-gold-600" />
                       </div>
                       <div className="min-w-0">
-                        <p className="font-semibold text-gray-100 truncate">
+                        <p className="font-semibold text-navy-900 truncate">
                           {doc.title || doc.original_filename || "مستند بدون اسم"}
                         </p>
-                        <div className="flex items-center gap-3 mt-1.5 text-xs text-gray-400 flex-wrap">
+                        <div className="flex items-center gap-3 mt-1.5 text-xs text-ink-600 flex-wrap">
                           {doc.original_filename && doc.title && (
                             <span className="truncate max-w-[220px]">
                               {doc.original_filename}
@@ -937,7 +937,7 @@ export default function KnowledgePage() {
                           )}
                         </div>
                         {doc.status === "failed" && doc.error_message && (
-                          <p className="text-xs text-red-400 mt-2">{doc.error_message}</p>
+                          <p className="text-xs text-danger mt-2">{doc.error_message}</p>
                         )}
                       </div>
                     </div>
@@ -950,7 +950,7 @@ export default function KnowledgePage() {
                             type="button"
                             onClick={() => void handleReindex(doc)}
                             disabled={busyDocId === doc.document_id}
-                            className="text-xs text-gray-400 hover:text-[#C9A84C] transition-colors flex items-center gap-1 disabled:opacity-50"
+                            className="text-xs text-ink-600 hover:text-gold-600 transition-colors flex items-center gap-1 disabled:opacity-50"
                           >
                             {busyDocId === doc.document_id ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
@@ -965,7 +965,7 @@ export default function KnowledgePage() {
                           onClick={() => void handleDelete(doc)}
                           disabled={busyDocId === doc.document_id}
                           aria-label="حذف المستند"
-                          className="text-xs text-gray-400 hover:text-red-400 transition-colors flex items-center gap-1 disabled:opacity-50"
+                          className="text-xs text-ink-600 hover:text-danger transition-colors flex items-center gap-1 disabled:opacity-50"
                         >
                           {busyDocId === doc.document_id ? (
                             <Loader2 className="w-3 h-3 animate-spin" />

@@ -127,11 +127,11 @@ export default function SettingsPage() {
     <div className="space-y-6" dir="rtl">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white flex items-center gap-3"><SettingsIcon className="w-8 h-8 text-[#C9A84C]" aria-hidden />الإعدادات</h1>
-          <p className="text-gray-300 mt-2 text-sm">قنواتك، ساعات عملك، سلوك المساعد، وهوية شركتك — كل قسم يُحفظ على حدة.</p>
+          <h1 className="text-3xl font-bold text-navy-900 flex items-center gap-3"><SettingsIcon className="w-8 h-8 text-gold-600" aria-hidden />الإعدادات</h1>
+          <p className="text-ink-600 mt-2 text-sm">قنواتك، ساعات عملك، سلوك المساعد، وهوية شركتك — كل قسم يُحفظ على حدة.</p>
         </div>
         <button onClick={() => { if (anyDirty && !window.confirm("لديك تغييرات غير محفوظة ستُفقد عند التحديث. متابعة؟")) return; void load(); }} disabled={loading}
-          className="bg-white/5 border border-white/10 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-white/10 transition-colors disabled:opacity-50 text-sm">
+          className="bg-cream-100 border border-cream-300 text-navy-900 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-cream-200 transition-colors disabled:opacity-50 text-sm">
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} aria-hidden />تحديث
         </button>
       </div>
@@ -143,11 +143,11 @@ export default function SettingsPage() {
           {SECTIONS.map(({ key, label, icon: Icon, soon }) => (
             <button key={key} onClick={() => go(key)} aria-current={active === key ? "page" : undefined} data-testid={`nav-${key}`}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-colors text-right whitespace-nowrap ${
-                active === key ? "bg-[#C9A84C]/10 text-[#C9A84C] border border-[#C9A84C]/30" : "text-gray-200 hover:bg-white/5 border border-transparent"}`}>
+                active === key ? "bg-gold-300/30 text-gold-600 border border-cream-300" : "text-ink-600 hover:bg-cream-100 border border-transparent"}`}>
               <Icon className="w-5 h-5 shrink-0" aria-hidden />
               <span className="flex-1">{label}</span>
               {sectionDirty(key) && <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="تغييرات غير محفوظة" aria-label="تغييرات غير محفوظة" />}
-              {soon && <span className="text-[10px] rounded-full border border-white/25 px-2 py-0.5 text-gray-200">قريبًا</span>}
+              {soon && <span className="text-[10px] rounded-full border border-cream-300 px-2 py-0.5 text-ink-600">قريبًا</span>}
             </button>
           ))}
         </nav>

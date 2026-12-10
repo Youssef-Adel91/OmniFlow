@@ -37,21 +37,21 @@ export default function NotificationsSection({ onDirty }: { onDirty?: (d: boolea
   return (
     <div className={cardClass} data-testid="notifications-section">
       <SectionHeader icon={Bell} title="الإشعارات" description="اختر الأحداث التي تُنبَّه بها داخل التطبيق وعبر البريد. هذه تفضيلاتك أنت فقط." />
-      {!emailOk && <p role="status" className="text-sm rounded-xl border border-amber-300/40 bg-amber-500/10 text-amber-100 p-3">البريد الإلكتروني غير مفعّل على المنصة حاليًا، لذا ستصلك الإشعارات داخل التطبيق فقط.</p>}
+      {!emailOk && <p role="status" className="text-sm rounded-xl border border-amber-300/40 bg-amber-500/10 text-warning p-3">البريد الإلكتروني غير مفعّل على المنصة حاليًا، لذا ستصلك الإشعارات داخل التطبيق فقط.</p>}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="text-gray-300"><th className="text-start py-2">الحدث</th><th className="w-24">داخل التطبيق</th><th className="w-24">البريد</th></tr></thead>
+          <thead><tr className="text-ink-600"><th className="text-start py-2">الحدث</th><th className="w-24">داخل التطبيق</th><th className="w-24">البريد</th></tr></thead>
           <tbody>
             {draft.map((r) => (
-              <tr key={r.kind} className="border-t border-white/10 text-gray-100">
-                <td className="py-3 pe-4"><p className="font-semibold">{r.label}</p><p className="text-xs text-gray-300">{r.description}</p></td>
+              <tr key={r.kind} className="border-t border-cream-300 text-navy-900">
+                <td className="py-3 pe-4"><p className="font-semibold">{r.label}</p><p className="text-xs text-ink-600">{r.description}</p></td>
                 <td className="text-center"><input type="checkbox" aria-label={`${r.label} — داخل التطبيق`} checked={r.in_app} onChange={() => toggle(r.kind, "in_app")} className="w-4 h-4" /></td>
                 <td className="text-center"><input type="checkbox" aria-label={`${r.label} — البريد`} checked={r.email} disabled={!emailOk} onChange={() => toggle(r.kind, "email")} className="w-4 h-4 disabled:opacity-40" /></td>
               </tr>))}
           </tbody>
         </table>
       </div>
-      {saving && <Loader2 className="w-4 h-4 animate-spin text-gray-200" aria-label="جارٍ الحفظ" />}
+      {saving && <Loader2 className="w-4 h-4 animate-spin text-ink-600" aria-label="جارٍ الحفظ" />}
       <SaveBar dirty={dirty} saving={saving} error={saveError} savedAt={savedAt} onSave={() => void save()} onReset={() => setDraft(saved ?? [])} />
     </div>
   );

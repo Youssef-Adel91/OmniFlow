@@ -58,9 +58,9 @@ export default function AiSection({ locale, settings, behavior, onSettings, onBe
     <div className="space-y-6">
       <form className={cardClass} onSubmit={(e) => { e.preventDefault(); void persona.submit(); }}>
         <SectionHeader icon={Bot} title="شخصية المساعد" description="نص الشخصية والتعليمات الخاصة يُضافان لبداية كل محادثة جديدة." />
-        <Link href={`/${locale}/knowledge`} className="flex items-center justify-between gap-3 bg-[#C9A84C]/10 border border-[#C9A84C]/30 rounded-xl px-4 py-3 hover:bg-[#C9A84C]/15 transition-colors">
-          <span className="flex items-start gap-2.5 text-sm text-[#E4D5A5] leading-relaxed"><BookOpen className="w-4 h-4 shrink-0 mt-0.5 text-[#C9A84C]" aria-hidden /><span>هنا تحدد <strong>أسلوب</strong> المساعد. أما <strong>معلومات شركتك</strong> (الخدمات، الأسعار، الأسئلة الشائعة) فمكانها صفحة «معلومات شركتك».</span></span>
-          <ArrowLeft className="w-4 h-4 text-[#C9A84C] shrink-0" aria-hidden />
+        <Link href={`/${locale}/knowledge`} className="flex items-center justify-between gap-3 bg-gold-300/30 border border-cream-300 rounded-xl px-4 py-3 hover:bg-gold-500/15 transition-colors">
+          <span className="flex items-start gap-2.5 text-sm text-gold-600 leading-relaxed"><BookOpen className="w-4 h-4 shrink-0 mt-0.5 text-gold-600" aria-hidden /><span>هنا تحدد <strong>أسلوب</strong> المساعد. أما <strong>معلومات شركتك</strong> (الخدمات، الأسعار، الأسئلة الشائعة) فمكانها صفحة «معلومات شركتك».</span></span>
+          <ArrowLeft className="w-4 h-4 text-gold-600 shrink-0" aria-hidden />
         </Link>
         {!pd ? <SectionSkeleton /> : (
           <>
@@ -84,8 +84,8 @@ export default function AiSection({ locale, settings, behavior, onSettings, onBe
               <Field label="اللهجة" htmlFor="ai-dialect"><select id="ai-dialect" value={bd.dialect} onChange={(e) => beh.setDraft({ ...bd, dialect: e.target.value as AiBehavior["dialect"] })} className={inputClass}>{DIALECT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></Field>
               <Field label="لغة الرد" htmlFor="ai-lang"><select id="ai-lang" value={bd.language} onChange={(e) => beh.setDraft({ ...bd, language: e.target.value as AiBehavior["language"] })} className={inputClass}>{LANGUAGE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></Field>
             </div>
-            <fieldset className="space-y-3 rounded-xl border border-white/10 p-4">
-              <legend className="px-2 text-sm font-semibold text-gray-100">قيود المساعد</legend>
+            <fieldset className="space-y-3 rounded-xl border border-cream-300 p-4">
+              <legend className="px-2 text-sm font-semibold text-navy-900">قيود المساعد</legend>
               <Toggle checked={c.no_price_without_inventory} onChange={(v) => setC("no_price_without_inventory", v)} label="لا يذكر سعرًا أو توفّرًا غير موجود في مخزونك" hint="إن لم يجد العقار يقول إنه سيتحقق بدل أن يخترع." />
               <Toggle checked={c.no_legal_or_financial_advice} onChange={(v) => setC("no_legal_or_financial_advice", v)} label="لا يقدّم نصيحة قانونية أو مالية" />
               <Toggle checked={c.no_competitor_mentions} onChange={(v) => setC("no_competitor_mentions", v)} label="لا يذكر المنافسين" />
@@ -106,18 +106,18 @@ export default function AiSection({ locale, settings, behavior, onSettings, onBe
 
       <div className={cardClass} data-testid="bot-test">
         <SectionHeader icon={Send} title="جرّب البوت" description="اسأل المساعد كما لو كنت عميلًا ليرد بشخصيته ومعلومات شركتك الحالية. تجربة داخلية لا تصل لأي عميل ولا تُحفظ، ولا تشمل البحث في العقارات." />
-        <p className="text-xs text-amber-200">تنبيه: التجربة تستخدم الشخصية المحفوظة؛ احفظ تعديلاتك أولًا لترى أثرها.</p>
+        <p className="text-xs text-warning">تنبيه: التجربة تستخدم الشخصية المحفوظة؛ احفظ تعديلاتك أولًا لترى أثرها.</p>
         <div className="flex gap-2">
           <input aria-label="سؤال تجريبي" value={q} maxLength={1000} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void ask()} placeholder="مثال: عندكم فلل في شمال الرياض بميزانية ٣ مليون؟" className={inputClass} />
-          <button onClick={() => void ask()} disabled={asking || !q.trim()} className="px-4 py-2 rounded-lg bg-[#C9A84C] text-[#0A0F1C] font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-2 shrink-0">
+          <button onClick={() => void ask()} disabled={asking || !q.trim()} className="px-4 py-2 rounded-lg bg-gold-500 text-navy-900 font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-2 shrink-0">
             {asking ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Send className="w-4 h-4" aria-hidden />}إرسال
           </button>
         </div>
-        {askError && <p role="alert" className="text-sm text-red-300">{askError}</p>}
+        {askError && <p role="alert" className="text-sm text-danger">{askError}</p>}
         {answer && (
-          <div className="rounded-xl border border-white/10 bg-[#0A0F1C] p-4 space-y-2" aria-live="polite">
-            <p className="text-sm text-gray-100 whitespace-pre-wrap">{answer.reply}</p>
-            <p className="text-xs text-gray-300">{answer.model ? `النموذج: ${answer.model} · ` : ""}{answer.latency_ms.toLocaleString("ar")} م.ث — {answer.note}</p>
+          <div className="rounded-xl border border-cream-300 bg-cream-100 p-4 space-y-2" aria-live="polite">
+            <p className="text-sm text-navy-900 whitespace-pre-wrap">{answer.reply}</p>
+            <p className="text-xs text-ink-600">{answer.model ? `النموذج: ${answer.model} · ` : ""}{answer.latency_ms.toLocaleString("ar")} م.ث — {answer.note}</p>
           </div>
         )}
       </div>

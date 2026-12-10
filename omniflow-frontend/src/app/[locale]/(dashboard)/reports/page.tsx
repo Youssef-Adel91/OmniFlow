@@ -165,29 +165,29 @@ function RevenueChart({
   const totalRevenue = points.reduce((sum, p) => sum + p.total_revenue, 0);
 
   return (
-    <div className="bg-[#111827] border border-white/10 rounded-2xl p-6 shadow-xl">
+    <div className="bg-white border border-cream-300 rounded-2xl p-6 shadow-xl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
-        <h2 className="text-lg font-bold text-white flex items-center gap-2">
-          <TrendingUp className="w-5 h-5 text-[#C9A84C]" />
+        <h2 className="text-lg font-bold text-navy-900 flex items-center gap-2">
+          <TrendingUp className="w-5 h-5 text-gold-600" />
           {PERIOD_OPTIONS.find((o) => o.value === period)?.title}
         </h2>
-        <div role="tablist" aria-label="الفترة" className="inline-flex rounded-lg border border-white/10 overflow-hidden text-xs">
+        <div role="tablist" aria-label="الفترة" className="inline-flex rounded-lg border border-cream-300 overflow-hidden text-xs">
           {PERIOD_OPTIONS.map((o) => (
             <button
               key={o.value}
               role="tab"
               aria-selected={period === o.value}
               onClick={() => onPeriodChange(o.value)}
-              className={`px-3 py-1.5 transition-colors ${period === o.value ? "bg-[#C9A84C]/20 text-[#E0C46A] font-semibold" : "text-gray-400 hover:bg-white/5"}`}
+              className={`px-3 py-1.5 transition-colors ${period === o.value ? "bg-gold-300/30 text-[#A8873F] font-semibold" : "text-ink-600 hover:bg-cream-100"}`}
             >
               {o.label}
             </button>
           ))}
         </div>
         {!loading && !error && points.length > 0 && (
-          <span className="text-sm text-gray-400">
+          <span className="text-sm text-ink-600">
             الإجمالي:{" "}
-            <span className="text-[#C9A84C] font-bold">
+            <span className="text-gold-600 font-bold">
               {formatPrice(totalRevenue)}
             </span>
           </span>
@@ -199,21 +199,21 @@ function RevenueChart({
           {Array.from({ length: 6 }).map((_, i) => (
             <div
               key={i}
-              className="flex-1 rounded-t-lg bg-white/5 animate-pulse"
+              className="flex-1 rounded-t-lg bg-cream-100 animate-pulse"
               style={{ height: `${30 + ((i * 17) % 60)}%` }}
             />
           ))}
         </div>
       ) : error ? (
         <div className="h-52 flex flex-col items-center justify-center text-center">
-          <AlertTriangle className="w-8 h-8 text-gray-600 mb-2" />
-          <p className="text-sm text-gray-400">{error}</p>
+          <AlertTriangle className="w-8 h-8 text-ink-600 mb-2" />
+          <p className="text-sm text-ink-600">{error}</p>
         </div>
       ) : points.length === 0 ? (
         <div className="h-52 flex flex-col items-center justify-center text-center">
-          <BarChart3 className="w-10 h-10 text-gray-600 mb-3" />
-          <p className="text-sm text-gray-400">لا توجد إيرادات مسجّلة بعد.</p>
-          <p className="text-xs text-gray-400 mt-1">
+          <BarChart3 className="w-10 h-10 text-ink-600 mb-3" />
+          <p className="text-sm text-ink-600">لا توجد إيرادات مسجّلة بعد.</p>
+          <p className="text-xs text-ink-600 mt-1">
             سيظهر الرسم البياني بمجرد بيع أول تقرير مدفوع.
           </p>
         </div>
@@ -229,14 +229,14 @@ function RevenueChart({
                   point.total_revenue,
                 )} (${point.count} تقرير)`}
               >
-                <span className="text-[10px] text-gray-400 mb-1 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity">
+                <span className="text-[10px] text-ink-600 mb-1 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity">
                   {compactNumber(point.total_revenue)}
                 </span>
                 <div
-                  className="w-full rounded-t-lg bg-gradient-to-t from-[#C9A84C]/40 to-[#C9A84C] transition-all duration-300 hover:from-[#C9A84C]/60 hover:to-[#E0C46A]"
+                  className="w-full rounded-t-lg bg-gradient-to-t from-[#C9A84C]/40 to-[#C9A84C] transition-all duration-300 hover:from-[#C9A84C]/60 hover:to-[#A8873F]"
                   style={{ height: `${heightPct}%` }}
                 />
-                <span className="text-[10px] text-gray-400 mt-2 whitespace-nowrap truncate max-w-full">
+                <span className="text-[10px] text-ink-600 mt-2 whitespace-nowrap truncate max-w-full">
                   {formatMonthLabel(point.month)}
                 </span>
               </div>
@@ -246,22 +246,22 @@ function RevenueChart({
       )}
 
       {!loading && !error && byType.length > 0 && (
-        <div className="mt-6 pt-5 border-t border-white/10">
-          <h3 className="text-sm font-semibold text-white mb-3">الإيراد حسب نوع التقرير</h3>
+        <div className="mt-6 pt-5 border-t border-cream-300">
+          <h3 className="text-sm font-semibold text-navy-900 mb-3">الإيراد حسب نوع التقرير</h3>
           <ul className="space-y-2.5">
             {byType.map((t) => {
               const top = Math.max(1, ...byType.map((x) => x.total_revenue));
               return (
                 <li key={t.report_type} className="text-xs">
-                  <div className="flex justify-between text-gray-300 mb-1">
+                  <div className="flex justify-between text-ink-600 mb-1">
                     <span>{REPORT_TYPE_LABELS[t.report_type] ?? t.report_type}</span>
                     <span>
-                      <strong className="text-[#E0C46A]">{formatPrice(t.total_revenue)}</strong>
-                      <span className="text-gray-400 ms-2">({t.count} تقرير)</span>
+                      <strong className="text-[#A8873F]">{formatPrice(t.total_revenue)}</strong>
+                      <span className="text-ink-600 ms-2">({t.count} تقرير)</span>
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-white/5">
-                    <div className="h-full rounded-full bg-[#C9A84C]" style={{ width: `${Math.max(3, (t.total_revenue / top) * 100)}%` }} />
+                  <div className="h-2 rounded-full bg-cream-100">
+                    <div className="h-full rounded-full bg-gold-500" style={{ width: `${Math.max(3, (t.total_revenue / top) * 100)}%` }} />
                   </div>
                 </li>
               );
@@ -289,18 +289,18 @@ function KpiCard({
   accent?: string;
 }) {
   return (
-    <div className="bg-[#111827] border border-white/10 rounded-2xl p-6 hover:border-white/20 transition-colors">
+    <div className="bg-white border border-cream-300 rounded-2xl p-6 hover:border-cream-300 transition-colors">
       <div
         className="w-10 h-10 rounded-lg flex items-center justify-center mb-4"
         style={{ background: `${accent}1A` }}
       >
         <Icon className="w-5 h-5" style={{ color: accent }} />
       </div>
-      <h3 className="text-gray-400 font-medium mb-1">{label}</h3>
+      <h3 className="text-ink-600 font-medium mb-1">{label}</h3>
       {loading ? (
-        <div className="h-8 w-24 rounded bg-white/5 animate-pulse" />
+        <div className="h-8 w-24 rounded bg-cream-100 animate-pulse" />
       ) : (
-        <span className="text-3xl font-bold text-white">{value}</span>
+        <span className="text-3xl font-bold text-navy-900">{value}</span>
       )}
     </div>
   );
@@ -511,11 +511,11 @@ export default function ReportsPage() {
     <div className="space-y-8" dir="rtl">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-            <BarChart3 className="w-8 h-8 text-[#C9A84C]" />
+          <h1 className="text-3xl font-bold text-navy-900 flex items-center gap-3">
+            <BarChart3 className="w-8 h-8 text-gold-600" />
             التقارير المدفوعة
           </h1>
-          <p className="text-gray-400 mt-2 text-sm">
+          <p className="text-ink-600 mt-2 text-sm">
             التقارير العقارية التي تم إنشاؤها وبيعها لعملائك.
           </p>
         </div>
@@ -523,7 +523,7 @@ export default function ReportsPage() {
           <button
             onClick={() => void handleExportCsv()}
             disabled={exporting}
-            className="bg-[#C9A84C]/15 border border-[#C9A84C]/40 text-[#C9A84C] px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-[#C9A84C]/25 transition-colors disabled:opacity-50 font-semibold"
+            className="bg-gold-500/15 border border-gold-500 text-gold-600 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-gold-500/25 transition-colors disabled:opacity-50 font-semibold"
           >
             {exporting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -535,7 +535,7 @@ export default function ReportsPage() {
           <button
             onClick={() => void load()}
             disabled={loading}
-            className="bg-white/5 border border-white/10 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-white/10 transition-colors disabled:opacity-50"
+            className="bg-cream-100 border border-cream-300 text-navy-900 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-cream-200 transition-colors disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             تحديث
@@ -578,9 +578,9 @@ export default function ReportsPage() {
       />
 
       {/* Filters */}
-      <div className="flex items-end gap-4 flex-wrap bg-[#111827] border border-white/10 rounded-2xl p-4">
+      <div className="flex items-end gap-4 flex-wrap bg-white border border-cream-300 rounded-2xl p-4">
         <div className="min-w-[220px] flex-1">
-          <label htmlFor="reports-search" className="block text-xs text-gray-400 mb-1.5">بحث</label>
+          <label htmlFor="reports-search" className="block text-xs text-ink-600 mb-1.5">بحث</label>
           <input
             id="reports-search"
             type="search"
@@ -588,19 +588,19 @@ export default function ReportsPage() {
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="اسم العميل أو رقمه أو مرجع الدفع"
             maxLength={100}
-            className="w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-2 px-4 text-white text-sm placeholder:text-gray-400 focus:outline-none focus:border-[#C9A84C]/50"
+            className="w-full bg-cream-100 border border-cream-300 rounded-lg py-2 px-4 text-navy-900 text-sm placeholder:text-ink-600 focus:outline-none focus:border-gold-500/50"
           />
         </div>
 
         <div>
-          <label className="block text-xs text-gray-400 mb-1.5">نوع التقرير</label>
+          <label className="block text-xs text-ink-600 mb-1.5">نوع التقرير</label>
           <Select
             value={typeFilter}
             onChange={(e) => {
               setTypeFilter(e.target.value);
               setPage(1);
             }}
-            className="bg-[#0A0F1C] border border-white/10 rounded-lg py-2 px-4 text-white text-sm focus:outline-none focus:border-[#C9A84C]/50"
+            className="bg-cream-100 border border-cream-300 rounded-lg py-2 px-4 text-navy-900 text-sm focus:outline-none focus:border-gold-500/50"
           >
             <option value="">كل الأنواع</option>
             {reportTypes.map(([value, label]) => (
@@ -612,7 +612,7 @@ export default function ReportsPage() {
         </div>
 
         <div>
-          <label className="text-xs text-gray-400 mb-1.5 flex items-center gap-1">
+          <label className="text-xs text-ink-600 mb-1.5 flex items-center gap-1">
             <Calendar className="w-3 h-3" /> من تاريخ
           </label>
           <input
@@ -624,12 +624,12 @@ export default function ReportsPage() {
               setPage(1);
             }}
             dir="ltr"
-            className="bg-[#0A0F1C] border border-white/10 rounded-lg py-2 px-4 text-white text-sm focus:outline-none focus:border-[#C9A84C]/50"
+            className="bg-cream-100 border border-cream-300 rounded-lg py-2 px-4 text-navy-900 text-sm focus:outline-none focus:border-gold-500/50"
           />
         </div>
 
         <div>
-          <label className="text-xs text-gray-400 mb-1.5 flex items-center gap-1">
+          <label className="text-xs text-ink-600 mb-1.5 flex items-center gap-1">
             <Calendar className="w-3 h-3" /> إلى تاريخ
           </label>
           <input
@@ -641,7 +641,7 @@ export default function ReportsPage() {
               setPage(1);
             }}
             dir="ltr"
-            className="bg-[#0A0F1C] border border-white/10 rounded-lg py-2 px-4 text-white text-sm focus:outline-none focus:border-[#C9A84C]/50"
+            className="bg-cream-100 border border-cream-300 rounded-lg py-2 px-4 text-navy-900 text-sm focus:outline-none focus:border-gold-500/50"
           />
         </div>
 
@@ -655,7 +655,7 @@ export default function ReportsPage() {
               setSearch("");
               setPage(1);
             }}
-            className="text-xs text-gray-400 hover:text-white transition-colors flex items-center gap-1 py-2.5"
+            className="text-xs text-ink-600 hover:text-navy-900 transition-colors flex items-center gap-1 py-2.5"
           >
             <XCircle className="w-3.5 h-3.5" />
             مسح الفلاتر
@@ -665,7 +665,7 @@ export default function ReportsPage() {
 
       {/* Export feedback */}
       {exportError && (
-        <p role="alert" className="text-sm text-red-400 flex items-center gap-1.5">
+        <p role="alert" className="text-sm text-danger flex items-center gap-1.5">
           <AlertTriangle className="w-4 h-4" /> {exportError}
         </p>
       )}
@@ -674,7 +674,7 @@ export default function ReportsPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 bg-red-500/10 border border-red-500/40 text-red-300 rounded-xl px-4 py-3 text-sm"
+          className="flex items-center justify-between gap-3 bg-red-500/10 border border-red-500/40 text-danger rounded-xl px-4 py-3 text-sm"
         >
           <span className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
@@ -691,11 +691,11 @@ export default function ReportsPage() {
       )}
 
       {/* Reports table */}
-      <div className="bg-[#111827] border border-white/5 rounded-2xl overflow-hidden shadow-xl">
+      <div className="bg-white border border-cream-300 rounded-2xl overflow-hidden shadow-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-right">
             <thead>
-              <tr className="border-b border-white/10 bg-white/5 text-gray-400 text-sm">
+              <tr className="border-b border-cream-300 bg-cream-100 text-ink-600 text-sm">
                 <th className="py-4 px-6 font-medium">نوع التقرير</th>
                 <th className="py-4 px-6 font-medium">العميل</th>
                 <th className="py-4 px-6 font-medium">الحالة</th>
@@ -707,10 +707,10 @@ export default function ReportsPage() {
             <tbody>
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="border-b border-white/5">
+                  <tr key={i} className="border-b border-cream-300">
                     {Array.from({ length: 6 }).map((__, j) => (
                       <td key={j} className="py-4 px-6">
-                        <div className="h-4 w-24 rounded bg-white/5 animate-pulse" />
+                        <div className="h-4 w-24 rounded bg-cream-100 animate-pulse" />
                       </td>
                     ))}
                   </tr>
@@ -718,11 +718,11 @@ export default function ReportsPage() {
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-20 px-6">
-                    <FileText className="w-12 h-12 text-gray-600 mx-auto mb-4" />
-                    <h3 className="text-lg font-semibold text-gray-200 mb-1">
+                    <FileText className="w-12 h-12 text-ink-600 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-ink-600 mb-1">
                       لا توجد تقارير بعد
                     </h3>
-                    <p className="text-sm text-gray-400">
+                    <p className="text-sm text-ink-600">
                       ستظهر التقارير هنا بمجرد أن يطلب أحد عملائك تقريراً مدفوعاً.
                     </p>
                   </td>
@@ -737,19 +737,19 @@ export default function ReportsPage() {
                   return (
                     <tr
                       key={report.id}
-                      className="border-b border-white/5 hover:bg-white/[0.02] transition-colors"
+                      className="border-b border-cream-300 hover:bg-white/[0.02] transition-colors"
                     >
                       <td className="py-4 px-6">
-                        <span className="font-semibold text-gray-100">
+                        <span className="font-semibold text-navy-900">
                           {REPORT_TYPE_LABELS[report.report_type] ?? report.report_type}
                         </span>
                         {report.title && (
-                          <span className="block text-xs text-gray-400 mt-0.5 truncate max-w-[220px]">
+                          <span className="block text-xs text-ink-600 mt-0.5 truncate max-w-[220px]">
                             {report.title}
                           </span>
                         )}
                       </td>
-                      <td className="py-4 px-6 text-gray-300 text-sm">
+                      <td className="py-4 px-6 text-ink-600 text-sm">
                         {report.customer_name ?? report.customer_id ?? "—"}
                       </td>
                       <td className="py-4 px-6">
@@ -764,10 +764,10 @@ export default function ReportsPage() {
                           {statusMeta.ar}
                         </span>
                       </td>
-                      <td className="py-4 px-6 text-[#C9A84C] font-bold">
+                      <td className="py-4 px-6 text-gold-600 font-bold">
                         {formatPrice(report.price, report.currency ?? "SAR")}
                       </td>
-                      <td className="py-4 px-6 text-gray-400 text-sm">
+                      <td className="py-4 px-6 text-ink-600 text-sm">
                         {formatDate(report.created_at)}
                       </td>
                       <td className="py-4 px-6 text-center">
@@ -775,7 +775,7 @@ export default function ReportsPage() {
                           onClick={() => void handleDownload(report)}
                           disabled={downloadingId === report.id}
                           aria-label="تحميل التقرير"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C9A84C]/15 border border-[#C9A84C]/40 text-[#C9A84C] text-xs font-semibold hover:bg-[#C9A84C]/25 transition-colors disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold-500/15 border border-gold-500 text-gold-600 text-xs font-semibold hover:bg-gold-500/25 transition-colors disabled:opacity-50"
                         >
                           {downloadingId === report.id ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -795,7 +795,7 @@ export default function ReportsPage() {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="p-4 border-t border-white/5 flex items-center justify-between text-sm text-gray-400">
+          <div className="p-4 border-t border-cream-300 flex items-center justify-between text-sm text-ink-600">
             <span>
               صفحة {page} من {totalPages}
             </span>
@@ -803,14 +803,14 @@ export default function ReportsPage() {
               <button
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page <= 1 || loading}
-                className="px-3 py-1 bg-white/5 rounded hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-3 py-1 bg-cream-100 rounded hover:bg-cream-200 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 السابق
               </button>
               <button
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages || loading}
-                className="px-3 py-1 bg-white/5 rounded hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-3 py-1 bg-cream-100 rounded hover:bg-cream-200 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 التالي
               </button>

@@ -110,7 +110,7 @@ class CustomerDeletionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_wrong_signature_or_secret_erases_nothing_and_stores_no_request(self):
         async with client_for(create_app()) as c:
-            for bad in (self.request(tamper_sig=True), self.request(secret="not-the-app-secret")):
+            for bad in (self.request(tamper_sig=True), self.request(secret="not-the-app-secret")):   # pragma: allowlist secret
                 self.assertEqual((await c.post(NEW, data=bad)).status_code, 400)
         for key in ("by_key", "by_channel", "bystander"):
             cust, texts = await self.state(key)

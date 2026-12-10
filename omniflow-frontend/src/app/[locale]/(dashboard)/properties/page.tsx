@@ -45,18 +45,18 @@ import { Select } from "@/components/ui/Select";
 // ══════════════════════════════════════════════════════════════════════════════
 // Colour palette
 // ══════════════════════════════════════════════════════════════════════════════
-const NAVY     = "#0B1121";
-const NAVY_800 = "#0D1526";
-const NAVY_700 = "#111827";
-const NAVY_600 = "#1A2540";
-const NAVY_500 = "#243058";
-const GOLD     = "#C9A84C";
-const GOLD_DIM = "#A07C30";
-const TEXT     = "#E2E8F0";
-const TEXT_DIM = "#8B8FA8";
-const BORDER   = "rgba(201, 168, 76, 0.18)";
-const RED      = "#E05252";
-const GREEN    = "#4CAF50";
+const NAVY     = "#FBF8F1";
+const NAVY_800 = "#FFFFFF";
+const NAVY_700 = "#FFFFFF";
+const NAVY_600 = "#F4EEDF";
+const NAVY_500 = "#E9DFC6";
+const GOLD     = "#C9A961";
+const GOLD_DIM = "#A8873F";
+const TEXT     = "#0F172A";
+const TEXT_DIM = "#475569";
+const BORDER   = "#E9DFC6";
+const RED      = "#DC2626";
+const GREEN    = "#16A34A";
 
 // ══════════════════════════════════════════════════════════════════════════════
 // Sub-components
@@ -602,7 +602,7 @@ export default function PropertiesPage() {
 
       {selected.size > 0 && (
         <div role="region" aria-label="إجراءات جماعية" style={{ ...styles.filterBar, borderColor: GOLD }}>
-          <strong style={{ color: GOLD }}>{selectionCount.toLocaleString("ar")} محدد{allMatching ? " (كل المطابق للفلتر)" : ""}</strong>
+          <strong style={{ color: GOLD_DIM }}>{selectionCount.toLocaleString("ar")} محدد{allMatching ? " (كل المطابق للفلتر)" : ""}</strong>
           {canSelectAllMatching && (
             data!.total <= MATCH_CAP ? (
               <button id="select-all-matching" onClick={() => setAllMatching(true)} style={btnGhost}>
@@ -683,7 +683,7 @@ export default function PropertiesPage() {
 
                     {/* Price */}
                     <td style={styles.td}>
-                      <span style={{ color: GOLD, fontWeight: 700, fontSize: "15px", fontVariantNumeric: "tabular-nums" }}>
+                      <span style={{ color: GOLD_DIM, fontWeight: 700, fontSize: "15px", fontVariantNumeric: "tabular-nums" }}>
                         {formatPrice(listing.price)}
                       </span>
                     </td>
@@ -854,7 +854,7 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     fontSize: "26px",
     fontWeight: 800,
-    background: `linear-gradient(135deg, ${GOLD}, #F0D080)`,
+    background: `linear-gradient(135deg, ${GOLD}, #E2C97E)`,
     WebkitBackgroundClip: "text",
     WebkitTextFillColor: "transparent",
     backgroundClip: "text",
@@ -917,7 +917,7 @@ const styles: Record<string, React.CSSProperties> = {
     textAlign: "right" as const,
     fontSize: "12px",
     fontWeight: 600,
-    color: GOLD,
+    color: GOLD_DIM,
     letterSpacing: "0.08em",
     textTransform: "uppercase" as const,
     borderBottom: `1px solid ${BORDER}`,
@@ -947,7 +947,7 @@ const btnGold: React.CSSProperties = {
   border: "none",
   borderRadius: "12px",
   padding: "10px 22px",
-  color: NAVY,
+  color: "#0F172A",
   fontSize: "14px",
   fontWeight: 700,
   cursor: "pointer",
@@ -986,7 +986,7 @@ const btnActionEdit: React.CSSProperties = {
   border: `1px solid ${GOLD}40`,
   borderRadius: "8px",
   padding: "6px 14px",
-  color: GOLD,
+  color: GOLD_DIM,
   fontSize: "12px",
   fontWeight: 600,
   cursor: "pointer",

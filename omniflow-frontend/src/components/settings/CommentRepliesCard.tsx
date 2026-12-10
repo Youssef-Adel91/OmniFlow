@@ -46,20 +46,20 @@ export default function CommentRepliesCard({ onDirty = () => undefined }: { onDi
   const off = !v.enabled;
 
   return (
-    <section aria-label="الرد على التعليقات" className="rounded-xl border border-white/10 p-5 space-y-5" data-testid="comment-replies">
+    <section aria-label="الرد على التعليقات" className="rounded-xl border border-cream-300 p-5 space-y-5" data-testid="comment-replies">
       <div>
-        <h3 className="font-bold text-white flex items-center gap-2"><MessageCircle className="w-4 h-4 text-[#C9A84C]" aria-hidden />الرد على التعليقات (فيسبوك وإنستجرام)</h3>
-        <p className="text-xs text-gray-300 mt-2 leading-relaxed">يردّ المساعد على التعليقات الرئيسية على منشوراتك. لا يردّ على تعليقات صفحتك نفسها ولا على الردود داخل الخيط، ولا يكرر الرد على التعليق نفسه.</p>
+        <h3 className="font-bold text-navy-900 flex items-center gap-2"><MessageCircle className="w-4 h-4 text-gold-600" aria-hidden />الرد على التعليقات (فيسبوك وإنستجرام)</h3>
+        <p className="text-xs text-ink-600 mt-2 leading-relaxed">يردّ المساعد على التعليقات الرئيسية على منشوراتك. لا يردّ على تعليقات صفحتك نفسها ولا على الردود داخل الخيط، ولا يكرر الرد على التعليق نفسه.</p>
       </div>
 
       <Toggle checked={v.enabled} onChange={(enabled) => set({ enabled })} label="تفعيل الرد على التعليقات" />
 
       <fieldset disabled={off} className="space-y-2 disabled:opacity-60">
-        <legend className="text-sm text-gray-200 mb-1">طريقة الرد</legend>
+        <legend className="text-sm text-ink-600 mb-1">طريقة الرد</legend>
         {MODES.map((m) => (
-          <label key={m.value} className="flex items-start gap-2 text-sm text-gray-100">
+          <label key={m.value} className="flex items-start gap-2 text-sm text-navy-900">
             <input type="radio" name="comment-mode" className="mt-1" checked={v.mode === m.value} onChange={() => set({ mode: m.value })} />
-            <span>{m.label}<span className="block text-xs text-gray-300">{m.hint}</span></span>
+            <span>{m.label}<span className="block text-xs text-ink-600">{m.hint}</span></span>
           </label>
         ))}
       </fieldset>

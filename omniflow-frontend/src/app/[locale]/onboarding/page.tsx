@@ -465,13 +465,12 @@ export default function OnboardingPage() {
 
         {/* ── اربط قنواتك (skippable) ───────────────────────────────────────── */}
         <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
-          {/* dark card: <ConnectChannels> is still the dark-theme component (restyled with the dashboard in PR 3/4) */}
-          <div className="bg-navy-800 border border-navy-700 text-white rounded-[28px] p-6 md:p-8 space-y-5" data-testid="onboarding-channels">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-400 text-sm">
+          <div className="bg-white border border-cream-300 rounded-[28px] p-6 md:p-8 space-y-5" data-testid="onboarding-channels">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-600 text-sm">
               <PlugZap className="w-4 h-4" aria-hidden />
               <span>اربط قنواتك</span>
             </div>
-            <p className="text-white/80 text-sm">{COPY.sectionHint} {COPY.skipHint}</p>
+            <p className="text-ink-600 text-sm">{COPY.sectionHint} {COPY.skipHint}</p>
             <ConnectChannels locale={params.locale} variant="onboarding" onChange={(o) => setAnyChannelConnected(o.any_connected)} />
           </div>
 

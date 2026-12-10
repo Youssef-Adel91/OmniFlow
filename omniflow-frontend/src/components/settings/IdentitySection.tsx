@@ -63,18 +63,18 @@ export default function IdentitySection({ settings, identity, currencies, onSett
       <div className={cardClass}>
         <SectionHeader icon={ImageIcon} title="الشعار" description="يظهر في التقارير والواجهات المرسلة للعملاء. PNG أو JPEG أو WebP أو SVG حتى 5 ميجابايت." />
         <div className="flex flex-col sm:flex-row items-center gap-5">
-          {shown ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={shown} alt="شعار الشركة" className="w-32 h-32 object-contain rounded-2xl border border-white/10 bg-white/5 p-2" />
-            : <div className="w-32 h-32 rounded-2xl border border-dashed border-white/20 flex items-center justify-center text-xs text-gray-300">لا يوجد شعار</div>}
+          {shown ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={shown} alt="شعار الشركة" className="w-32 h-32 object-contain rounded-2xl border border-cream-300 bg-cream-100 p-2" />
+            : <div className="w-32 h-32 rounded-2xl border border-dashed border-cream-300 flex items-center justify-center text-xs text-ink-600">لا يوجد شعار</div>}
           <div className="space-y-2">
             <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" aria-label="اختيار ملف الشعار" onChange={(e) => pick(e.target.files?.[0])} />
             <div className="flex gap-2">
-              <button type="button" onClick={() => fileRef.current?.click()} className="px-3 py-2 text-sm rounded-lg border border-white/20 hover:bg-white/10">اختيار صورة</button>
-              <button type="button" onClick={() => void upload()} disabled={!file || uploading} className="px-3 py-2 text-sm rounded-lg bg-[#C9A84C] text-[#0A0F1C] font-semibold disabled:opacity-50 flex items-center gap-2">
+              <button type="button" onClick={() => fileRef.current?.click()} className="px-3 py-2 text-sm rounded-lg border border-cream-300 hover:bg-cream-200">اختيار صورة</button>
+              <button type="button" onClick={() => void upload()} disabled={!file || uploading} className="px-3 py-2 text-sm rounded-lg bg-gold-500 text-navy-900 font-semibold disabled:opacity-50 flex items-center gap-2">
                 {uploading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Upload className="w-4 h-4" aria-hidden />}رفع الشعار
               </button>
             </div>
-            {logoError && <p role="alert" className="text-sm text-red-300">{logoError}</p>}
-            {logoOk && <p role="status" className="text-sm text-emerald-300">تم رفع الشعار.</p>}
+            {logoError && <p role="alert" className="text-sm text-danger">{logoError}</p>}
+            {logoOk && <p role="status" className="text-sm text-success">تم رفع الشعار.</p>}
           </div>
         </div>
       </div>

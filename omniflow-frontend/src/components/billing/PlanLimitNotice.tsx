@@ -18,11 +18,11 @@ export function PlanLimitNotice({ locale }: { locale: string }) {
 
   if (!detail) return null;
   return (
-    <div role="alert" dir="rtl" data-testid="plan-limit-notice" className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+    <div role="alert" dir="rtl" data-testid="plan-limit-notice" className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300/50 bg-amber-500/10 px-4 py-3 text-sm text-warning">
       <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
       <span className="flex-1 min-w-[12rem]">{detail.message ?? "وصلت إلى حد باقتك الحالية."}</span>
       <Link href={`/${locale}/settings#billing`} className="font-bold underline underline-offset-4">ترقية الباقة</Link>
-      <button type="button" onClick={() => setDetail(null)} aria-label="إغلاق التنبيه" className="p-1 hover:bg-white/10 rounded"><X className="w-4 h-4" aria-hidden /></button>
+      <button type="button" onClick={() => setDetail(null)} aria-label="إغلاق التنبيه" className="p-1 hover:bg-cream-200 rounded"><X className="w-4 h-4" aria-hidden /></button>
     </div>
   );
 }

@@ -46,24 +46,24 @@ export default function HoursHandoffSection({ hours, handoff, onSaved, onDirtyHo
                 {DAY_KEYS.map((day) => {
                   const rows = hd.days[day] ?? [];
                   return (
-                    <div key={day} className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 px-3 py-2" data-testid={`day-${day}`}>
-                      <span className="w-20 text-sm text-gray-100">{DAY_LABELS[day]}</span>
-                      {rows.length === 0 && <span className="text-sm text-gray-300">مغلق</span>}
+                    <div key={day} className="flex flex-wrap items-center gap-3 rounded-lg border border-cream-300 px-3 py-2" data-testid={`day-${day}`}>
+                      <span className="w-20 text-sm text-navy-900">{DAY_LABELS[day]}</span>
+                      {rows.length === 0 && <span className="text-sm text-ink-600">مغلق</span>}
                       {rows.map(([s, e], i) => (
                         <span key={i} className="flex items-center gap-1.5">
                           <input type="time" aria-label={`${DAY_LABELS[day]} من`} value={s} dir="ltr" className={`${inputClass} w-28`} onChange={(ev) => setDay(day, rows.map((r, j) => (j === i ? [ev.target.value, r[1]] : r)) as [string, string][])} />
-                          <span className="text-gray-300">–</span>
+                          <span className="text-ink-600">–</span>
                           <input type="time" aria-label={`${DAY_LABELS[day]} إلى`} value={e} dir="ltr" className={`${inputClass} w-28`} onChange={(ev) => setDay(day, rows.map((r, j) => (j === i ? [r[0], ev.target.value] : r)) as [string, string][])} />
-                          <button type="button" aria-label={`حذف فترة ${DAY_LABELS[day]}`} onClick={() => setDay(day, rows.filter((_, j) => j !== i))} className="p-1.5 rounded hover:bg-white/10 text-gray-200"><Trash2 className="w-4 h-4" aria-hidden /></button>
+                          <button type="button" aria-label={`حذف فترة ${DAY_LABELS[day]}`} onClick={() => setDay(day, rows.filter((_, j) => j !== i))} className="p-1.5 rounded hover:bg-cream-200 text-ink-600"><Trash2 className="w-4 h-4" aria-hidden /></button>
                         </span>
                       ))}
-                      {rows.length < 4 && <button type="button" onClick={() => setDay(day, [...rows, rows.length ? ["16:00", "20:00"] : ["09:00", "17:00"]])} className="ms-auto text-xs text-[#C9A84C] flex items-center gap-1 hover:underline"><Plus className="w-3.5 h-3.5" aria-hidden />فترة</button>}
+                      {rows.length < 4 && <button type="button" onClick={() => setDay(day, [...rows, rows.length ? ["16:00", "20:00"] : ["09:00", "17:00"]])} className="ms-auto text-xs text-gold-600 flex items-center gap-1 hover:underline"><Plus className="w-3.5 h-3.5" aria-hidden />فترة</button>}
                     </div>
                   );
                 })}
               </div>
-              <p className="text-xs text-gray-300" data-testid="hours-summary">{summarizeHours(hd)}</p>
-              {hoursErrors.length > 0 && <ul role="alert" className="list-disc ps-5 text-sm text-red-300">{hoursErrors.map((e) => <li key={e}>{e}</li>)}</ul>}
+              <p className="text-xs text-ink-600" data-testid="hours-summary">{summarizeHours(hd)}</p>
+              {hoursErrors.length > 0 && <ul role="alert" className="list-disc ps-5 text-sm text-danger">{hoursErrors.map((e) => <li key={e}>{e}</li>)}</ul>}
               <Field label="رسالة خارج أوقات الدوام" htmlFor="hours-msg" hint={<>تُرسل للعميل عند تحويله لموظف خارج الدوام. استخدم <code dir="ltr">{"{next_open}"}</code> لعبارة موعد الفتح القادم (مثال: «غدًا الساعة 09:00»).</>}>
                 <textarea id="hours-msg" rows={3} maxLength={1000} value={hd.out_of_hours_message} onChange={(e) => h.setDraft({ ...hd, out_of_hours_message: e.target.value })} className={inputClass} />
               </Field>
@@ -82,7 +82,7 @@ export default function HoursHandoffSection({ hours, handoff, onSaved, onDirtyHo
             <fieldset disabled={!fd.auto_escalate} className="space-y-5 disabled:opacity-60">
               <Field label="عبارات طلب موظف (كلمة أو عبارة في كل سطر)" htmlFor="handoff-kw" hint="إذا تضمنت رسالة العميل إحدى هذه العبارات كاملةً (كلمات كاملة، لا جزء من كلمة) يُحوَّل لموظف فورًا. اترك القائمة ضيقة وواضحة حتى لا تُحوَّل أسئلة عادية.">
                 <textarea id="handoff-kw" rows={5} value={fd.keywords.join("\n")} onChange={(e) => f.setDraft({ ...fd, keywords: parseKeywords(e.target.value) })} className={inputClass} />
-                <span className="text-xs text-gray-300">{fd.keywords.length} / 30</span>
+                <span className="text-xs text-ink-600">{fd.keywords.length} / 30</span>
               </Field>
               <Toggle checked={fd.on_low_confidence} onChange={(v) => f.setDraft({ ...fd, on_low_confidence: v })} label="تحويل عند ضعف ثقة المساعد" hint="عندما لا يفهم المساعد الطلب بثقة كافية يُحوَّل لموظف بدل أن يخمّن." />
               <Toggle checked={fd.round_robin} onChange={(v) => f.setDraft({ ...fd, round_robin: v })} label="توزيع المحادثات على الموظفين (Round-robin)" hint="تُسنَد المحادثة المحوّلة لأقل الموظفين النشطين انشغالًا؛ وإن لم يوجد موظفون فللمدير." />

@@ -70,10 +70,10 @@ export function WhatsappEmbeddedSignup({ onConnected, label = "ربط واتسا
   };
   return (
     <div className="space-y-2">
-      <button type="button" onClick={() => void start()} disabled={busy} className="px-3 py-1.5 text-xs rounded-lg bg-[#C9A84C] text-[#0A0F1C] font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5">
+      <button type="button" onClick={() => void start()} disabled={busy} className="px-3 py-1.5 text-xs rounded-lg bg-gold-500 text-navy-900 font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5">
         {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : <MessageSquare className="w-3.5 h-3.5" aria-hidden />}{label}
       </button>
-      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
     </div>
   );
 }

@@ -13,4 +13,4 @@ export function formatTicketDate(iso: string | null | undefined): string {
 }
 
 export const fieldClass =
-  "w-full bg-[#0A0F1C] border border-white/15 rounded-lg py-2.5 px-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-[#C9A84C]/60";
+  "w-full bg-white border border-cream-300 rounded-lg py-2.5 px-3 text-sm text-navy-900 placeholder-ink-400 focus:outline-none focus:border-gold-500";

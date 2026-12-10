@@ -35,8 +35,8 @@ import {
 function FieldSkeleton() {
   return (
     <div className="space-y-2">
-      <div className="h-4 w-28 rounded bg-white/5 animate-pulse" />
-      <div className="h-12 w-full rounded-lg bg-white/5 animate-pulse" />
+      <div className="h-4 w-28 rounded bg-cream-100 animate-pulse" />
+      <div className="h-12 w-full rounded-lg bg-cream-100 animate-pulse" />
     </div>
   );
 }
@@ -119,26 +119,26 @@ export default function ProfilePage() {
     : "—";
 
   const inputClass =
-    "w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 pr-12 pl-4 text-white focus:outline-none focus:border-[#C9A84C]/50";
+    "w-full bg-cream-100 border border-cream-300 rounded-lg py-3 pr-12 pl-4 text-navy-900 focus:outline-none focus:border-gold-500/50";
   const readOnlyClass =
-    "w-full bg-[#0A0F1C] border border-white/10 rounded-lg py-3 pr-12 pl-4 text-gray-400 focus:outline-none cursor-not-allowed";
+    "w-full bg-cream-100 border border-cream-300 rounded-lg py-3 pr-12 pl-4 text-ink-600 focus:outline-none cursor-not-allowed";
 
   return (
     <div className="space-y-8 max-w-4xl" dir="rtl">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-            <User className="w-8 h-8 text-[#C9A84C]" />
+          <h1 className="text-3xl font-bold text-navy-900 flex items-center gap-3">
+            <User className="w-8 h-8 text-gold-600" />
             حسابي
           </h1>
-          <p className="text-gray-400 mt-2 text-sm">
+          <p className="text-ink-600 mt-2 text-sm">
             إدارة بياناتك الشخصية. بيانات الدخول وكلمة المرور تُدار عبر Clerk.
           </p>
         </div>
         <button
           onClick={() => void load()}
           disabled={loading}
-          className="bg-white/5 border border-white/10 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-white/10 transition-colors disabled:opacity-50"
+          className="bg-cream-100 border border-cream-300 text-navy-900 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-cream-200 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           تحديث
@@ -148,7 +148,7 @@ export default function ProfilePage() {
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 bg-red-500/10 border border-red-500/40 text-red-300 rounded-xl px-4 py-3 text-sm"
+          className="flex items-center justify-between gap-3 bg-red-500/10 border border-red-500/40 text-danger rounded-xl px-4 py-3 text-sm"
         >
           <span className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
@@ -164,10 +164,10 @@ export default function ProfilePage() {
         </div>
       )}
 
-      <div className="bg-[#111827] border border-white/10 rounded-2xl p-6 md:p-8 shadow-xl space-y-8">
+      <div className="bg-white border border-cream-300 rounded-2xl p-6 md:p-8 shadow-xl space-y-8">
         {/* Personal Details */}
         <form className="space-y-5" onSubmit={handleSave}>
-          <h2 className="text-xl font-bold text-white border-b border-white/10 pb-4">
+          <h2 className="text-xl font-bold text-navy-900 border-b border-cream-300 pb-4">
             البيانات الشخصية
           </h2>
 
@@ -181,11 +181,11 @@ export default function ProfilePage() {
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-2">
+                  <label className="block text-sm font-medium text-ink-600 mb-2">
                     الاسم الكامل
                   </label>
                   <div className="relative">
-                    <User className="absolute right-4 top-3.5 w-5 h-5 text-gray-500" />
+                    <User className="absolute right-4 top-3.5 w-5 h-5 text-ink-400" />
                     <input
                       type="text"
                       value={fullName}
@@ -196,11 +196,11 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-2">
+                  <label className="block text-sm font-medium text-ink-600 mb-2">
                     رقم الجوال
                   </label>
                   <div className="relative">
-                    <Phone className="absolute right-4 top-3.5 w-5 h-5 text-gray-500" />
+                    <Phone className="absolute right-4 top-3.5 w-5 h-5 text-ink-400" />
                     <input
                       type="tel"
                       value={phoneNumber}
@@ -213,11 +213,11 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-2">
+                  <label className="block text-sm font-medium text-ink-600 mb-2">
                     البريد الإلكتروني (يُدار عبر Clerk)
                   </label>
                   <div className="relative">
-                    <Mail className="absolute right-4 top-3.5 w-5 h-5 text-gray-500" />
+                    <Mail className="absolute right-4 top-3.5 w-5 h-5 text-ink-400" />
                     <input
                       type="email"
                       value={email}
@@ -229,16 +229,16 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-2">
+                  <label className="block text-sm font-medium text-ink-600 mb-2">
                     الدور (الصلاحية)
                   </label>
                   <div className="relative">
-                    <ShieldAlert className="absolute right-4 top-3.5 w-5 h-5 text-[#C9A84C]" />
+                    <ShieldAlert className="absolute right-4 top-3.5 w-5 h-5 text-gold-600" />
                     <input
                       type="text"
                       value={roleLabel}
                       readOnly
-                      className="w-full bg-[#0A0F1C] border border-[#C9A84C]/20 rounded-lg py-3 pr-12 pl-4 text-[#C9A84C] font-semibold focus:outline-none cursor-not-allowed"
+                      className="w-full bg-cream-100 border border-cream-300 rounded-lg py-3 pr-12 pl-4 text-gold-600 font-semibold focus:outline-none cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -248,7 +248,7 @@ export default function ProfilePage() {
                 <button
                   type="submit"
                   disabled={saving || !profile}
-                  className="bg-[#C9A84C] text-[#0A0F1C] px-6 py-2.5 rounded-lg font-bold hover:bg-[#D4B55A] transition-colors flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="bg-gold-500 text-navy-900 px-6 py-2.5 rounded-lg font-bold hover:bg-gold-400 transition-colors flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {saving ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -259,12 +259,12 @@ export default function ProfilePage() {
                 </button>
 
                 {saveSuccess && (
-                  <span className="text-sm text-green-400 flex items-center gap-1.5">
+                  <span className="text-sm text-success flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" /> تم حفظ البيانات
                   </span>
                 )}
                 {saveError && (
-                  <span role="alert" className="text-sm text-red-400 flex items-center gap-1.5">
+                  <span role="alert" className="text-sm text-danger flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4" /> {saveError}
                   </span>
                 )}
@@ -274,18 +274,18 @@ export default function ProfilePage() {
         </form>
 
         {/* Security — delegated to Clerk */}
-        <div className="space-y-4 pt-6 border-t border-white/10">
-          <h2 className="text-xl font-bold text-white border-b border-white/10 pb-4 flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-[#C9A84C]" /> الأمان وكلمة المرور
+        <div className="space-y-4 pt-6 border-t border-cream-300">
+          <h2 className="text-xl font-bold text-navy-900 border-b border-cream-300 pb-4 flex items-center gap-2">
+            <KeyRound className="w-5 h-5 text-gold-600" /> الأمان وكلمة المرور
           </h2>
-          <p className="text-sm text-gray-400 leading-relaxed">
+          <p className="text-sm text-ink-600 leading-relaxed">
             كلمة المرور، التحقق بخطوتين، والأجهزة النشطة تُدار بالكامل عبر Clerk.
             اضغط الزر أدناه لفتح لوحة إدارة الحساب الآمنة.
           </p>
           <button
             type="button"
             onClick={() => openUserProfile()}
-            className="bg-white/5 border border-white/10 text-white px-6 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2"
+            className="bg-cream-100 border border-cream-300 text-navy-900 px-6 py-2.5 rounded-lg hover:bg-cream-200 transition-colors flex items-center gap-2"
           >
             <KeyRound className="w-4 h-4" />
             إدارة الأمان وكلمة المرور

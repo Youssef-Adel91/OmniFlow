@@ -22,7 +22,7 @@ export function ErrorPanel({ error, retry, locale, tone }: { error: Error & { di
         {error.digest && <p className="text-xs opacity-70">{c.reference}: <code dir="ltr">{error.digest}</code></p>}
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
           <button type="button" onClick={() => retry()} className="min-h-11 px-6 rounded-lg bg-gold-500 text-navy-900 font-bold hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]">{c.retry}</button>
-          <Link href={`/${locale}`} className="min-h-11 px-6 inline-flex items-center justify-center rounded-lg border border-current/40 hover:bg-cream-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]">{c.home}</Link>
+          <Link href={`/${locale}`} className="min-h-11 px-6 inline-flex items-center justify-center rounded-lg border border-navy-900/30 !text-navy-900 hover:bg-cream-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A84C]">{c.home}</Link>
         </div>
       </section>
     </div>

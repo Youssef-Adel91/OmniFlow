@@ -99,14 +99,14 @@ export function InventoryGaps({ gaps }: { gaps: DashboardAnalytics["inventory_ga
       <h2 className="text-sm font-semibold">فجوات المخزون</h2>
       <p className="text-xs text-[var(--muted-foreground)] mb-2">مواقع يطلبها العملاء مقابل العقارات النشطة المطابقة</p>
       {gaps.length === 0 ? <EmptyChart text="لم يذكر العملاء مواقع محددة بعد" /> : (
-        <table className="w-full text-xs">
+        <table className="w-full text-xs stack-table">
           <thead><tr className="text-[var(--muted-foreground)] text-start"><th className="text-start py-1">الموقع المطلوب</th><th>طلبات</th><th>عقارات مطابقة</th></tr></thead>
           <tbody>
             {gaps.map((g) => (
               <tr key={g.location} className="border-t border-[var(--border)] text-center">
-                <td className="text-start py-1.5">{g.location}</td>
-                <td>{fmtNumber(g.requests)}</td>
-                <td className={g.matching_listings === 0 ? "text-[var(--chart-down)] font-semibold" : ""}>
+                <td data-label="الموقع المطلوب" className="text-start py-1.5">{g.location}</td>
+                <td data-label="طلبات">{fmtNumber(g.requests)}</td>
+                <td data-label="عقارات مطابقة" className={g.matching_listings === 0 ? "text-[var(--chart-down)] font-semibold" : ""}>
                   {g.matching_listings === 0 ? "لا يوجد" : fmtNumber(g.matching_listings)}
                 </td>
               </tr>

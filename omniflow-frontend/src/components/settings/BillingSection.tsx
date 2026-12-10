@@ -273,12 +273,12 @@ export default function BillingSection() {
         <div className="flex items-center justify-between"><h3 className="text-lg font-bold text-navy-900 flex items-center gap-2"><FileText className="w-5 h-5 text-gold-600" aria-hidden />الفواتير</h3>
           <button onClick={() => void load()} aria-label="تحديث" className="p-2 text-ink-600 hover:text-navy-900"><RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /></button></div>
         {invoices.length === 0 ? <p className="text-sm text-ink-600">لا توجد فواتير بعد.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-sm stack-table">
             <thead><tr className="text-ink-600 text-start"><th className="text-start py-2">الرقم</th><th className="text-start">التاريخ</th><th className="text-start">البيان</th><th className="text-start">الإجمالي</th><th><span className="sr-only">تنزيل</span></th></tr></thead>
             <tbody>{invoices.map((i) => (
               <tr key={i.invoice_id} className="border-t border-cream-300 text-navy-900">
-                <td className="py-2" dir="ltr">{i.invoice_number}</td><td>{fmtDate(i.issued_at)}</td><td className="max-w-[16rem] truncate" dir="auto">{i.description}</td><td dir="ltr">{formatSar(i.total_halalas)}</td>
-                <td><button aria-label={`تنزيل الفاتورة ${i.invoice_number}`} onClick={() => void downloadInvoice(i).catch((e) => setNotice({ ok: false, text: billingError(e, "تعذّر تنزيل الفاتورة.") }))} className="p-2 hover:bg-cream-200 rounded"><Download className="w-4 h-4" /></button></td>
+                <td data-label="الرقم" className="py-2" dir="ltr">{i.invoice_number}</td><td data-label="التاريخ">{fmtDate(i.issued_at)}</td><td data-label="البيان" className="max-w-[16rem] truncate" dir="auto">{i.description}</td><td data-label="الإجمالي" dir="ltr">{formatSar(i.total_halalas)}</td>
+                <td data-label="تنزيل"><button aria-label={`تنزيل الفاتورة ${i.invoice_number}`} onClick={() => void downloadInvoice(i).catch((e) => setNotice({ ok: false, text: billingError(e, "تعذّر تنزيل الفاتورة.") }))} className="p-2 hover:bg-cream-200 rounded"><Download className="w-4 h-4" /></button></td>
               </tr>))}</tbody></table></div>
         )}
       </div>

@@ -104,8 +104,8 @@ export default function DevelopersSection() {
                       <button type="button" disabled={busy} onClick={() => { if (window.confirm("حذف الـ webhook وسجله؟")) void run(() => deleteWebhook(w.endpoint_id), "تعذّر الحذف"); }} className="px-3 py-1.5 text-xs rounded-lg border border-red-400/40 text-danger hover:bg-red-500/10 flex items-center gap-1.5"><Trash2 className="w-3.5 h-3.5" aria-hidden />حذف</button>
                     </div>
                     {log?.id === w.endpoint_id && (log.rows.length === 0 ? <p className="text-xs text-ink-600">لا توجد عمليات تسليم بعد.</p> : (
-                      <table className="w-full text-xs"><caption className="sr-only">سجل التسليم</caption><thead><tr className="text-ink-600 text-start"><th scope="col" className="text-start py-1">الحدث</th><th scope="col" className="text-start">النتيجة</th><th scope="col" className="text-start">الوقت</th></tr></thead>
-                        <tbody>{log.rows.map((d) => <tr key={d.delivery_id} className="border-t border-cream-300"><td className="py-1">{EVENT_LABELS[d.event_type] ?? d.event_type}</td><td>{deliveryLabel(d)}</td><td>{fmt(d.created_at)}</td></tr>)}</tbody></table>))}
+                      <table className="w-full text-xs stack-table"><caption className="sr-only">سجل التسليم</caption><thead><tr className="text-ink-600 text-start"><th scope="col" className="text-start py-1">الحدث</th><th scope="col" className="text-start">النتيجة</th><th scope="col" className="text-start">الوقت</th></tr></thead>
+                        <tbody>{log.rows.map((d) => <tr key={d.delivery_id} className="border-t border-cream-300"><td data-label="الحدث" className="py-1">{EVENT_LABELS[d.event_type] ?? d.event_type}</td><td data-label="النتيجة">{deliveryLabel(d)}</td><td data-label="الوقت">{fmt(d.created_at)}</td></tr>)}</tbody></table>))}
                   </li>))}</ul>
               )}
               {busy && <Loader2 className="w-4 h-4 animate-spin text-ink-600" aria-label="جارٍ التنفيذ" />}

@@ -10,17 +10,17 @@ export interface Catalog {
   fromFallback?: boolean;
 }
 
-/** Mirrors the seeded catalogue (migrations 0028/0029; source of the numbers: the owner's pricing study). Used only when the API is unreachable. */
+/** Mirrors plans_config.json (migration 0040, persona plans; the numbers are TRIAL prices, prices_final=false). Used only when the API is unreachable. */
 export const FALLBACK_CATALOG: Catalog = {
   currency: "SAR", vat_rate_bp: 1500, trial_days: 14, fromFallback: true,
   plans: [
-    { code: "starter", name_ar: "الأساسية", description_ar: null, contact_sales: false, monthly_halalas: 29900, yearly_halalas: 299000,
+    { code: "starter", name_ar: "الانطلاقة", description_ar: "أسلوب قياسي مهني على قناة واتساب واحدة.", contact_sales: false, monthly_halalas: 49900, yearly_halalas: 499000,
       limits: { messages_per_month: 1500, seats: 2, whatsapp_numbers: 1, properties: 200, contacts: 1000, campaigns: false } },
-    { code: "pro", name_ar: "الاحترافية", description_ar: null, contact_sales: false, monthly_halalas: 79900, yearly_halalas: 799000,
+    { code: "pro", name_ar: "الاحترافية", description_ar: "أسلوب قياسي مع كل القنوات والتعليقات والحملات والتقارير.", contact_sales: false, monthly_halalas: 99900, yearly_halalas: 999000,
       limits: { messages_per_month: 8000, seats: 5, whatsapp_numbers: 1, properties: 1000, contacts: 10000, campaigns: true } },
-    { code: "business", name_ar: "الأعمال", description_ar: null, contact_sales: false, monthly_halalas: 179900, yearly_halalas: 1799000,
+    { code: "signature_ahmed", name_ar: "صوت أحمد الصائغ", description_ar: "البوت يتحدث عن عقارات مكتبك بأسلوب أحمد الصائغ ونبرته.", contact_sales: false, monthly_halalas: 169900, yearly_halalas: 1699000,
       limits: { messages_per_month: 25000, seats: 15, whatsapp_numbers: 2, properties: 10000, contacts: 50000, campaigns: true } },
-    { code: "enterprise", name_ar: "المؤسسات", description_ar: null, contact_sales: true, monthly_halalas: 0, yearly_halalas: 0, limits: {} },
+    { code: "custom_persona", name_ar: "شخصية مخصصة", description_ar: "شخصية يحددها مكتبك (بموافقة صاحبها)، ويمكن أكثر من شخصية لفروع مختلفة — تواصل معنا.", contact_sales: true, monthly_halalas: 0, yearly_halalas: 0, limits: {} },
   ],
   topup_packs: [
     { code: "replies_5k", replies: 5000, price_halalas: 18900, validity_months: 12 },

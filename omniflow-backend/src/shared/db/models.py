@@ -192,6 +192,10 @@ class Tenant(Base, TimestampMixin):
             "company_context.get_tenant_persona()."
         ),
     )
+    persona_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("personas.persona_id", ondelete="SET NULL"), nullable=True,
+        comment="Bot persona (style only). NULL = the standard professional style. Re-checked against the plan on every use.",
+    )
     logo_url: Mapped[Optional[str]] = mapped_column(
         String(1000),
         nullable=True,
@@ -1634,7 +1638,28 @@ class Plan(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_placeholder: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     contact_sales: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, comment="Enterprise: never purchasable online")
+    persona_tier: Mapped[str] = mapped_column(String(12), nullable=False, default="standard", comment="standard | signature | custom: which bot personas the plan may use")
+    max_personas: Mapped[int] = mapped_column(Integer, nullable=False, default=1, comment="How many custom personas an office on this plan may own")
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Persona(Base):
+    """A bot persona: HOW the assistant speaks. Never a source of facts. owner_tenant_id NULL = shared platform persona (signature)."""
+    __tablename__ = "personas"
+
+    persona_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    key: Mapped[str] = mapped_column(String(60), nullable=False)
+    kind: Mapped[str] = mapped_column(String(12), nullable=False, comment="signature | custom")
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    style_guide: Mapped[str] = mapped_column(Text, nullable=False)
+    few_shot_examples: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    owner_tenant_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=True)
+    consent_confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    consent_note: Mapped[Optional[str]] = mapped_column(String(500))
+    consent_confirmed_by: Mapped[Optional[str]] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

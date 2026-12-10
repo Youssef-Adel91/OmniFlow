@@ -41,6 +41,7 @@ from aiokafka.structs import ConsumerRecord
 from pydantic import BaseModel, Field
 from sqlalchemy import update
 
+from src.ai_engine import prompt_layers
 from src.ai_engine.company_context import compose_system_prompt, get_company_context, get_tenant_persona
 from src.ai_workers.llm_invoker.client import LLMResponse, gemini_client
 from src.ai_workers.llm_invoker.persona import DEFAULT_SYSTEM_PROMPT, get_system_prompt
@@ -454,11 +455,13 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         # this now uses the same real per-tenant DB-backed persona.
         tenant_context = await self._get_tenant_context(tenant_id, decision.session_state)
         real_persona = await get_tenant_persona(tenant_id)
-        base_prompt = real_persona.strip() if real_persona and real_persona.strip() else self._build_persona(tenant_context)
+        base_prompt = real_persona.strip() if real_persona and real_persona.strip() else self._generic_assistant_prompt(tenant_context)
         company_block = await get_company_context(tenant_id)
-        system_prompt = compose_system_prompt(base_prompt, company_block)
+        office_context = compose_system_prompt(base_prompt, company_block)
         if sales_addendum:
-            system_prompt = f"{system_prompt}\n\n{sales_addendum}"
+            office_context = f"{office_context}\n\n{sales_addendum}"
+        # Three layers in a fixed order: system rules -> bot persona (style only, only on a plan that includes it) -> the office's own context. See ai_engine/prompt_layers.py.
+        system_prompt = await self._layered_prompt(tenant_id, office_context, event)
 
         # ── 5. RAG context injection (L2) ────────────────────────────────────
         rag_context: str | None = None
@@ -998,6 +1001,41 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             }
         # Fallback: minimal context (will be enriched in Sprint 7 with DB lookup)
         return {"tenant_id": str(tenant_id)}
+
+    @staticmethod
+    def _generic_assistant_prompt(tenant_context: dict[str, Any]) -> str:
+        """The office's own prompt is empty: a neutral assistant for THIS office. (It used to fall back to the hard-coded "Ahmed Al-Sayegh, Elite Properties" prompt,
+        i.e. every office without a prompt answered as another person's company.)"""
+        name = (tenant_context or {}).get("business_name")
+        who = f"مساعد {name} الذكي" if name else "المساعد الذكي لهذا المكتب"
+        return (f"أنت {who}. تتحدث بأسلوب مهني ودافئ وموجز مناسب لرسائل واتساب (فقرات قصيرة، رمز تعبيري واحد على الأكثر)، وتردّ بلغة العميل. "
+                "تساعده في استفساراته عن خدمات المكتب وعقاراته من المعلومات المتاحة لك فقط.")
+
+    async def _layered_prompt(self, tenant_id: uuid.UUID, office_context: str, event: Any) -> str:
+        """system rules -> persona (only if the plan includes it and it is usable now) -> office context. Never raises: a persona lookup problem means the standard style."""
+        persona_text: str | None = None
+        try:
+            from src.shared.db.session import get_tenant_session
+            from src.shared.services import personas as persona_service
+
+            async with get_tenant_session(tenant_id) as session:
+                persona = await persona_service.effective_persona(session, tenant_id)
+                if persona is not None:
+                    persona_text = prompt_layers.persona_layer(persona.display_name, persona.style_guide, persona.few_shot_examples)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("persona_lookup_failed", error=type(exc).__name__)
+        is_comment = getattr(event, "reply_target_type", None) in ("comment", "instagram_comment", "comment_private")
+        allow_price = False
+        if is_comment:
+            try:
+                from src.shared.services import tenant_prefs
+
+                pref = tenant_prefs.with_defaults("social_comments", (await tenant_prefs.get_prefs(tenant_id)).get("social_comments"))
+                allow_price = bool(pref.get("allow_price_in_private"))
+            except Exception:  # noqa: BLE001
+                allow_price = False
+        rules = prompt_layers.system_rules(comment_reply=is_comment, allow_price_in_private=allow_price)
+        return prompt_layers.compose_layers(rules, persona_text, office_context)
 
     @staticmethod
     def _build_persona(tenant_context: dict[str, Any]) -> str:

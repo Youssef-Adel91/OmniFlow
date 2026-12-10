@@ -15,7 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
-  Bell, Bot, Building2, Clock, Code2, CreditCard, PlugZap, RefreshCw, Settings as SettingsIcon, ShieldCheck, Users,
+  Bell, Bot, Building2, Sparkles, Clock, Code2, CreditCard, PlugZap, RefreshCw, Settings as SettingsIcon, ShieldCheck, Users,
 } from "lucide-react";
 import { useAuthReady } from "@/hooks/useAuthReady";
 import { useTenantStore } from "@/store/tenantStore";
@@ -34,15 +34,17 @@ const PrivacySection = dynamic(() => import("@/components/settings/PrivacySectio
 const TeamSection = dynamic(() => import("@/components/settings/TeamSection"), { ssr: false, loading: SectionFallback });
 const HoursHandoffSection = dynamic(() => import("@/components/settings/HoursHandoffSection"), { ssr: false, loading: SectionFallback });
 const DevelopersSection = dynamic(() => import("@/components/settings/DevelopersSection"), { ssr: false, loading: SectionFallback });
+const PersonaSection = dynamic(() => import("@/components/settings/PersonaSection"), { ssr: false, loading: SectionFallback });
 const IdentitySection = dynamic(() => import("@/components/settings/IdentitySection"), { ssr: false, loading: SectionFallback });
 
-type SectionKey = "channels" | "team" | "hours" | "ai" | "notifications" | "privacy" | "billing" | "developers" | "identity";
+type SectionKey = "channels" | "team" | "hours" | "ai" | "persona" | "notifications" | "privacy" | "billing" | "developers" | "identity";
 
 const SECTIONS: { key: SectionKey; label: string; icon: React.ElementType; soon?: boolean }[] = [
   { key: "channels", label: "القنوات والتكاملات", icon: PlugZap },
   { key: "team", label: "الفريق والصلاحيات", icon: Users },
   { key: "hours", label: "ساعات العمل والتحويل", icon: Clock },
   { key: "ai", label: "الذكاء الاصطناعي", icon: Bot },
+  { key: "persona", label: "شخصية البوت", icon: Sparkles },
   { key: "notifications", label: "الإشعارات", icon: Bell },
   { key: "privacy", label: "الخصوصية والامتثال", icon: ShieldCheck },
   { key: "billing", label: "الفوترة والاستهلاك", icon: CreditCard },
@@ -53,7 +55,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: React.ElementType; soon?
 // which dirty-flags belong to which section (a section can hold several independently saved cards)
 const DIRTY_OF: Record<SectionKey, string[]> = {
   channels: ["display"], hours: ["hours", "handoff"], ai: ["persona", "behavior"], identity: ["name", "identity"],
-  team: [], notifications: ["notif"], privacy: [], billing: [], developers: [],
+  persona: [], team: [], notifications: ["notif"], privacy: [], billing: [], developers: [],
 };
 
 const isSection = (v: string): v is SectionKey => SECTIONS.some((s) => s.key === v);
@@ -165,6 +167,7 @@ export default function SettingsPage() {
             <IdentitySection settings={settings} identity={p?.identity ?? null} currencies={prefs?.currencies ?? []} onSettings={applySettings} onIdentity={(i) => patchPrefs("identity", i)}
               onDirtyName={flag("name")} onDirtyIdentity={flag("identity")} />
           )}
+          {active === "persona" && <PersonaSection locale={locale} />}
           {active === "team" && <TeamSection />}
           {active === "notifications" && <NotificationsSection onDirty={flag("notif")} />}
           {active === "privacy" && <PrivacySection />}

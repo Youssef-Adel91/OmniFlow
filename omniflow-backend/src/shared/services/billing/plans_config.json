@@ -1,22 +1,97 @@
 {
-  "_comment": "The ONE place plan prices and limits live. Amounts are halalas (1 SAR = 100), VAT-exclusive, yearly = 10 x monthly. Seeding NEVER makes a plan sellable: every priced plan stays is_placeholder=true until you set prices_final to true and run `finalize`.",
+  "_comment": "The ONE place plan prices and limits live. Amounts are halalas (1 SAR = 100), VAT-exclusive, yearly = 10 x monthly. Seeding NEVER makes a plan sellable: every priced plan stays is_placeholder=true until you set prices_final to true and run `finalize`. The prices below are TRIAL numbers (499 / 999 / 1,699) - not final. persona_tier: standard | signature | custom (which bot personas a plan may use); max_personas: custom personas an office may own. `retired` plans (business, enterprise) are no longer offered: existing subscriptions keep working, new purchases are closed.",
   "prices_final": false,
   "plans": [
-    {"code": "starter", "name_ar": "الأساسية", "description_ar": "للمكاتب الصغيرة: ردود ذكاء اصطناعي ومقعدان ورقم واتساب.",
-     "price_monthly_halalas": 29900, "price_yearly_halalas": 299000, "sort_order": 1, "contact_sales": false,
-     "limits": {"messages_per_month": 1500, "seats": 2, "whatsapp_numbers": 1, "properties": 200, "contacts": 1000, "campaigns": false}},
-    {"code": "pro", "name_ar": "الاحترافية", "description_ar": "للمكاتب النشطة: حملات تسويقية وحدود أعلى.",
-     "price_monthly_halalas": 79900, "price_yearly_halalas": 799000, "sort_order": 2, "contact_sales": false,
-     "limits": {"messages_per_month": 8000, "seats": 5, "whatsapp_numbers": 1, "properties": 1000, "contacts": 10000, "campaigns": true}},
-    {"code": "business", "name_ar": "الأعمال", "description_ar": "للشركات المتوسطة: رقمان للواتساب وفريق أكبر.",
-     "price_monthly_halalas": 179900, "price_yearly_halalas": 1799000, "sort_order": 3, "contact_sales": false,
-     "limits": {"messages_per_month": 25000, "seats": 15, "whatsapp_numbers": 2, "properties": 10000, "contacts": 50000, "campaigns": true}},
-    {"code": "enterprise", "name_ar": "المؤسسات", "description_ar": "للمؤسسات الكبيرة — تواصل معنا لعرض مخصص.",
-     "price_monthly_halalas": 0, "price_yearly_halalas": 0, "sort_order": 4, "contact_sales": true, "limits": {}}
+    {
+      "code": "starter",
+      "name_ar": "الانطلاقة",
+      "description_ar": "أسلوب قياسي مهني على قناة واتساب واحدة.",
+      "price_monthly_halalas": 49900,
+      "price_yearly_halalas": 499000,
+      "sort_order": 1,
+      "contact_sales": false,
+      "persona_tier": "standard",
+      "max_personas": 1,
+      "limits": {
+        "messages_per_month": 1500,
+        "seats": 2,
+        "whatsapp_numbers": 1,
+        "properties": 200,
+        "contacts": 1000,
+        "campaigns": false
+      }
+    },
+    {
+      "code": "pro",
+      "name_ar": "الاحترافية",
+      "description_ar": "أسلوب قياسي مع كل القنوات والتعليقات والحملات والتقارير.",
+      "price_monthly_halalas": 99900,
+      "price_yearly_halalas": 999000,
+      "sort_order": 2,
+      "contact_sales": false,
+      "persona_tier": "standard",
+      "max_personas": 1,
+      "limits": {
+        "messages_per_month": 8000,
+        "seats": 5,
+        "whatsapp_numbers": 1,
+        "properties": 1000,
+        "contacts": 10000,
+        "campaigns": true
+      }
+    },
+    {
+      "code": "signature_ahmed",
+      "name_ar": "صوت أحمد الصائغ",
+      "description_ar": "البوت يتحدث عن عقارات مكتبك بأسلوب أحمد الصائغ ونبرته.",
+      "price_monthly_halalas": 169900,
+      "price_yearly_halalas": 1699000,
+      "sort_order": 3,
+      "contact_sales": false,
+      "persona_tier": "signature",
+      "max_personas": 1,
+      "limits": {
+        "messages_per_month": 25000,
+        "seats": 15,
+        "whatsapp_numbers": 2,
+        "properties": 10000,
+        "contacts": 50000,
+        "campaigns": true
+      }
+    },
+    {
+      "code": "custom_persona",
+      "name_ar": "شخصية مخصصة",
+      "description_ar": "شخصية يحددها مكتبك (بموافقة صاحبها)، ويمكن أكثر من شخصية لفروع مختلفة — تواصل معنا.",
+      "price_monthly_halalas": 0,
+      "price_yearly_halalas": 0,
+      "sort_order": 4,
+      "contact_sales": true,
+      "persona_tier": "custom",
+      "max_personas": 5,
+      "limits": {}
+    }
   ],
   "addons": [
-    {"code": "seat", "name_ar": "مقعد إضافي", "price_monthly_halalas": 4900, "limit_key": "seats", "is_available": true, "unavailable_reason": null},
-    {"code": "whatsapp_number", "name_ar": "رقم واتساب إضافي", "price_monthly_halalas": 9900, "limit_key": "whatsapp_numbers", "is_available": false,
-     "unavailable_reason": "النظام يدعم حاليًا رقم واتساب واحدًا لكل منشأة؛ تفعيل الأرقام المتعددة يحتاج تطويرًا مستقلًا."}
+    {
+      "code": "seat",
+      "name_ar": "مقعد إضافي",
+      "price_monthly_halalas": 4900,
+      "limit_key": "seats",
+      "is_available": true,
+      "unavailable_reason": null
+    },
+    {
+      "code": "whatsapp_number",
+      "name_ar": "رقم واتساب إضافي",
+      "price_monthly_halalas": 9900,
+      "limit_key": "whatsapp_numbers",
+      "is_available": false,
+      "unavailable_reason": "النظام يدعم حاليًا رقم واتساب واحدًا لكل منشأة؛ تفعيل الأرقام المتعددة يحتاج تطويرًا مستقلًا."
+    }
+  ],
+  "retired_plans": [
+    "business",
+    "enterprise"
   ]
 }

@@ -201,7 +201,7 @@ async def change_plan(session, tenant_id: uuid.UUID, plan_code: str, interval: s
 
     running = sub.status == "active" and sub.current_period_end is not None and sub.current_period_end > now
     if running:
-        cur = await get_plan(session, sub.plan_code)
+        cur = await session.scalar(select(Plan).where(Plan.code == sub.plan_code)) or await get_plan(session, sub.plan_code)     # a retired plan is still the current one
         same = (plan.code, interval) == (sub.plan_code, sub.billing_interval)
         if same:
             kind, subtotal, p_start, p_end = "renewal", await recurring_subtotal(session, sub, plan, interval), sub.current_period_end, pricing.add_interval(sub.current_period_end, interval)

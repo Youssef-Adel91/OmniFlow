@@ -89,14 +89,14 @@ export default function CustomerDetailDrawer({ customerId, onClose, onChanged, o
   const optedOut = !!c?.opt_out_at;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-start bg-black/50" dir="rtl" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <div className="fixed inset-0 z-50 flex justify-start bg-navy-950/60" dir="rtl" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <aside role="dialog" aria-modal="true" aria-label="بيانات العميل"
-        className="h-full w-full max-w-xl overflow-y-auto border-e border-white/10 bg-[#111827] text-gray-100 shadow-2xl">
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-[#111827] px-5 py-4">
+        className="h-full w-full max-w-xl overflow-y-auto border-e border-cream-300 bg-white text-navy-900 shadow-2xl">
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-cream-300 bg-white px-5 py-4">
           <h2 className="text-base font-bold truncate">{c ? (c.display_name || c.whatsapp_profile_name || "عميل بلا اسم") : "العميل"}</h2>
           <div className="flex items-center gap-1">
-            <button onClick={() => void load()} disabled={loading} aria-label="تحديث" className="p-1.5 rounded-lg hover:bg-white/10 disabled:opacity-40"><RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /></button>
-            <button onClick={onClose} disabled={busy} aria-label="إغلاق" className="p-1.5 rounded-lg hover:bg-white/10 disabled:opacity-40"><X className="w-4 h-4" /></button>
+            <button onClick={() => void load()} disabled={loading} aria-label="تحديث" className="p-1.5 rounded-lg hover:bg-cream-200 disabled:opacity-40"><RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /></button>
+            <button onClick={onClose} disabled={busy} aria-label="إغلاق" className="p-1.5 rounded-lg hover:bg-cream-200 disabled:opacity-40"><X className="w-4 h-4" /></button>
           </div>
         </header>
 
@@ -109,36 +109,36 @@ export default function CustomerDetailDrawer({ customerId, onClose, onChanged, o
           )}
           {loading && !data && (
             <div className="space-y-3" aria-busy="true" aria-label="جارٍ التحميل">
-              {[0, 1, 2, 3].map((i) => <div key={i} className="h-10 rounded-lg bg-white/5 animate-pulse" />)}
+              {[0, 1, 2, 3].map((i) => <div key={i} className="h-10 rounded-lg bg-cream-100 animate-pulse" />)}
             </div>
           )}
 
           {c && data && (
             <>
-              {c.archived_at && <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">هذا العميل مؤرشف منذ {date(c.archived_at)} ولا يظهر في القائمة الافتراضية.</p>}
+              {c.archived_at && <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-warning">هذا العميل مؤرشف منذ {date(c.archived_at)} ولا يظهر في القائمة الافتراضية.</p>}
 
               <section aria-label="الهوية" className="space-y-1.5">
                 <div className="flex flex-wrap gap-2">
-                  <button onClick={() => onEdit(c)} className="px-3 py-1.5 text-xs rounded-lg border border-white/15 hover:bg-white/10 flex items-center gap-1.5"><Pencil className="w-3.5 h-3.5" aria-hidden />تعديل</button>
+                  <button onClick={() => onEdit(c)} className="px-3 py-1.5 text-xs rounded-lg border border-cream-300 hover:bg-cream-200 flex items-center gap-1.5"><Pencil className="w-3.5 h-3.5" aria-hidden />تعديل</button>
                   <button onClick={() => void run(() => updateCustomer(c.id, { archived: !c.archived_at }), "تعذّر الأرشفة")} disabled={busy}
-                    className="px-3 py-1.5 text-xs rounded-lg border border-white/15 hover:bg-white/10 flex items-center gap-1.5 disabled:opacity-50">
+                    className="px-3 py-1.5 text-xs rounded-lg border border-cream-300 hover:bg-cream-200 flex items-center gap-1.5 disabled:opacity-50">
                     {c.archived_at ? <><RotateCcw className="w-3.5 h-3.5" aria-hidden />استعادة</> : <><Archive className="w-3.5 h-3.5" aria-hidden />أرشفة</>}
                   </button>
-                  <button onClick={() => setMergeOpen((v) => !v)} className="px-3 py-1.5 text-xs rounded-lg border border-white/15 hover:bg-white/10 flex items-center gap-1.5"><Merge className="w-3.5 h-3.5" aria-hidden />دمج مكرر</button>
-                  <button onClick={() => setConfirmDelete(true)} disabled={busy} className="px-3 py-1.5 text-xs rounded-lg border border-red-500/40 text-red-300 hover:bg-red-500/10 flex items-center gap-1.5 disabled:opacity-50"><Trash2 className="w-3.5 h-3.5" aria-hidden />حذف نهائي</button>
+                  <button onClick={() => setMergeOpen((v) => !v)} className="px-3 py-1.5 text-xs rounded-lg border border-cream-300 hover:bg-cream-200 flex items-center gap-1.5"><Merge className="w-3.5 h-3.5" aria-hidden />دمج مكرر</button>
+                  <button onClick={() => setConfirmDelete(true)} disabled={busy} className="px-3 py-1.5 text-xs rounded-lg border border-red-500/40 text-danger hover:bg-red-500/10 flex items-center gap-1.5 disabled:opacity-50"><Trash2 className="w-3.5 h-3.5" aria-hidden />حذف نهائي</button>
                 </div>
 
                 {mergeOpen && (
-                  <div className="rounded-lg border border-white/10 p-3 space-y-2" data-testid="merge-panel">
-                    <p className="text-xs text-gray-300">ابحث عن نفس الشخص بهوية أخرى (رقم أو اسم) ليُدمج في هذا العميل: تنتقل محادثاته وتُجمع الوسوم والقنوات، ويُعتمد سحب الموافقة إن وُجد في أيٍّ منهما.</p>
+                  <div className="rounded-lg border border-cream-300 p-3 space-y-2" data-testid="merge-panel">
+                    <p className="text-xs text-ink-600">ابحث عن نفس الشخص بهوية أخرى (رقم أو اسم) ليُدمج في هذا العميل: تنتقل محادثاته وتُجمع الوسوم والقنوات، ويُعتمد سحب الموافقة إن وُجد في أيٍّ منهما.</p>
                     <input value={mergeQuery} onChange={(e) => setMergeQuery(e.target.value)} placeholder="اكتب 3 أحرف على الأقل…" aria-label="بحث عن عميل مكرر"
-                      className="w-full rounded-[10px] border border-white/15 bg-[#0B1121] px-3 py-2 text-sm placeholder-gray-400" />
-                    {mergeQuery.trim().length >= 3 && mergeResults.length === 0 && <p className="text-xs text-gray-400">لا نتائج.</p>}
+                      className="w-full rounded-[10px] border border-cream-300 bg-white px-3 py-2 text-sm placeholder-ink-400" />
+                    {mergeQuery.trim().length >= 3 && mergeResults.length === 0 && <p className="text-xs text-ink-400">لا نتائج.</p>}
                     <ul className="space-y-1">
                       {mergeResults.map((r) => (
-                        <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-xs">
+                        <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-cream-100 px-3 py-2 text-xs">
                           <span className="truncate">{r.display_name || "بلا اسم"} · <span dir="ltr">{r.phone_e164 ?? r.unified_phone}</span> · {SOURCE_LABELS[r.source] ?? r.source}</span>
-                          <button disabled={busy} className="shrink-0 px-2 py-1 rounded bg-[#C9A84C] text-[#0A0F1C] font-semibold disabled:opacity-50"
+                          <button disabled={busy} className="shrink-0 px-2 py-1 rounded bg-gold-500 text-navy-900 font-semibold disabled:opacity-50"
                             onClick={() => { if (window.confirm(`دمج «${r.display_name || r.phone_e164 || "العميل"}» في هذا العميل؟ لا يمكن التراجع.`)) void run(async () => { await mergeCustomers(c.id, r.id); setMergeOpen(false); setMergeQuery(""); }, "تعذّر الدمج"); }}>
                             دمج
                           </button>
@@ -149,26 +149,26 @@ export default function CustomerDetailDrawer({ customerId, onClose, onChanged, o
                 )}
 
                 <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5 text-xs">
-                  <dt className="text-gray-400">الجوال</dt><dd dir="ltr" className="text-start">{c.phone_e164 ?? "— (بلا رقم)"}</dd>
-                  <dt className="text-gray-400">المصدر</dt><dd>{SOURCE_LABELS[c.source] ?? c.source}</dd>
-                  <dt className="text-gray-400">معرّفات القنوات</dt>
+                  <dt className="text-ink-400">الجوال</dt><dd dir="ltr" className="text-start">{c.phone_e164 ?? "— (بلا رقم)"}</dd>
+                  <dt className="text-ink-400">المصدر</dt><dd>{SOURCE_LABELS[c.source] ?? c.source}</dd>
+                  <dt className="text-ink-400">معرّفات القنوات</dt>
                   <dd dir="ltr" className="text-start break-all">{Object.keys(c.channel_user_ids).length ? Object.entries(c.channel_user_ids).map(([k, v]) => `${k}: ${v}`).join(" · ") : "—"}</dd>
-                  <dt className="text-gray-400">البريد</dt><dd dir="ltr" className="text-start">{c.email ?? "—"}</dd>
-                  <dt className="text-gray-400">المدينة</dt><dd>{c.city ?? "—"}</dd>
-                  <dt className="text-gray-400">الوسوم</dt>
-                  <dd className="flex flex-wrap gap-1">{c.tags.length ? c.tags.map((t) => <span key={t} className="rounded-full bg-white/10 px-2 py-0.5">{t}</span>) : "—"}</dd>
-                  <dt className="text-gray-400">ملاحظات</dt><dd className="whitespace-pre-wrap">{c.notes ?? "—"}</dd>
-                  <dt className="text-gray-400">درجة الجاهزية</dt><dd>{c.lead_score}٪ ({c.lead_tier === "hot" ? "ساخن" : c.lead_tier === "warm" ? "دافئ" : "بارد"})</dd>
-                  <dt className="text-gray-400">أُضيف</dt><dd>{date(c.created_at)}</dd>
+                  <dt className="text-ink-400">البريد</dt><dd dir="ltr" className="text-start">{c.email ?? "—"}</dd>
+                  <dt className="text-ink-400">المدينة</dt><dd>{c.city ?? "—"}</dd>
+                  <dt className="text-ink-400">الوسوم</dt>
+                  <dd className="flex flex-wrap gap-1">{c.tags.length ? c.tags.map((t) => <span key={t} className="rounded-full bg-cream-200 px-2 py-0.5">{t}</span>) : "—"}</dd>
+                  <dt className="text-ink-400">ملاحظات</dt><dd className="whitespace-pre-wrap">{c.notes ?? "—"}</dd>
+                  <dt className="text-ink-400">درجة الجاهزية</dt><dd>{c.lead_score}٪ ({c.lead_tier === "hot" ? "ساخن" : c.lead_tier === "warm" ? "دافئ" : "بارد"})</dd>
+                  <dt className="text-ink-400">أُضيف</dt><dd>{date(c.created_at)}</dd>
                 </dl>
               </section>
 
-              <section aria-label="الموافقة التسويقية" className="rounded-xl border border-white/10 p-3 space-y-2" data-testid="consent-section">
+              <section aria-label="الموافقة التسويقية" className="rounded-xl border border-cream-300 p-3 space-y-2" data-testid="consent-section">
                 <h3 className="font-semibold flex items-center gap-2">
-                  {c.marketing_opt_in ? <ShieldCheck className="w-4 h-4 text-emerald-400" aria-hidden /> : <ShieldOff className="w-4 h-4 text-gray-400" aria-hidden />}
+                  {c.marketing_opt_in ? <ShieldCheck className="w-4 h-4 text-emerald-400" aria-hidden /> : <ShieldOff className="w-4 h-4 text-ink-400" aria-hidden />}
                   الموافقة على الرسائل التسويقية
                 </h3>
-                <p className="text-xs text-gray-300">
+                <p className="text-xs text-ink-600">
                   {c.marketing_opt_in
                     ? `موافق منذ ${date(c.opt_in_at)} (المصدر: ${c.opt_in_source ?? "—"}). يدخل في الحملات.`
                     : optedOut
@@ -177,36 +177,36 @@ export default function CustomerDetailDrawer({ customerId, onClose, onChanged, o
                 </p>
                 {c.marketing_opt_in ? (
                   <button disabled={busy} onClick={() => { if (window.confirm("سحب موافقة هذا العميل؟ لن يستلم حملات بعد الآن.")) void run(() => updateCustomer(c.id, { marketing_opt_in: false }), "تعذّر سحب الموافقة"); }}
-                    className="px-3 py-1.5 text-xs rounded-lg border border-white/15 hover:bg-white/10 disabled:opacity-50">سحب الموافقة</button>
+                    className="px-3 py-1.5 text-xs rounded-lg border border-cream-300 hover:bg-cream-200 disabled:opacity-50">سحب الموافقة</button>
                 ) : !optedOut && (
                   <button disabled={busy} onClick={() => { if (window.confirm("هل وافق هذا العميل فعلًا على استلام الرسائل التسويقية؟")) void run(() => updateCustomer(c.id, { marketing_opt_in: true }), "تعذّر تسجيل الموافقة"); }}
-                    className="px-3 py-1.5 text-xs rounded-lg border border-white/15 hover:bg-white/10 disabled:opacity-50">تسجيل موافقة العميل</button>
+                    className="px-3 py-1.5 text-xs rounded-lg border border-cream-300 hover:bg-cream-200 disabled:opacity-50">تسجيل موافقة العميل</button>
                 )}
               </section>
 
               <Section title={`المحادثات (${data.conversations.length})`} empty="لا توجد محادثات بعد." rows={data.conversations.map((x) => (
                 <li key={x.conversation_id} className="flex justify-between gap-2">
-                  <span>{CHANNEL_LABELS[x.channel] ?? x.channel} · {x.message_count} رسالة</span><span className="text-gray-400">{date(x.last_message_at)}</span>
+                  <span>{CHANNEL_LABELS[x.channel] ?? x.channel} · {x.message_count} رسالة</span><span className="text-ink-400">{date(x.last_message_at)}</span>
                 </li>))} />
               <Section title={`المواعيد (${data.appointments.length})`} empty="لا توجد مواعيد." rows={data.appointments.map((x) => (
-                <li key={x.appointment_id} className="flex justify-between gap-2"><span>{x.location_note ?? "معاينة"} · {x.status}</span><span className="text-gray-400">{viewingTime(x.scheduled_at, data.office_timezone)}</span></li>))} />
+                <li key={x.appointment_id} className="flex justify-between gap-2"><span>{x.location_note ?? "معاينة"} · {x.status}</span><span className="text-ink-400">{viewingTime(x.scheduled_at, data.office_timezone)}</span></li>))} />
               <Section title={`التقارير المدفوعة (${data.reports.length})`} empty="لا توجد تقارير." rows={data.reports.map((x) => (
-                <li key={x.report_id} className="flex justify-between gap-2"><span>{x.report_type}{x.price_sar != null ? ` · ${x.price_sar} ر.س` : ""}</span><span className="text-gray-400">{date(x.created_at)}</span></li>))} />
+                <li key={x.report_id} className="flex justify-between gap-2"><span>{x.report_type}{x.price_sar != null ? ` · ${x.price_sar} ر.س` : ""}</span><span className="text-ink-400">{date(x.created_at)}</span></li>))} />
               <Section title="سجل النشاط" empty="لا يوجد نشاط مسجّل." rows={data.activity.map((x, i) => (
-                <li key={i} className="flex justify-between gap-2"><span>{ACTIVITY_LABELS[x.action] ?? x.action}</span><span className="text-gray-400">{date(x.at)}</span></li>))} />
+                <li key={i} className="flex justify-between gap-2"><span>{ACTIVITY_LABELS[x.action] ?? x.action}</span><span className="text-ink-400">{date(x.at)}</span></li>))} />
             </>
           )}
         </div>
 
         {confirmDelete && c && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-label="تأكيد الحذف">
-            <div className="max-w-sm rounded-2xl border border-red-500/40 bg-[#111827] p-5 space-y-3 text-sm">
-              <h3 className="font-bold text-red-300">حذف نهائي للعميل؟</h3>
-              <p className="text-gray-300">سيُحذف العميل وكل محادثاته وتقاريره ومواعيده نهائيًا ولا يمكن استرجاعها (حق المحو في PDPL). للإخفاء فقط استخدم «أرشفة». هذا الإجراء للمدير فقط.</p>
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-navy-950/60 p-4" role="alertdialog" aria-modal="true" aria-label="تأكيد الحذف">
+            <div className="max-w-sm rounded-2xl border border-red-500/40 bg-white p-5 space-y-3 text-sm">
+              <h3 className="font-bold text-danger">حذف نهائي للعميل؟</h3>
+              <p className="text-ink-600">سيُحذف العميل وكل محادثاته وتقاريره ومواعيده نهائيًا ولا يمكن استرجاعها (حق المحو في PDPL). للإخفاء فقط استخدم «أرشفة». هذا الإجراء للمدير فقط.</p>
               <div className="flex justify-end gap-2">
-                <button onClick={() => setConfirmDelete(false)} disabled={busy} className="px-3 py-1.5 rounded-lg border border-white/15 hover:bg-white/10">إلغاء</button>
+                <button onClick={() => setConfirmDelete(false)} disabled={busy} className="px-3 py-1.5 rounded-lg border border-cream-300 hover:bg-cream-200">إلغاء</button>
                 <button disabled={busy} onClick={() => void run(async () => { await deleteCustomer(c.id); setConfirmDelete(false); onClose(); }, "تعذّر الحذف", false)}
-                  className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-500 disabled:opacity-50 flex items-center gap-2">
+                  className="px-3 py-1.5 rounded-lg bg-red-600 text-navy-900 font-semibold hover:bg-red-500 disabled:opacity-50 flex items-center gap-2">
                   {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}حذف نهائي
                 </button>
               </div>
@@ -222,7 +222,7 @@ function Section({ title, rows, empty }: { title: string; rows: React.ReactNode[
   return (
     <section aria-label={title}>
       <h3 className="font-semibold mb-1.5">{title}</h3>
-      {rows.length === 0 ? <p className="text-xs text-gray-400">{empty}</p> : <ul className="space-y-1.5 text-xs">{rows}</ul>}
+      {rows.length === 0 ? <p className="text-xs text-ink-400">{empty}</p> : <ul className="space-y-1.5 text-xs">{rows}</ul>}
     </section>
   );
 }

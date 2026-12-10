@@ -9,16 +9,16 @@
 @layer base {
   :root {
     /* Core surfaces */
-    --background:          #faf7f0;   /* Warm Cream â€” main content area */
+    --background:          #FBF8F1;   /* Warm Cream â€” main content area */
     --card:                #ffffff;   /* Pure white â€” cards/panels */
-    --card-foreground:     #1a2332;   /* Deep Navy â€” text on cards */
-    --sidebar:             #1a2332;   /* Deep Navy â€” left sidebar */
+    --card-foreground:     #0F172A;   /* Deep Navy â€” text on cards */
+    --sidebar:             #080E1A;   /* Deep Navy â€” left sidebar */
     --sidebar-foreground:  #faf7f0;   /* Warm Cream â€” text on sidebar */
-    --header:              #ffffff;   /* White â€” top navigation bar */
+    --header:              #FBF8F1;   /* White â€” top navigation bar */
 
     /* Text */
-    --foreground:          #1a2332;   /* Deep Navy â€” primary text */
-    --muted-foreground:    #6b7280;   /* Gray-500 â€” secondary/helper text */
+    --foreground:          #0F172A;   /* Deep Navy â€” primary text */
+    --muted-foreground:    #475569;   /* Gray-500 â€” secondary/helper text */
 
     /* Brand */
     --primary:             #1a2332;   /* Deep Navy */
@@ -27,8 +27,8 @@
     --accent-foreground:   #1a2332;   /* Navy text on Gold */
 
     /* Structural */
-    --border:              #e8e1d5;   /* Warm border */
-    --input:               #f5efdf;   /* Input background */
+    --border:              #E9DFC6;   /* Warm border */
+    --input:               #F4EEDF;   /* Input background */
     --ring:                #c9a961;   /* Focus ring â€” Royal Gold */
 
     /* Semantic */
@@ -64,46 +64,13 @@
     --sidebar-item-active-border: #c9a961;
 
     /* Radius */
-    --radius:              0.625rem;  /* 10px â€” polished, not too rounded */
+    --radius:              0.875rem;  /* 10px â€” polished, not too rounded */
     --radius-sm:           0.375rem;
-    --radius-lg:           1rem;
-    --radius-xl:           1.5rem;
+    --radius-lg:           1.25rem;
+    --radius-xl:           1.75rem;
   }
 
-  /* Dark theme (auto when system preference is dark) */
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --background:          #0f141d;
-      --card:                #1a2332;
-      --card-foreground:     #faf7f0;
-      --sidebar:             #080c12;
-      --sidebar-foreground:  #faf7f0;
-      --header:              #1a2332;
-      --foreground:          #faf7f0;
-      --muted-foreground:    #9ca3af;
-      --border:              #243044;
-      --input:               #243044;
-
-      --menu-bg:             #1a2332;
-      --menu-hover:          #243044;
-      --menu-selected-bg:    #3a3220;
-      --menu-selected-fg:    #e6c97f;
-      --hot-bg:              #3b2314;
-      --hot-fg:              #ffb27a;
-      --hot-border:          #7a4a2a;
-      color-scheme: dark;
-
-      --chart-1:             #e2b53b;
-      --chart-2:             #22b8cf;
-      --chart-3:             #a99bff;
-      --chart-4:             #ff9a5c;
-      --chart-5:             #4ade80;
-      --chart-grid:          #2a3850;
-      --chart-axis:          #9ca3af;
-      --chart-up:            #4ade80;
-      --chart-down:          #f87171;
-    }
-  }
+  /* Swift Home is light-only: no prefers-color-scheme dark override. */
 }
 
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
@@ -202,7 +169,7 @@
 
   /* â”€â”€ Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   .card {
-    @apply bg-[var(--card)] rounded-[var(--radius)] shadow-card
+    @apply bg-[var(--card)] rounded-[24px]
            border border-[var(--border)] p-6;
   }
   .card-hover {
@@ -221,8 +188,7 @@
   }
   .btn-primary {
     @apply btn bg-[var(--accent)] text-[var(--accent-foreground)]
-           px-5 py-2.5 hover:brightness-105 active:scale-[0.98]
-           shadow-sm hover:shadow-gold;
+           px-5 py-2.5 font-bold hover:brightness-105 active:scale-[0.98];
   }
   .btn-navy {
     @apply btn bg-[var(--primary)] text-[var(--primary-foreground)]
@@ -243,8 +209,8 @@
 
   /* â”€â”€ Input â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   .input {
-    @apply w-full rounded-[var(--radius-sm)] border border-[var(--border)]
-           bg-[var(--input)] px-3 py-2 text-sm text-[var(--foreground)]
+    @apply w-full rounded-[var(--radius)] border border-[var(--border)]
+           bg-white px-3 py-2 text-sm text-[var(--foreground)]
            placeholder:text-[var(--muted-foreground)]
            focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
            transition-shadow duration-150;
@@ -273,16 +239,13 @@
 
   /* â”€â”€ Sidebar Nav Item â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   .nav-item {
-    @apply flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-sm)]
+    @apply flex items-center gap-3 px-4 py-3 rounded-[var(--radius)]
            text-sm font-medium text-[var(--sidebar-foreground)]
-           opacity-70 transition-all duration-150 cursor-pointer
-           hover:opacity-100 hover:bg-[var(--sidebar-item-hover)];
+           opacity-80 transition-all duration-150 cursor-pointer
+           hover:opacity-100 hover:bg-white/5;
   }
   .nav-item-active {
-    @apply nav-item opacity-100
-           bg-[var(--sidebar-item-active)]
-           border-s-2 border-[var(--sidebar-item-active-border)]
-           text-[var(--accent)];
+    @apply nav-item opacity-100 bg-navy-800 text-gold-400 hover:bg-navy-800;
   }
 
   /* â”€â”€ Page Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -290,7 +253,7 @@
     @apply flex items-center justify-between mb-8;
   }
   .page-title {
-    @apply text-2xl font-semibold text-[var(--foreground)];
+    @apply text-h3 font-bold text-[var(--foreground)];
   }
   .page-subtitle {
     @apply text-sm text-[var(--muted-foreground)] mt-1;

@@ -39,7 +39,7 @@ export function KpiCard({ label, value, hint, icon: Icon, changePct, previousLab
   return (
     <div className="card flex flex-col gap-2" title={hint}>
       <div className="flex items-start justify-between gap-2">
-        <span className="w-9 h-9 rounded-[var(--radius-sm)] bg-[var(--menu-selected-bg)] text-[var(--menu-selected-fg)] flex items-center justify-center">
+        <span className="w-9 h-9 rounded-[var(--radius-sm)] bg-cream-200 text-gold-600 flex items-center justify-center">
           <Icon className="w-4 h-4" />
         </span>
         {sparkData.length > 1 && (
@@ -48,7 +48,7 @@ export function KpiCard({ label, value, hint, icon: Icon, changePct, previousLab
           </div>
         )}
       </div>
-      <p className="text-2xl font-bold text-[var(--foreground)] leading-tight">{value}</p>
+      <p className="text-h3 font-extrabold text-[var(--foreground)] leading-tight">{value}</p>
       <p className="text-xs text-[var(--muted-foreground)] leading-snug">{label}</p>
       <p className="text-xs font-medium flex items-center gap-1" style={{ color: tone }}>
         <Arrow className="w-3.5 h-3.5" aria-hidden />

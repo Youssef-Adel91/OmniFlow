@@ -16,7 +16,6 @@ import {
   HelpCircle,
   ChevronLeft,
   ChevronRight,
-  Zap,
   LogOut,
   Loader2,
   KanbanSquare,
@@ -96,33 +95,19 @@ export function Sidebar({ locale }: SidebarProps) {
       className={cn(
         "fixed inset-y-0 z-30 flex flex-col bg-[var(--sidebar)] transition-all duration-300 ease-in-out",
         collapsed ? "w-[4.5rem]" : "w-64",
-        isRTL ? "right-0 border-l border-l-navy-700" : "left-0 border-r border-r-navy-700"
+        isRTL ? "right-0 border-l border-l-navy-800" : "left-0 border-r border-r-navy-800"
       )}
     >
       {/* ── Logo / Brand ────────────────────────────────────────────────── */}
       <div className={cn(
-        "flex items-center gap-3 px-4 h-16 border-b border-navy-700 shrink-0",
+        "flex items-center gap-3 px-4 h-16 shrink-0",
         collapsed && "justify-center px-0"
       )}>
-        {/* Logo mark */}
-        <div className="relative shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-gold">
-            <Zap className="w-5 h-5 text-navy-900" strokeWidth={2.5} />
-          </div>
-          {/* Online indicator */}
-          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-success border-2 border-navy-800" />
-        </div>
-
+        <div className="w-9 h-9 shrink-0 rounded-xl bg-gold-500 flex items-center justify-center text-navy-900 font-extrabold text-sm" aria-hidden>SH</div>
         {!collapsed && (
           <div className="min-w-0 animate-fade-in">
-            <p className="text-sm font-bold text-cream-200 tracking-wide truncate">
-              OmniFlow <span className="text-gradient-gold">AI</span>
-            </p>
-            {tenant && (
-              <p className="text-2xs text-navy-300 truncate mt-0.5">
-                {tenant.businessName}
-              </p>
-            )}
+            <p className="text-base font-bold text-white truncate">Swift Home</p>
+            {tenant && <p className="text-2xs text-white/60 truncate mt-0.5">{tenant.businessName}</p>}
           </div>
         )}
       </div>
@@ -145,14 +130,9 @@ export function Sidebar({ locale }: SidebarProps) {
               title={collapsed ? t(item.key as any) : undefined}
             >
               {/* Icon */}
-              <Icon
-                className={cn(
-                  "shrink-0 transition-colors",
-                  collapsed ? "w-5 h-5" : "w-4.5 h-4.5",
-                  active ? "text-gold-400" : "text-navy-300 group-hover:text-cream-200"
-                )}
-                strokeWidth={active ? 2.5 : 2}
-              />
+              {collapsed
+                ? <Icon className={cn("w-5 h-5 shrink-0", active ? "text-gold-400" : "text-white/70")} strokeWidth={active ? 2.5 : 2} aria-hidden />
+                : <span className={cn("w-2 h-2 shrink-0 rounded-full order-last", active ? "bg-gold-400" : "bg-white/40")} aria-hidden />}
 
               {/* Label */}
               {!collapsed && (
@@ -194,7 +174,7 @@ export function Sidebar({ locale }: SidebarProps) {
         })}
 
         {/* Divider */}
-        <div className="my-3 border-t border-navy-700" />
+        <div className="my-3 border-t border-navy-800" />
 
         {/* Secondary nav */}
         {SECONDARY_NAV.map((item) => {
@@ -212,14 +192,9 @@ export function Sidebar({ locale }: SidebarProps) {
               )}
               title={collapsed ? t(item.key as any) : undefined}
             >
-              <Icon
-                className={cn(
-                  "shrink-0 transition-colors",
-                  collapsed ? "w-5 h-5" : "w-4.5 h-4.5",
-                  active ? "text-gold-400" : "text-navy-300 group-hover:text-cream-200"
-                )}
-                strokeWidth={active ? 2.5 : 2}
-              />
+              {collapsed
+                ? <Icon className={cn("w-5 h-5 shrink-0", active ? "text-gold-400" : "text-white/70")} strokeWidth={active ? 2.5 : 2} aria-hidden />
+                : <span className={cn("w-2 h-2 shrink-0 rounded-full order-last", active ? "bg-gold-400" : "bg-white/40")} aria-hidden />}
               {!collapsed && (
                 <span className="flex-1 truncate animate-fade-in">
                   {t(item.key as any)}
@@ -233,15 +208,15 @@ export function Sidebar({ locale }: SidebarProps) {
       {/* ── Footer ───────────────────────────────────────────────────────── */}
       <div className="shrink-0 px-2 pb-4 space-y-1">
 
-        {/* User card — data comes from Clerk */}
         {!collapsed && (displayName || displayEmail) && (
-          <div className="mx-1 px-3 py-2.5 rounded-[var(--radius-sm)] bg-navy-700/60 mb-2">
-            {displayName && (
-              <p className="text-xs font-semibold text-cream-200 truncate">{displayName}</p>
-            )}
-            {displayEmail && (
-              <p className="text-2xs text-navy-300 truncate mt-0.5">{displayEmail}</p>
-            )}
+          <div className="mx-1 px-3 py-3 rounded-[var(--radius)] bg-navy-800 mb-2 flex items-center gap-3">
+            <span className="w-9 h-9 shrink-0 rounded-full bg-cream-200 text-gold-600 font-bold flex items-center justify-center" aria-hidden>
+              {(displayName || displayEmail).trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              {displayName && <p className="text-xs font-semibold text-white truncate">{displayName}</p>}
+              {displayEmail && <p className="text-2xs text-white/60 truncate mt-0.5">{displayEmail}</p>}
+            </div>
           </div>
         )}
 
@@ -262,7 +237,7 @@ export function Sidebar({ locale }: SidebarProps) {
           aria-label={isRTL ? "تسجيل الخروج" : "Sign out"}
           className={cn(
             "w-full flex items-center gap-2 px-3 py-2 rounded-[var(--radius-sm)]",
-            "text-navy-300 hover:text-danger hover:bg-danger/10",
+            "text-white/70 hover:text-danger hover:bg-danger/10",
             "transition-colors duration-150 text-xs font-medium",
             "disabled:opacity-50 disabled:cursor-not-allowed",
             collapsed && "justify-center"
@@ -286,7 +261,7 @@ export function Sidebar({ locale }: SidebarProps) {
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           className={cn(
             "w-full flex items-center gap-2 px-3 py-2 rounded-[var(--radius-sm)]",
-            "text-navy-300 hover:text-cream-100 hover:bg-navy-700",
+            "text-white/70 hover:text-white hover:bg-navy-800",
             "transition-colors duration-150 text-xs font-medium",
             collapsed && "justify-center"
           )}
@@ -301,8 +276,8 @@ export function Sidebar({ locale }: SidebarProps) {
 
         {/* Tier badge */}
         {!collapsed && (
-          <div className="mt-2 mx-1 px-3 py-2 rounded-[var(--radius-sm)] bg-navy-700 animate-fade-in">
-            <p className="text-2xs text-navy-300">الباقة الحالية</p>
+          <div className="mt-2 mx-1 px-3 py-2 rounded-[var(--radius)] bg-navy-800 animate-fade-in">
+            <p className="text-2xs text-white/60">الباقة الحالية</p>
             <p className="text-xs font-semibold text-gradient-gold capitalize mt-0.5">
               {tenant?.tier ?? "professional"}
             </p>

@@ -20,8 +20,8 @@ import { cn }         from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: {
-    template: "%s | OmniFlow AI",
-    default: "OmniFlow AI — لوحة التحكم",
+    template: "%s | Swift Home",
+    default: "Swift Home — لوحة التحكم",
   },
   description: "منصة إدارة العقارات والمحادثات بالذكاء الاصطناعي",
   robots: { index: false }, // B2B dashboard — don't index

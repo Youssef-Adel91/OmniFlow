@@ -24,7 +24,7 @@ interface Props {
   onOpenExisting?: (customerId: string) => void;
 }
 
-const input = "w-full rounded-[10px] border border-white/15 bg-[#0B1121] px-3 py-2 text-sm text-gray-100 placeholder-gray-400 focus:outline-none focus:border-[#C9A84C]/60";
+const input = "w-full rounded-[10px] border border-cream-300 bg-white px-3 py-2 text-sm text-navy-900 placeholder-ink-400 focus:outline-none focus:border-gold-500/60";
 
 export default function CustomerFormDialog({ open, customer, onClose, onSaved, onOpenExisting }: Props) {
   const editing = customer !== null;
@@ -88,13 +88,13 @@ export default function CustomerFormDialog({ open, customer, onClose, onSaved, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60" dir="rtl"
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/60" dir="rtl"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <form ref={ref} tabIndex={-1} onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="customer-form-title"
-        className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#111827] text-gray-100 shadow-2xl outline-none">
-        <header className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+        className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-cream-300 bg-white text-navy-900 shadow-2xl outline-none">
+        <header className="flex items-center justify-between px-5 py-4 border-b border-cream-300">
           <h2 id="customer-form-title" className="text-base font-bold">{editing ? "تعديل العميل" : "إضافة عميل"}</h2>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="إغلاق" className="p-1.5 rounded-lg hover:bg-white/10 disabled:opacity-40"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="إغلاق" className="p-1.5 rounded-lg hover:bg-cream-200 disabled:opacity-40"><X className="w-4 h-4" /></button>
         </header>
 
         <div className="px-5 py-4 space-y-3">
@@ -111,11 +111,11 @@ export default function CustomerFormDialog({ open, customer, onClose, onSaved, o
           )}
 
           <label className="block text-xs space-y-1">
-            <span>رقم الجوال {!editing && <span className="text-red-300" title="مطلوب">*</span>}</span>
+            <span>رقم الجوال {!editing && <span className="text-danger" title="مطلوب">*</span>}</span>
             <input value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" inputMode="tel" autoComplete="off" maxLength={30}
               disabled={!canAttachPhone} placeholder="0501234567 أو +966501234567" className={`${input} text-start disabled:opacity-60`} />
-            {!canAttachPhone && <span className="text-gray-400">الرقم مرتبط بالعميل ولا يُعدَّل من هنا.</span>}
-            {editing && canAttachPhone && <span className="text-gray-400">هذا العميل بلا رقم جوال (قناة إنستجرام/ماسنجر). أضف رقمه إن عرفته؛ إن كان لعميل آخر ستُعرض عليك إمكانية الدمج.</span>}
+            {!canAttachPhone && <span className="text-ink-400">الرقم مرتبط بالعميل ولا يُعدَّل من هنا.</span>}
+            {editing && canAttachPhone && <span className="text-ink-400">هذا العميل بلا رقم جوال (قناة إنستجرام/ماسنجر). أضف رقمه إن عرفته؛ إن كان لعميل آخر ستُعرض عليك إمكانية الدمج.</span>}
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-xs space-y-1"><span>الاسم</span>
@@ -134,17 +134,17 @@ export default function CustomerFormDialog({ open, customer, onClose, onSaved, o
           </label>
 
           {!editing && (
-            <label className="flex items-start gap-2 rounded-lg border border-white/10 p-3 text-xs cursor-pointer">
+            <label className="flex items-start gap-2 rounded-lg border border-cream-300 p-3 text-xs cursor-pointer">
               <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span><strong className="block">العميل وافق على استلام الرسائل التسويقية</strong>
-                <span className="text-gray-400">لا تُحدّد هذا الخيار إلا إذا وافق العميل فعلًا (نظام حماية البيانات الشخصية PDPL). بدونه لن يستلم العميل أي حملات، لكن تبقى محادثاته الاعتيادية معه.</span></span>
+                <span className="text-ink-400">لا تُحدّد هذا الخيار إلا إذا وافق العميل فعلًا (نظام حماية البيانات الشخصية PDPL). بدونه لن يستلم العميل أي حملات، لكن تبقى محادثاته الاعتيادية معه.</span></span>
             </label>
           )}
         </div>
 
-        <footer className="flex items-center justify-end gap-2 px-5 py-3 border-t border-white/10">
-          <button type="button" onClick={onClose} disabled={busy} className="px-4 py-2 text-sm rounded-lg border border-white/15 hover:bg-white/10 disabled:opacity-50">إلغاء</button>
-          <button type="submit" disabled={busy} className="px-4 py-2 text-sm rounded-lg bg-[#C9A84C] text-[#0A0F1C] font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-2">
+        <footer className="flex items-center justify-end gap-2 px-5 py-3 border-t border-cream-300">
+          <button type="button" onClick={onClose} disabled={busy} className="px-4 py-2 text-sm rounded-lg border border-cream-300 hover:bg-cream-200 disabled:opacity-50">إلغاء</button>
+          <button type="submit" disabled={busy} className="px-4 py-2 text-sm rounded-lg bg-gold-500 text-navy-900 font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-2">
             {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}{editing ? "حفظ" : "إضافة"}
           </button>
         </footer>

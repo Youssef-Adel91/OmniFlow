@@ -36,7 +36,7 @@ export function TopNav({ locale }: TopNavProps) {
   };
 
   return (
-    <header className="fixed top-0 inset-x-0 z-20 h-16 bg-[var(--header)] border-b border-[var(--border)] flex items-center px-4 gap-4 shadow-card">
+    <header className="fixed top-0 inset-x-0 z-20 h-16 bg-[var(--header)] flex items-center px-6 lg:px-8 gap-4">
 
       {/* ── Search bar ──────────────────────────────────────────────────── */}
       <div className="flex-1 max-w-md">
@@ -49,7 +49,7 @@ export function TopNav({ locale }: TopNavProps) {
             type="text"
             placeholder={t("search")}
             className={cn(
-              "input text-sm h-9",
+              "input text-sm h-11 rounded-[14px]",
               locale === "ar" ? "pr-9 text-right" : "pl-9"
             )}
             dir={locale === "ar" ? "rtl" : "ltr"}

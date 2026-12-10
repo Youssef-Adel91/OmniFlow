@@ -1,9 +1,13 @@
 import { SignIn } from "@clerk/nextjs";
+import { AuthShell } from "@/components/auth/AuthShell";
+import { clerkAppearance } from "@/components/auth/clerkAppearance";
+import { asLocale } from "@/lib/public/site";
 
-export default function SignInPage() {
+export default async function SignInPage({ params }: { params: Promise<{ locale: string }> }) {
+  const locale = asLocale((await params).locale);
   return (
-    <div className="flex min-h-screen items-center justify-center py-12">
-      <SignIn routing="hash" />
-    </div>
+    <AuthShell locale={locale} mode="signIn">
+      <SignIn routing="hash" appearance={clerkAppearance} />
+    </AuthShell>
   );
 }

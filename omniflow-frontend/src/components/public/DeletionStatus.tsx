@@ -31,21 +31,21 @@ export function DeletionStatus({ copy, initialCode, locale }: { copy: Copy["stat
     <div className="space-y-4">
       <form onSubmit={(e) => { e.preventDefault(); void check(code); }} className="flex flex-col sm:flex-row gap-3">
         <label className="flex-1">
-          <span className="block text-sm text-gray-200 mb-1.5">{copy.codeLabel}</span>
+          <span className="block text-small text-ink-600 mb-1.5">{copy.codeLabel}</span>
           <input value={code} onChange={(e) => setCode(e.target.value)} dir="ltr" autoComplete="off" inputMode="text" maxLength={32}
-            className="w-full bg-[#0A0F1C] border border-white/20 rounded-lg py-2.5 px-3 text-white focus:outline-none focus:border-[#C9A84C]" />
+            className="w-full bg-white border border-cream-300 rounded-xl h-[52px] px-4 text-navy-900 focus:outline-none focus:border-gold-500 focus-visible:ring-2 focus-visible:ring-gold-500/40" />
         </label>
-        <button type="submit" disabled={state.kind === "loading"} className="self-end bg-[#C9A84C] text-[#0a1128] font-bold rounded-lg px-6 py-2.5 disabled:opacity-60">
+        <button type="submit" disabled={state.kind === "loading"} className="self-end bg-gold-500 text-navy-900 font-bold rounded-[14px] px-6 h-[52px] hover:bg-gold-400 disabled:opacity-60">
           {state.kind === "loading" ? copy.checking : copy.check}
         </button>
       </form>
       <div aria-live="polite" data-testid="deletion-result">
-        {state.kind === "error" && <p role="alert" className="text-red-300">{state.message}</p>}
+        {state.kind === "error" && <p role="alert" className="text-danger">{state.message}</p>}
         {state.kind === "ok" && (
-          <div className="rounded-xl border border-white/15 p-4 space-y-1" data-status={state.data.status}>
-            <p className="font-bold text-white">{copy.states[state.data.status] ?? state.data.status}</p>
-            <p className="text-sm text-gray-300">{copy.requestedAt}: {fmt(state.data.requested_at)}</p>
-            {state.data.completed_at && <p className="text-sm text-gray-300">{copy.completedAt}: {fmt(state.data.completed_at)}</p>}
+          <div className="rounded-[20px] border border-cream-300 bg-white p-4 space-y-1" data-status={state.data.status}>
+            <p className="font-bold text-navy-900">{copy.states[state.data.status] ?? state.data.status}</p>
+            <p className="text-small text-ink-600">{copy.requestedAt}: {fmt(state.data.requested_at)}</p>
+            {state.data.completed_at && <p className="text-small text-ink-600">{copy.completedAt}: {fmt(state.data.completed_at)}</p>}
           </div>
         )}
       </div>

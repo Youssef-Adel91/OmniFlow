@@ -17,5 +17,5 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 export default async function PricingPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = asLocale((await params).locale);
   const catalog = await fetchCatalog();
-  return <PublicShell locale={locale}><PricingView catalog={catalog} locale={locale} /></PublicShell>;
+  return <PublicShell locale={locale} tone="light"><PricingView catalog={catalog} locale={locale} /></PublicShell>;
 }

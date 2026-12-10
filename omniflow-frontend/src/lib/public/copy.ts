@@ -3,7 +3,8 @@ import type { PublicLocale } from "@/lib/public/site";
 
 export interface Copy {
   brand: string;
-  nav: { features: string; how: string; pricing: string; faq: string; signIn: string; start: string; lang: string; menuLabel: string };
+  tagline: string;
+  nav: { home: string; features: string; how: string; pricing: string; faq: string; signIn: string; start: string; lang: string; menuLabel: string };
   hero: { badge: string; title: string; subtitle: string; ctaPrimary: string; ctaSecondary: string; note: string };
   features: { title: string; intro: string; items: { title: string; desc: string }[] };
   how: { title: string; steps: { title: string; desc: string }[] };
@@ -12,7 +13,7 @@ export interface Copy {
   footer: { product: string; legal: string; privacy: string; terms: string; refund: string; deletion: string; pricing: string; rights: string; draftNote: string };
   pricing: {
     metaTitle: string; metaDescription: string; title: string; subtitle: string; monthly: string; yearly: string; perMonth: string; perYear: string; plusVat: string; totalWithVat: string;
-    save: string; contact: string; contactCta: string; startTrial: string; trialNote: string; limitsTitle: string; topupsTitle: string; topupsDesc: string; replies: string; validity: string;
+    save: string; contact: string; contactCta: string; startTrial: string; trialNote: string; eyebrow: string; popular: string; questionsTitle: string; questionsDesc: string; limitsTitle: string; topupsTitle: string; topupsDesc: string; replies: string; validity: string;
     addonsTitle: string; addonsDesc: string; seatAddon: string; numberAddon: string; unavailable: string; notesTitle: string; notes: string[]; refundLink: string;
     features: { replies: (n: string) => string; seats: (n: number) => string; numbers: (n: number) => string; properties: (n: string) => string; contacts: (n: string) => string; campaigns: string; noCampaigns: string; custom: string[] };
     names: Record<string, string>; blurbs: Record<string, string>;
@@ -26,8 +27,9 @@ export interface Copy {
 }
 
 const ar: Copy = {
-  brand: "OmniFlow",
-  nav: { features: "المزايا", how: "كيف يعمل", pricing: "الأسعار", faq: "أسئلة شائعة", signIn: "تسجيل الدخول", start: "ابدأ تجربة مجانية", lang: "English", menuLabel: "القائمة الرئيسية" },
+  brand: "Swift Home",
+  tagline: "البوت العقاري الذكي للأستاذ أحمد الصائغ",
+  nav: { home: "الرئيسية", features: "المزايا", how: "كيف يعمل", pricing: "الأسعار", faq: "أسئلة شائعة", signIn: "تسجيل الدخول", start: "ابدأ تجربة مجانية", lang: "English", menuLabel: "القائمة الرئيسية" },
   hero: {
     badge: "لمكاتب العقارات في المملكة",
     title: "ردّ فوري على عملائك على واتساب وإنستجرام، وصندوق واحد لكل المحادثات",
@@ -70,13 +72,13 @@ const ar: Copy = {
       { q: "هل أستطيع استرداد المبلغ؟", a: "نعم خلال 14 يومًا من أول دفعة وفق سياسة الاسترداد (مسودة بانتظار المراجعة القانونية)." },
     ],
   },
-  cta: { title: "جرّب OmniFlow على محادثاتك الحقيقية", desc: "14 يومًا مجانًا بدون بطاقة. ألغِ في أي وقت.", button: "ابدأ الآن" },
+  cta: { title: "جرّب Swift Home على محادثاتك الحقيقية", desc: "14 يومًا مجانًا بدون بطاقة. ألغِ في أي وقت.", button: "ابدأ الآن" },
   footer: { product: "المنتج", legal: "قانوني", privacy: "سياسة الخصوصية", terms: "الشروط والأحكام", refund: "سياسة الاسترداد", deletion: "تعليمات حذف البيانات", pricing: "الأسعار", rights: "جميع الحقوق محفوظة.", draftNote: "الصفحات القانونية مسودات بانتظار مراجعة محامٍ." },
   pricing: {
-    metaTitle: "الأسعار", metaDescription: "باقات OmniFlow الشهرية والسنوية بالريال السعودي، قبل ضريبة القيمة المضافة 15%.",
+    metaTitle: "الأسعار", metaDescription: "باقات Swift Home الشهرية والسنوية بالريال السعودي، قبل ضريبة القيمة المضافة 15%.",
     title: "أسعار بسيطة وواضحة", subtitle: "كل الأسعار بالريال السعودي قبل ضريبة القيمة المضافة (15%) التي تُضاف عند الدفع. الاشتراك السنوي يعادل 10 أشهر.",
     monthly: "شهري", yearly: "سنوي", perMonth: "/ شهر", perYear: "/ سنة", plusVat: "+ ضريبة", totalWithVat: "الإجمالي شاملًا الضريبة", save: "وفّر",
-    contact: "تواصل معنا", contactCta: "تواصل معنا", startTrial: "ابدأ التجربة المجانية", trialNote: "14 يومًا مجانًا بدون بطاقة",
+    contact: "تواصل معنا", contactCta: "تواصل معنا", startTrial: "ابدأ التجربة المجانية", trialNote: "14 يومًا مجانًا بدون بطاقة", eyebrow: "الباقات", popular: "الأكثر طلبًا", questionsTitle: "عندك أسئلة قبل الاشتراك؟", questionsDesc: "فريقنا يجاوبك ويجهّز لك عرضًا يناسب مكتبك.",
     limitsTitle: "ما تشمله كل باقة", topupsTitle: "باقات ردود إضافية", topupsDesc: "تُستهلك بعد حصة باقتك الشهرية، وصلاحيتها 12 شهرًا. حصة الباقة الشهرية لا تُرحَّل للشهر التالي.", replies: "رد", validity: "صلاحية 12 شهرًا",
     addonsTitle: "إضافات", addonsDesc: "تُضاف للباقة وتُحتسب شهريًا.", seatAddon: "مقعد إضافي", numberAddon: "رقم واتساب إضافي", unavailable: "قريبًا",
     notesTitle: "ملاحظات مهمة", notes: [
@@ -166,8 +168,9 @@ const ar: Copy = {
 };
 
 const en: Copy = {
-  brand: "OmniFlow",
-  nav: { features: "Features", how: "How it works", pricing: "Pricing", faq: "FAQ", signIn: "Sign in", start: "Start free trial", lang: "العربية", menuLabel: "Main navigation" },
+  brand: "Swift Home",
+  tagline: "The smart real-estate bot for Mr. Ahmed Al-Sayegh",
+  nav: { home: "Home", features: "Features", how: "How it works", pricing: "Pricing", faq: "FAQ", signIn: "Sign in", start: "Start free trial", lang: "العربية", menuLabel: "Main navigation" },
   hero: {
     badge: "For real-estate offices in Saudi Arabia",
     title: "Instant replies to your customers on WhatsApp and Instagram — one inbox for every conversation",
@@ -209,13 +212,13 @@ const en: Copy = {
       { q: "Can I get a refund?", a: "Yes, within 14 days of your first payment under the refund policy (a draft awaiting legal review)." },
     ],
   },
-  cta: { title: "Try OmniFlow on your real conversations", desc: "14 days free, no card. Cancel any time.", button: "Get started" },
+  cta: { title: "Try Swift Home on your real conversations", desc: "14 days free, no card. Cancel any time.", button: "Get started" },
   footer: { product: "Product", legal: "Legal", privacy: "Privacy policy", terms: "Terms & conditions", refund: "Refund policy", deletion: "Data deletion instructions", pricing: "Pricing", rights: "All rights reserved.", draftNote: "Legal pages are drafts awaiting lawyer review." },
   pricing: {
-    metaTitle: "Pricing", metaDescription: "OmniFlow monthly and yearly plans in Saudi riyals, before 15% VAT.",
+    metaTitle: "Pricing", metaDescription: "Swift Home monthly and yearly plans in Saudi riyals, before 15% VAT.",
     title: "Simple, transparent pricing", subtitle: "All prices are in Saudi riyals before 15% VAT, which is added at checkout. Yearly billing equals 10 months.",
     monthly: "Monthly", yearly: "Yearly", perMonth: "/ month", perYear: "/ year", plusVat: "+ VAT", totalWithVat: "Total including VAT", save: "Save",
-    contact: "Contact us", contactCta: "Contact us", startTrial: "Start free trial", trialNote: "14 days free, no card",
+    contact: "Contact us", contactCta: "Contact us", startTrial: "Start free trial", trialNote: "14 days free, no card", eyebrow: "Plans", popular: "Most popular", questionsTitle: "Questions before you subscribe?", questionsDesc: "Our team will answer and prepare an offer that fits your office.",
     limitsTitle: "What each plan includes", topupsTitle: "Extra reply packs", topupsDesc: "Used after your monthly plan quota; valid for 12 months. The monthly plan quota does not roll over.", replies: "replies", validity: "valid 12 months",
     addonsTitle: "Add-ons", addonsDesc: "Added to your plan and billed monthly.", seatAddon: "Extra seat", numberAddon: "Extra WhatsApp number", unavailable: "Coming soon",
     notesTitle: "Important notes", notes: [

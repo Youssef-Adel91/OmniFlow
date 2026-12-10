@@ -8,7 +8,7 @@ export function pageMetadata(locale: PublicLocale, path: string, title: string, 
     title,
     description,
     alternates: { canonical: url, languages: { ar: absoluteUrl(`/ar${path}`), en: absoluteUrl(`/en${path}`) } },
-    openGraph: { title, description, url, siteName: "OmniFlow", locale: locale === "ar" ? "ar_SA" : "en_US", type: "website" },
+    openGraph: { title, description, url, siteName: "Swift Home", locale: locale === "ar" ? "ar_SA" : "en_US", type: "website" },
     twitter: { card: "summary", title, description },
   };
 }

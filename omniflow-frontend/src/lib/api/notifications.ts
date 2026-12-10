@@ -18,7 +18,7 @@ export function timeAgo(iso: string | null | undefined, now: number = Date.now()
   if (h < 24) return h === 1 ? "قبل ساعة" : h === 2 ? "قبل ساعتين" : `قبل ${h} ${h <= 10 ? "ساعات" : "ساعة"}`;
   const d = Math.floor(h / 24);
   if (d < 7) return d === 1 ? "أمس" : d === 2 ? "قبل يومين" : `قبل ${d} أيام`;
-  return new Date(t).toLocaleDateString("ar-SA");
+  return new Date(t).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn");
 }
 
 /** A notification link is app-relative ("/settings#billing"); anything else is ignored. */

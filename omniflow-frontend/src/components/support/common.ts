@@ -9,7 +9,7 @@ export function formatTicketDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("ar-SA", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
+  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
 }
 
 export const fieldClass =

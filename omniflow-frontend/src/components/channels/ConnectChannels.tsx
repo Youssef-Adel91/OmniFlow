@@ -29,7 +29,7 @@ const input = "w-full bg-cream-100 border border-cream-300 rounded-lg py-2.5 px-
 const btnGold = "px-4 py-2 text-sm rounded-lg bg-gold-500 text-navy-900 font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5";
 const btnLine = "px-4 py-2 text-sm rounded-lg border border-cream-300 text-navy-900 hover:bg-cream-200 disabled:opacity-50 flex items-center gap-1.5";
 
-const dateAr = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", dateStyle: "medium" }).format(new Date(iso)) : "");
+const dateAr = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", dateStyle: "medium" }).format(new Date(iso)) : "");
 
 function RequestDialog({ channel, onClose, onSent }: { channel: ChannelKey; onClose: () => void; onSent: () => void }) {
   const [phone, setPhone] = useState("");

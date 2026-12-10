@@ -39,7 +39,7 @@ export function WhatsappEmbeddedSignup({ onConnected, label = "ربط واتسا
     try {
       const r = await completeSignup({ code, ...ids });
       onConnected(`اتربط رقم واتساب${r.display_phone_number ? ` ${r.display_phone_number}` : ""} بنجاح.`);
-    } catch (e) { setError(settingsErrorMessage(e, "ماقدرناش نكمل الربط. حاول تاني أو اطلب الربط.")); }
+    } catch (e) { setError(settingsErrorMessage(e, "تعذّر إكمال الربط. أعد المحاولة أو اطلب الربط من فريقنا.")); }
     setBusy(false);
   };
 
@@ -66,7 +66,7 @@ export function WhatsappEmbeddedSignup({ onConnected, label = "ربط واتسا
         if (!code) { setBusy(false); return; }
         pending.current.code = code; void finish();
       }, { config_id: cfg.config_id, response_type: "code", override_default_response_type: true, extras: { setup: {}, sessionInfoVersion: "3" } });
-    } catch { setError("ماقدرناش نفتح نافذة الربط. اتأكد من الإنترنت وإن مانع الإعلانات مقفول، أو اطلب الربط."); setBusy(false); }
+    } catch { setError("تعذّر فتح نافذة الربط. تأكد من اتصال الإنترنت وتعطيل مانع الإعلانات، أو اطلب الربط من فريقنا."); setBusy(false); }
   };
   return (
     <div className="space-y-2">

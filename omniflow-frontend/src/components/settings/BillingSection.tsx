@@ -15,7 +15,7 @@ import {
 import { LoadError, SectionHeader, SectionSkeleton, cardClass } from "./common";
 
 const fmtDate = (iso: string | null | undefined) =>
-  iso ? new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "—";
+  iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "medium", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "—";
 
 export default function BillingSection() {
   const [sub, setSub] = useState<SubscriptionInfo | null>(null);

@@ -135,7 +135,7 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
             {c.how.steps.map((st, i) => (
               <li key={st.title}>
                 <Card tone="dark" radius="lg" className="h-full p-8 flex flex-col gap-3.5 !rounded-3xl">
-                  <span aria-hidden className="text-[48px] leading-[60px] font-extrabold text-gold-500">{(i + 1).toLocaleString(locale === "ar" ? "ar-SA" : "en-US")}</span>
+                  <span aria-hidden className="text-[48px] leading-[60px] font-extrabold text-gold-500">{(i + 1).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US")}</span>
                   <h3 className="text-[20px] leading-8 md:text-h3 text-white">{st.title}</h3>
                   <p className="text-body text-white/80">{st.desc}</p>
                 </Card>

@@ -352,7 +352,7 @@ export function CustomerContext() {
           </h3>
           <div className="bg-[var(--background)] rounded-[var(--radius-sm)] border border-[var(--border)] px-2">
             <InfoRow icon={Phone}    label="رقم الهاتف"  value={conv.customerPhone} />
-            <InfoRow icon={Calendar} label="آخر تواصل"   value={new Date(conv.lastMessageAt).toLocaleDateString("ar-SA")} />
+            <InfoRow icon={Calendar} label="آخر تواصل"   value={new Date(conv.lastMessageAt).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn")} />
           </div>
         </section>
 

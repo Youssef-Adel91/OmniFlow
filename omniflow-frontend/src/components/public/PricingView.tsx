@@ -51,7 +51,7 @@ export function PricingView({ catalog, locale }: { catalog: Catalog; locale: Pub
                   <div className="space-y-1">
                     <p className={`text-[44px] leading-[56px] font-extrabold ${hi ? "text-gold-400" : "text-navy-900"}`} dir="ltr"><span data-testid={`monthly-${p.code}`}>{sarWhole(p.monthly_halalas)}</span> <span className={`text-small font-medium ${sub}`}>{cur} {c.perMonth}</span></p>
                     <p className={`text-small ${sub}`}>{c.plusVat} · {c.totalWithVat}: <span dir="ltr">{sar(withVat(p.monthly_halalas, vat))} {cur}</span></p>
-                    <p className={`text-small ${hi ? "text-white" : "text-navy-900"}`} dir="ltr">{sarWhole(p.yearly_halalas)} {cur} {c.perYear} <span className={sub}>{c.plusVat}</span>{save > 0 ? <span className={`ms-2 ${hi ? "text-gold-400" : "text-success"}`}>{c.save} {save}%</span> : null}</p>
+                    <p className={`text-small ${hi ? "text-white" : "text-navy-900"}`}><bdi dir="ltr">{sarWhole(p.yearly_halalas)}</bdi> {cur} {c.perYear} <span className={sub}>{c.plusVat}</span>{save > 0 ? <bdi className={`ms-2 ${hi ? "text-gold-400" : "text-success"}`}>{c.save} <bdi dir="ltr">{save}%</bdi></bdi> : null}</p>
                   </div>
                 )}
                 <hr className={hi ? "border-white/20" : "border-cream-300"} />

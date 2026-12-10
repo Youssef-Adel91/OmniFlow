@@ -78,7 +78,7 @@ export default function HoursHandoffSection({ hours, handoff, onSaved, onDirtyHo
         {!fd ? <SectionSkeleton /> : (
           <div className="space-y-5">
             <Toggle checked={fd.auto_escalate} onChange={(v) => f.setDraft({ ...fd, auto_escalate: v })} label="التحويل التلقائي إلى موظف"
-              hint="عند الإيقاف يبقى المساعد يتولى كل المحادثات ولا يُحوَّل أحد تلقائيًا (السلوك القديم)." />
+              hint="عند الإيقاف يتولى المساعد كل المحادثات ولا يُحوَّل أحد تلقائيًا (السلوك القديم)." />
             <fieldset disabled={!fd.auto_escalate} className="space-y-5 disabled:opacity-60">
               <Field label="عبارات طلب موظف (كلمة أو عبارة في كل سطر)" htmlFor="handoff-kw" hint="إذا تضمنت رسالة العميل إحدى هذه العبارات كاملةً (كلمات كاملة، لا جزء من كلمة) يُحوَّل لموظف فورًا. اترك القائمة ضيقة وواضحة حتى لا تُحوَّل أسئلة عادية.">
                 <textarea id="handoff-kw" rows={5} value={fd.keywords.join("\n")} onChange={(e) => f.setDraft({ ...fd, keywords: parseKeywords(e.target.value) })} className={inputClass} />

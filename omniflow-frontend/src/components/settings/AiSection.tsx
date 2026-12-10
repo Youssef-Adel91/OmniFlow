@@ -59,15 +59,15 @@ export default function AiSection({ locale, settings, behavior, onSettings, onBe
       <form className={cardClass} onSubmit={(e) => { e.preventDefault(); void persona.submit(); }}>
         <SectionHeader icon={Bot} title="شخصية المساعد" description="نص الشخصية والتعليمات الخاصة يُضافان لبداية كل محادثة جديدة." />
         <Link href={`/${locale}/knowledge`} className="flex items-center justify-between gap-3 bg-gold-300/30 border border-cream-300 rounded-xl px-4 py-3 hover:bg-gold-500/15 transition-colors">
-          <span className="flex items-start gap-2.5 text-sm text-gold-600 leading-relaxed"><BookOpen className="w-4 h-4 shrink-0 mt-0.5 text-gold-600" aria-hidden /><span>هنا تحدد <strong>أسلوب</strong> المساعد. أما <strong>معلومات شركتك</strong> (الخدمات، الأسعار، الأسئلة الشائعة) فمكانها صفحة «معلومات شركتك».</span></span>
+          <span className="flex items-start gap-2.5 text-sm text-gold-600 leading-relaxed"><BookOpen className="w-4 h-4 shrink-0 mt-0.5 text-gold-600" aria-hidden /><span>هنا تحدّد <strong>أسلوب</strong> المساعد. أما <strong>معلومات شركتك</strong> (الخدمات، الأسعار، الأسئلة الشائعة) فمكانها صفحة «معلومات شركتك».</span></span>
           <ArrowLeft className="w-4 h-4 text-gold-600 shrink-0" aria-hidden />
         </Link>
         {!pd ? <SectionSkeleton /> : (
           <>
-            <Field label="نص الشخصية (System Prompt)" htmlFor="ai-prompt" hint={`الحد الأدنى 10 أحرف — ${pd.prompt.length.toLocaleString("ar")} / ${(8000).toLocaleString("ar")}`}>
+            <Field label="نص الشخصية (System Prompt)" htmlFor="ai-prompt" hint={`الحد الأدنى 10 أحرف — ${pd.prompt.length.toLocaleString("ar-u-nu-latn")} / ${(8000).toLocaleString("ar-u-nu-latn")}`}>
               <textarea id="ai-prompt" rows={9} maxLength={8000} value={pd.prompt} onChange={(e) => persona.setDraft({ ...pd, prompt: e.target.value })} className={inputClass} placeholder="أنت مساعد عقاري محترف لدى {اسم الشركة}…" />
             </Field>
-            <Field label="تعليمات خاصة لسلوك المساعد (اختياري)" htmlFor="ai-instr" hint={`${pd.instructions.length.toLocaleString("ar")} / ${(4000).toLocaleString("ar")} — مثال: كيف يتعامل مع اعتراض السعر وكيف يقود المحادثة لموعد معاينة.`}>
+            <Field label="تعليمات خاصة لسلوك المساعد (اختياري)" htmlFor="ai-instr" hint={`${pd.instructions.length.toLocaleString("ar-u-nu-latn")} / ${(4000).toLocaleString("ar-u-nu-latn")} — مثال: كيف يتعامل مع اعتراض السعر وكيف يقود المحادثة لموعد معاينة.`}>
               <textarea id="ai-instr" rows={5} maxLength={4000} value={pd.instructions} onChange={(e) => persona.setDraft({ ...pd, instructions: e.target.value })} className={inputClass} />
             </Field>
             <SaveBar dirty={persona.dirty} saving={persona.saving} error={persona.error} savedAt={persona.savedAt} onSave={() => void persona.submit()} onReset={persona.reset} label="حفظ الشخصية" />
@@ -117,7 +117,7 @@ export default function AiSection({ locale, settings, behavior, onSettings, onBe
         {answer && (
           <div className="rounded-xl border border-cream-300 bg-cream-100 p-4 space-y-2" aria-live="polite">
             <p className="text-sm text-navy-900 whitespace-pre-wrap">{answer.reply}</p>
-            <p className="text-xs text-ink-600">{answer.model ? `النموذج: ${answer.model} · ` : ""}{answer.latency_ms.toLocaleString("ar")} م.ث — {answer.note}</p>
+            <p className="text-xs text-ink-600">{answer.model ? `النموذج: ${answer.model} · ` : ""}{answer.latency_ms.toLocaleString("ar-u-nu-latn")} م.ث — {answer.note}</p>
           </div>
         )}
       </div>

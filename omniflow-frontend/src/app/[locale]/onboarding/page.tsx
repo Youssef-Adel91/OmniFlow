@@ -77,7 +77,7 @@ function CharCounter({ value, limit }: { value: string; limit: number }) {
   const over = value.length > limit;
   return (
     <span className={`text-xs ${over ? "text-danger" : "text-ink-600"}`}>
-      {value.length.toLocaleString("ar")} / {limit.toLocaleString("ar")}
+      {value.length.toLocaleString("ar-u-nu-latn")} / {limit.toLocaleString("ar-u-nu-latn")}
     </span>
   );
 }

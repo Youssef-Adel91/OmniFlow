@@ -108,9 +108,9 @@ const ar: Copy = {
   deletion: {
     metaTitle: "تعليمات حذف بيانات المستخدم", title: "تعليمات حذف بيانات المستخدم", draft: "مسودة بانتظار مراجعة محامٍ.",
     sections: [
-      { h: "إذا ربطت حسابك في فيسبوك أو إنستجرام بـ OmniFlow", p: [
+      { h: "إذا ربطت حسابك في فيسبوك أو إنستجرام بـ Swift Home", p: [
         "1) افتح إعدادات حسابك في فيسبوك ← «التطبيقات والمواقع».",
-        "2) اختر OmniFlow ثم «إزالة» وفعّل خيار حذف بياناتك إن ظهر.",
+        "2) اختر Swift Home ثم «إزالة» وفعّل خيار حذف بياناتك إن ظهر.",
         "3) ترسل Meta لنا طلب حذف تلقائيًا، فنحذف رموز الربط ومعرّفات الصفحة والحساب المرتبطة بك، ونمحو هوية أي عميل مسجّل بمعرّفك ورسائله في كل المنشآت، وتُسجَّل العملية.",
         "4) تحصل على رمز تأكيد ورابط لمتابعة الحالة (أو أدخل الرمز في الأسفل).",
       ] },
@@ -129,7 +129,7 @@ const ar: Copy = {
   privacy: {
     metaTitle: "سياسة الخصوصية", title: "سياسة الخصوصية",
     sections: [
-      { h: "من نحن", p: ["منصة OmniFlow خدمة تساعد المنشآت العقارية على استقبال رسائل عملائها والرد عليها عبر واتساب وفيسبوك ماسنجر وإنستجرام. الجهة المشغّلة: {{ENTITY}}. العنوان: {{ADDRESS}}."] },
+      { h: "من نحن", p: ["منصة Swift Home خدمة تساعد المنشآت العقارية على استقبال رسائل عملائها والرد عليها عبر واتساب وفيسبوك ماسنجر وإنستجرام. الجهة المشغّلة: {{ENTITY}}. العنوان: {{ADDRESS}}."] },
       { h: "ما الذي نجمعه", p: [
         "رسائل العملاء التي تصل إلى قنوات المنشأة المشتركة: نص الرسالة وما يرفقه العميل من صور أو ملفات أو رسائل صوتية.",
         "التعليقات على منشورات صفحة فيسبوك أو حساب إنستجرام الذي ربطته المنشأة.",
@@ -141,7 +141,7 @@ const ar: Copy = {
         "لتشغيل صندوق الوارد، وحفظ سجل المحادثات، وإرسال الردود وتتبّع حالتها، وإصدار التقارير والفواتير.",
         "الذكاء الاصطناعي: نرسل نص المحادثة الحالية وبيانات المنشأة ذات الصلة (مثل قائمة العقارات) إلى مزوّد خدمة ذكاء اصطناعي لتوليد رد مقترح يُرسَل باسم المنشأة. الردود تُولَّد آليًا وقد تحتوي أخطاء، ويستطيع موظفو المنشأة الاطلاع عليها والتدخل في أي وقت.",
       ] },
-      { h: "الأدوار والمسؤولية", p: ["المنشأة المشتركة هي «المتحكم» في بيانات عملائها وهي المسؤولة عن أساس معالجتها وعن إبلاغ عملائها بذلك. OmniFlow «معالِج» يعالج هذه البيانات بتعليمات المنشأة ولغرض تقديم الخدمة فقط."] },
+      { h: "الأدوار والمسؤولية", p: ["المنشأة المشتركة هي «المتحكم» في بيانات عملائها وهي المسؤولة عن أساس معالجتها وعن إبلاغ عملائها بذلك. Swift Home «معالِج» يعالج هذه البيانات بتعليمات المنشأة ولغرض تقديم الخدمة فقط."] },
       { h: "مع من نشارك البيانات", p: ["Meta (واتساب وفيسبوك وإنستجرام) بحكم القنوات نفسها، ومزوّد الذكاء الاصطناعي الموضّح أعلاه، ومزوّد الدفع، ومزوّد الاستضافة والنسخ الاحتياطي. لا نبيع البيانات."] },
       { h: "مدة الاحتفاظ", p: ["نحتفظ ببيانات المنشأة طوال مدة اشتراكها، وبعد انتهائه: {{RETENTION}}. تُحذف ملفات التسجيلات الصوتية المؤقتة تلقائيًا بعد مدة قصيرة. قد نحتفظ بسجلات مالية وضريبية يوجب النظام حفظها."] },
       { h: "حقوقك وطلب الحذف", p: [
@@ -155,7 +155,7 @@ const ar: Copy = {
   terms: {
     metaTitle: "الشروط والأحكام", title: "الشروط والأحكام",
     sections: [
-      { h: "مقدمة", p: ["تحكم هذه الشروط استخدام منصة OmniFlow من قبل المنشآت العقارية."] },
+      { h: "مقدمة", p: ["تحكم هذه الشروط استخدام منصة Swift Home من قبل المنشآت العقارية."] },
       { h: "الاشتراك والدفع", p: ["تُحتسب الاشتراكات شهريًا أو سنويًا بالريال السعودي مضافًا إليها ضريبة القيمة المضافة. [تفاصيل التجديد والإلغاء تُستكمل من الجهة المختصة.] راجع أيضًا سياسة الاسترداد."] },
       { h: "الاستخدام المقبول", p: ["يلتزم العميل بالحصول على موافقة عملائه قبل الرسائل التسويقية، وبعدم استخدام المنصة في أي نشاط مخالف للأنظمة."] },
       { h: "الذكاء الاصطناعي", p: ["تُولَّد ردود المساعد الذكي آليًا وقد تحتوي أخطاء؛ المنشأة مسؤولة عن مراجعة المعلومات الجوهرية مع عملائها."] },
@@ -248,9 +248,9 @@ const en: Copy = {
   deletion: {
     metaTitle: "User data deletion instructions", title: "User data deletion instructions", draft: "Draft awaiting lawyer review.",
     sections: [
-      { h: "If you connected your Facebook or Instagram account to OmniFlow", p: [
+      { h: "If you connected your Facebook or Instagram account to Swift Home", p: [
         "1) Open your Facebook account settings → \"Apps and Websites\".",
-        "2) Select OmniFlow, choose \"Remove\" and tick the option to delete your data if shown.",
+        "2) Select Swift Home, choose \"Remove\" and tick the option to delete your data if shown.",
         "3) Meta automatically sends us a deletion request; we delete the access tokens and Page / account identifiers tied to you, erase the identity and messages of any customer recorded under your identifier in every company, and record the action.",
         "4) You receive a confirmation code and a link to follow the status (or enter the code below).",
       ] },
@@ -269,7 +269,7 @@ const en: Copy = {
   privacy: {
     metaTitle: "Privacy policy", title: "Privacy policy",
     sections: [
-      { h: "Who we are", p: ["OmniFlow is a service that helps real-estate companies receive and answer their customers' messages on WhatsApp, Facebook Messenger and Instagram. Operated by: {{ENTITY}}. Address: {{ADDRESS}}."] },
+      { h: "Who we are", p: ["Swift Home is a service that helps real-estate companies receive and answer their customers' messages on WhatsApp, Facebook Messenger and Instagram. Operated by: {{ENTITY}}. Address: {{ADDRESS}}."] },
       { h: "What we collect", p: [
         "Customer messages that arrive on a subscribed company's channels: the message text and any photos, files or voice notes the customer attaches.",
         "Comments on the posts of a Facebook Page or Instagram account the company has connected.",
@@ -281,7 +281,7 @@ const en: Copy = {
         "To run the inbox, keep the conversation history, send replies and track their status, and issue reports and invoices.",
         "Artificial intelligence: we send the current conversation text and relevant company data (such as the property list) to an AI service provider to generate a suggested reply that is sent in the company's name. Replies are generated automatically and may contain errors; the company's staff can read them and step in at any time.",
       ] },
-      { h: "Roles and responsibility", p: ["The subscribed company is the \"controller\" of its customers' data and is responsible for the basis of processing and for informing its customers. OmniFlow is a \"processor\" that handles this data on the company's instructions and only to provide the service."] },
+      { h: "Roles and responsibility", p: ["The subscribed company is the \"controller\" of its customers' data and is responsible for the basis of processing and for informing its customers. Swift Home is a \"processor\" that handles this data on the company's instructions and only to provide the service."] },
       { h: "Who we share data with", p: ["Meta (WhatsApp, Facebook, Instagram) by the nature of the channels, the AI provider described above, the payment provider, and the hosting and backup provider. We do not sell data."] },
       { h: "Retention", p: ["We keep a company's data while its subscription is active and, after it ends: {{RETENTION}}. Temporary voice-note files are deleted automatically after a short time. We may keep financial and tax records that the law requires."] },
       { h: "Your rights and deletion requests", p: [
@@ -295,7 +295,7 @@ const en: Copy = {
   terms: {
     metaTitle: "Terms & conditions", title: "Terms & conditions",
     sections: [
-      { h: "Introduction", p: ["These terms govern the use of the OmniFlow platform by real-estate companies."] },
+      { h: "Introduction", p: ["These terms govern the use of the Swift Home platform by real-estate companies."] },
       { h: "Subscription and payment", p: ["Subscriptions are billed monthly or yearly in Saudi riyals plus VAT. [Renewal and cancellation details to be completed by the competent team.] See also the refund policy."] },
       { h: "Acceptable use", p: ["The customer must obtain its customers' consent before marketing messages and must not use the platform for any activity that breaches the law."] },
       { h: "Artificial intelligence", p: ["The AI assistant's replies are generated automatically and may contain errors; the company is responsible for reviewing material information with its customers."] },

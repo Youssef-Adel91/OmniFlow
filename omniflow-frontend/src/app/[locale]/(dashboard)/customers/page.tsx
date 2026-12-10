@@ -207,7 +207,7 @@ export default function CustomersPage() {
         {hasFilters && <button onClick={clearFilters} className="text-sm text-ink-600 underline">مسح الفلاتر</button>}
         <div className="bg-white border border-cream-300 rounded-xl px-4 py-2 flex items-center gap-3 ms-auto">
           <span className="text-sm text-ink-600">{hasFilters ? "المطابقون" : "إجمالي العملاء"}</span>
-          <span className="text-xl font-bold text-gold-600">{loading && !data ? "…" : total.toLocaleString("ar")}</span>
+          <span className="text-xl font-bold text-gold-600">{loading && !data ? "…" : total.toLocaleString("ar-u-nu-latn")}</span>
         </div>
       </div>
 
@@ -331,7 +331,7 @@ export default function CustomersPage() {
         </div>
 
         <div className="p-4 border-t border-cream-300 flex items-center justify-between text-sm text-ink-600">
-          <span>{total === 0 ? "لا توجد سجلات" : `عرض ${rangeStart} إلى ${rangeEnd} من ${total.toLocaleString("ar")} عميل`}</span>
+          <span>{total === 0 ? "لا توجد سجلات" : `عرض ${rangeStart} إلى ${rangeEnd} من ${total.toLocaleString("ar-u-nu-latn")} عميل`}</span>
           <div className="flex gap-2">
             <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1 || loading} className="px-3 py-1 bg-cream-200 rounded hover:bg-cream-200 disabled:opacity-40 disabled:cursor-not-allowed">السابق</button>
             <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages || loading} className="px-3 py-1 bg-cream-200 rounded hover:bg-cream-200 disabled:opacity-40 disabled:cursor-not-allowed">التالي</button>

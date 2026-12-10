@@ -18,7 +18,7 @@ import {
 const LABEL_STYLE: Record<string, string> = { hot: "bg-red-500/20 text-danger", warm: "bg-amber-500/20 text-warning", cold: "bg-sky-500/20 text-sky-200" };
 const field = "w-full bg-cream-100 border border-cream-300 rounded-lg py-1.5 px-2 text-xs text-navy-900 focus:outline-none focus:border-gold-500/60";
 
-function money(v: number | null) { return v == null ? null : `${Math.round(v).toLocaleString("ar-SA")} ريال`; }
+function money(v: number | null) { return v == null ? null : `${Math.round(v).toLocaleString("ar-SA-u-ca-gregory-nu-latn")} ريال`; }
 
 function Card({ deal, locale, onMove }: { deal: DealCard; locale: string; onMove: (d: DealCard, stage: DealStage, reason?: LostReason) => Promise<void> }) {
   const [pickingReason, setPickingReason] = useState(false);

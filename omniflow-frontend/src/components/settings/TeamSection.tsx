@@ -9,7 +9,7 @@ import {
 } from "@/lib/api/team";
 import { LoadError, SectionHeader, SectionSkeleton, cardClass, inputClass } from "./common";
 
-const fmtDate = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "لم يدخل بعد");
+const fmtDate = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "medium", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "لم يدخل بعد");
 
 export default function TeamSection() {
   const [data, setData] = useState<TeamResponse | null>(null);

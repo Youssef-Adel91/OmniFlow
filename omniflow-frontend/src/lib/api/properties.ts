@@ -131,6 +131,20 @@ export const LISTING_STATUS_LABELS: Record<ListingStatus, { ar: string; en: stri
   WITHDRAWN:            { ar: "مسحوب",         en: "Withdrawn",    color: "#6B6B6B" },
 };
 
+/** Lenient lookup (case-insensitive, accepts "available"/"active" aliases); never returns a raw enum. */
+export function listingStatusMeta(status: string | null | undefined, locale = "ar"): { label: string; color: string } {
+  const k = (status ?? "").toUpperCase();
+  const alias: Record<string, ListingStatus> = { AVAILABLE: "VERIFIED_ACTIVE", ACTIVE: "VERIFIED_ACTIVE", PENDING: "PENDING_VERIFICATION", FAILED: "VERIFICATION_FAILED" };
+  const m = LISTING_STATUS_LABELS[(alias[k] ?? k) as ListingStatus];
+  if (!m) return { label: locale === "ar" ? "غير معروف" : "Unknown", color: "#8B8FA8" };
+  return { label: locale === "ar" ? m.ar : m.en, color: m.color };
+}
+
+export function propertyTypeLabel(type: string | null | undefined, locale = "ar"): string {
+  const m = PROPERTY_TYPE_LABELS[(type ?? "").toLowerCase() as PropertyType];
+  return m ? (locale === "ar" ? m.ar : m.en) : (locale === "ar" ? "غير محدد" : "Unspecified");
+}
+
 // ── API Functions ──────────────────────────────────────────────────────────
 
 /**

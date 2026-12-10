@@ -1,13 +1,13 @@
 /** Shared formatting + labels for the analytics dashboard (Arabic, RTL). */
 
 // Gregorian calendar explicitly: plain "ar-SA" defaults to Hijri (e.g. "٢٠ ربيع الأول").
-const AR = "ar-SA-u-ca-gregory";
+const AR = "ar-SA-u-ca-gregory-nu-latn";
 
 export const fmtNumber = (n: number | null | undefined) =>
   n == null ? "—" : new Intl.NumberFormat(AR).format(n);
 
 export const fmtPercent = (n: number | null | undefined) =>
-  n == null ? "—" : `${new Intl.NumberFormat(AR, { maximumFractionDigits: 1 }).format(n)}٪`;
+  n == null ? "—" : `${new Intl.NumberFormat(AR, { maximumFractionDigits: 1 }).format(n)}%`;
 
 export const fmtSar = (n: number | null | undefined) =>
   n == null

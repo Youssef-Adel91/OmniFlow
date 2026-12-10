@@ -193,9 +193,29 @@ export const REPORT_TYPE_LABELS: Record<string, string> = {
   investment:         "دراسة استثمارية",
 };
 
-export const REPORT_STATUS_LABELS: Record<string, { ar: string; color: string }> = {
-  pending:    { ar: "قيد الانتظار", color: "#8B8FA8" },
-  processing: { ar: "قيد الإنشاء",  color: "#52A0E0" },
-  ready:      { ar: "جاهز",         color: "#4CAF50" },
-  failed:     { ar: "فشل",          color: "#E05252" },
+export const REPORT_STATUS_LABELS: Record<string, { ar: string; en: string; color: string }> = {
+  pending:    { ar: "قيد الانتظار", en: "Pending",    color: "#8B8FA8" },
+  processing: { ar: "قيد الإنشاء",  en: "Processing", color: "#52A0E0" },
+  ready:      { ar: "جاهز",         en: "Ready",      color: "#4CAF50" },
+  completed:  { ar: "مكتمل",        en: "Completed",  color: "#4CAF50" },
+  failed:     { ar: "فشل",          en: "Failed",     color: "#E05252" },
 };
+
+const REPORT_TYPE_EN: Record<string, string> = {
+  deed_check_29: "Title deed check", municipal_consulting_15: "Municipal consultation", premium_consultation: "Specialist consultation",
+  market_analysis: "Market analysis", property_valuation: "Property valuation", investment: "Investment study",
+  market: "Market analysis", valuation: "Property valuation",
+};
+const REPORT_TYPE_AR_ALIAS: Record<string, string> = { market: "تحليل السوق", valuation: "تقييم عقاري" };
+
+export function reportTypeLabel(type: string | null | undefined, locale = "ar"): string {
+  const k = (type ?? "").toLowerCase();
+  if (locale !== "ar") return REPORT_TYPE_EN[k] ?? "Report";
+  return REPORT_TYPE_LABELS[k] ?? REPORT_TYPE_AR_ALIAS[k] ?? "تقرير";
+}
+
+export function reportStatusMeta(status: string | null | undefined, locale = "ar"): { label: string; color: string } {
+  const m = REPORT_STATUS_LABELS[(status ?? "pending").toLowerCase()];
+  if (!m) return { label: locale === "ar" ? "غير معروف" : "Unknown", color: "#8B8FA8" };
+  return { label: locale === "ar" ? m.ar : m.en, color: m.color };
+}

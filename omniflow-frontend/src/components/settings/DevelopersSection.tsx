@@ -9,7 +9,7 @@ import {
 import { settingsErrorMessage } from "@/lib/api/settings";
 import { LoadError, SectionHeader, SectionSkeleton, cardClass, inputClass } from "./common";
 
-const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "—");
+const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "—");
 
 /** A secret/key that is shown exactly once, with a copy button. */
 function OneTime({ label, value, onDone }: { label: string; value: string; onDone: () => void }) {

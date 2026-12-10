@@ -632,7 +632,7 @@ export default function PropertiesPage() {
       {/* ── Table Card ─────────────────────────────────────────────────── */}
       <div style={styles.card}>
         <div style={{ overflowX: "auto" }}>
-          <table style={styles.table} role="table" aria-label="قائمة العقارات">
+          <table className="stack-table" style={styles.table} role="table" aria-label="قائمة العقارات">
             <thead>
               <tr>
                 <th style={{ ...styles.th, width: "40px" }}>
@@ -657,7 +657,7 @@ export default function PropertiesPage() {
                       animationDelay: `${idx * 40}ms`,
                     }}
                   >
-                    <td style={styles.td}>
+                    <td data-label="تحديد" style={styles.td}>
                       <input
                         type="checkbox" checked={selected.has(listing.listing_id)} onChange={() => toggleOne(listing.listing_id)}
                         aria-label={`تحديد ${listing.rega_ad_number}`}
@@ -665,7 +665,7 @@ export default function PropertiesPage() {
                     </td>
 
                     {/* Type */}
-                    <td style={styles.td}>
+                    <td data-label="نوع العقار" style={styles.td}>
                       <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                         <span style={{ color: TEXT, fontWeight: 600, fontSize: "14px" }}>
                           {PROPERTY_TYPE_LABELS[listing.property_type]?.ar ?? listing.property_type}
@@ -677,19 +677,19 @@ export default function PropertiesPage() {
                     </td>
 
                     {/* Status */}
-                    <td style={styles.td}>
+                    <td data-label="الحالة" style={styles.td}>
                       <StatusBadge status={listing.status} />
                     </td>
 
                     {/* Price */}
-                    <td style={styles.td}>
+                    <td data-label="السعر" style={styles.td}>
                       <span style={{ color: GOLD_DIM, fontWeight: 700, fontSize: "15px", fontVariantNumeric: "tabular-nums" }}>
                         {formatPrice(listing.price)}
                       </span>
                     </td>
 
                     {/* Location */}
-                    <td style={styles.td}>
+                    <td data-label="الموقع" style={styles.td}>
                       <div style={{ color: TEXT, fontSize: "13px" }}>
                         {listing.city ?? "—"}
                         {listing.district && (
@@ -699,7 +699,7 @@ export default function PropertiesPage() {
                     </td>
 
                     {/* Area */}
-                    <td style={styles.td}>
+                    <td data-label="المساحة" style={styles.td}>
                       <span style={{ color: TEXT, fontSize: "13px" }}>
                         {formatArea(listing.area_sqm)}
                         {listing.bedrooms != null && (
@@ -711,12 +711,12 @@ export default function PropertiesPage() {
                     </td>
 
                     {/* Qdrant sync */}
-                    <td style={styles.td}>
+                    <td data-label="فهرس RAG" style={styles.td}>
                       <VectorBadge synced={Boolean(listing.qdrant_point_id)} />
                     </td>
 
                     {/* Actions */}
-                    <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                    <td data-label="الإجراءات" style={{ ...styles.td, whiteSpace: "nowrap" }}>
                       <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
                         <button
                           id={`edit-property-${listing.listing_id}`}

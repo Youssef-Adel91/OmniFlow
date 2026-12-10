@@ -693,7 +693,7 @@ export default function ReportsPage() {
       {/* Reports table */}
       <div className="bg-white border border-cream-300 rounded-2xl overflow-hidden shadow-xl">
         <div className="overflow-x-auto">
-          <table className="w-full text-right">
+          <table className="w-full text-right stack-table">
             <thead>
               <tr className="border-b border-cream-300 bg-cream-100 text-ink-600 text-sm">
                 <th className="py-4 px-6 font-medium">نوع التقرير</th>
@@ -739,7 +739,7 @@ export default function ReportsPage() {
                       key={report.id}
                       className="border-b border-cream-300 hover:bg-white/[0.02] transition-colors"
                     >
-                      <td className="py-4 px-6">
+                      <td data-label="نوع التقرير" className="py-4 px-6">
                         <span className="font-semibold text-navy-900">
                           {REPORT_TYPE_LABELS[report.report_type] ?? report.report_type}
                         </span>
@@ -749,10 +749,10 @@ export default function ReportsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-4 px-6 text-ink-600 text-sm">
+                      <td data-label="العميل" className="py-4 px-6 text-ink-600 text-sm">
                         {report.customer_name ?? report.customer_id ?? "—"}
                       </td>
-                      <td className="py-4 px-6">
+                      <td data-label="الحالة" className="py-4 px-6">
                         <span
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border"
                           style={{
@@ -764,13 +764,13 @@ export default function ReportsPage() {
                           {statusMeta.ar}
                         </span>
                       </td>
-                      <td className="py-4 px-6 text-gold-600 font-bold">
+                      <td data-label="السعر" className="py-4 px-6 text-gold-600 font-bold">
                         {formatPrice(report.price, report.currency ?? "SAR")}
                       </td>
-                      <td className="py-4 px-6 text-ink-600 text-sm">
+                      <td data-label="تاريخ الإنشاء" className="py-4 px-6 text-ink-600 text-sm">
                         {formatDate(report.created_at)}
                       </td>
-                      <td className="py-4 px-6 text-center">
+                      <td data-label="تحميل" className="py-4 px-6 text-center">
                         <button
                           onClick={() => void handleDownload(report)}
                           disabled={downloadingId === report.id}

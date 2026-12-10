@@ -327,3 +327,13 @@
   }
   .scrollbar-hidden::-webkit-scrollbar { display: none; }
 }
+
+/* Tables that opt in with .stack-table become one card per row below md (cells need data-label). */
+@media (max-width: 767px) {
+  .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
+  .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .stack-table tbody tr { background: var(--card); border: 1px solid var(--border); border-radius: 20px; margin: 12px 0; padding: 8px 0; animation: none; }
+  .stack-table td { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 16px !important; text-align: start; border: 0 !important; }
+  .stack-table td[data-label]::before { content: attr(data-label); flex-shrink: 0; color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
+  .stack-table td[colspan] { display: block; }
+}

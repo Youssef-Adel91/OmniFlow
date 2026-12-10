@@ -221,7 +221,7 @@ export default function CustomersPage() {
       {/* Table */}
       <div className="bg-white border border-cream-300 rounded-[24px] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-right" aria-label="قائمة العملاء">
+          <table className="w-full text-right stack-table" aria-label="قائمة العملاء">
             <thead>
               <tr className="border-b border-cream-300 bg-cream-200 text-ink-600 text-sm">
                 <th className="py-3 px-4 font-medium">العميل</th>
@@ -265,7 +265,7 @@ export default function CustomersPage() {
                   const channelId = Object.values(customer.channel_user_ids)[0];
                   return (
                     <tr key={customer.id} className={`border-b border-cream-300 hover:bg-cream-100 transition-colors ${customer.archived_at ? "opacity-70" : ""}`}>
-                      <td className="py-3 px-4">
+                      <td data-label="العميل" className="py-3 px-4">
                         <button onClick={() => setDetailId(customer.id)} className="flex items-center gap-3 text-right w-full" aria-label={`فتح ملف ${name}`}>
                           <span className="w-10 h-10 rounded-full bg-cream-200 flex items-center justify-center text-gold-600 font-bold text-sm shrink-0">{initials(name)}</span>
                           <span className="min-w-0">
@@ -277,19 +277,19 @@ export default function CustomersPage() {
                           </span>
                         </button>
                       </td>
-                      <td className="py-3 px-4 text-ink-600 text-sm" dir="ltr">
+                      <td data-label="الجوال" className="py-3 px-4 text-ink-600 text-sm" dir="ltr">
                         {customer.phone_e164 ? (
                           <span className="flex items-center justify-end gap-2">{customer.phone_e164}<Phone className="w-4 h-4 text-ink-400" aria-hidden /></span>
                         ) : (
                           <span className="text-ink-600 text-xs" dir="rtl" title={channelId ? `معرّف القناة: ${channelId}` : undefined}>بلا رقم (معرّف قناة)</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-xs">
+                      <td data-label="المصدر والوسوم" className="py-3 px-4 text-xs">
                         <span className="inline-block rounded-md bg-cream-200 px-2 py-0.5 text-navy-900">{SOURCE_LABELS[customer.source] ?? customer.source}</span>
                         {customer.tags.slice(0, 3).map((t) => <span key={t} className="inline-block rounded-md border border-cream-300 px-2 py-0.5 ms-1 text-ink-600">{t}</span>)}
                         {customer.tags.length > 3 && <span className="text-ink-600 ms-1">+{customer.tags.length - 3}</span>}
                       </td>
-                      <td className="py-3 px-4 text-xs">
+                      <td data-label="الموافقة التسويقية" className="py-3 px-4 text-xs">
                         {customer.marketing_opt_in ? (
                           <span className="inline-flex items-center gap-1.5 text-emerald-300"><ShieldCheck className="w-4 h-4" aria-hidden />موافق</span>
                         ) : customer.opt_out_at ? (
@@ -298,12 +298,12 @@ export default function CustomersPage() {
                           <span className="text-ink-600">غير موافق</span>
                         )}
                       </td>
-                      <td className="py-3 px-4">
+                      <td data-label="احتمالية الشراء" className="py-3 px-4">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${tier.className}`}>
                           <TierIcon className="w-3.5 h-3.5" aria-hidden /> {tier.label} · {customer.lead_score}%
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-sm">
+                      <td data-label="بطاقة التواصل" className="py-3 px-4 text-sm">
                         {vcardOpened ? (
                           <span className="inline-flex items-center gap-1.5 text-emerald-300"><MailCheck className="w-4 h-4" aria-hidden /> تم فتح البطاقة</span>
                         ) : vcardSaved ? (
@@ -312,10 +312,10 @@ export default function CustomersPage() {
                           <span className="text-ink-600">لم تُحفظ بعد</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-ink-600 text-sm">
+                      <td data-label="آخر تفاعل" className="py-3 px-4 text-ink-600 text-sm">
                         <span className="flex items-center gap-2"><Calendar className="w-4 h-4" aria-hidden />{timeAgo(customer.last_interaction_at)}</span>
                       </td>
-                      <td className="py-3 px-4 text-center">
+                      <td data-label="VIP" className="py-3 px-4 text-center">
                         <button onClick={() => void handleToggleVip(customer)} disabled={savingId === customer.id} aria-pressed={customer.is_vip}
                           aria-label={customer.is_vip ? "إلغاء تمييز VIP" : "تمييز كعميل VIP"}
                           className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${customer.is_vip ? "text-gold-600 bg-gold-300/30" : "text-ink-600 hover:text-gold-600"}`}>

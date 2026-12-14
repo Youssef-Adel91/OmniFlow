@@ -291,5 +291,66 @@ class ConsultationDbTests(unittest.IsolatedAsyncioTestCase):
             await s.commit()
 
 
+    async def test_the_staff_api_fills_every_unknown_and_reviews_a_lesson(self):
+        from contextlib import asynccontextmanager
+        from datetime import date
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from sqlalchemy import text
+
+        from src.gateway.routers import consultation as api
+
+        @asynccontextmanager
+        async def session():
+            async with self.S() as s:
+                async with s.begin():
+                    yield s
+
+        staff, t = SimpleNamespace(email="staff@omniflow.test"), self.A
+        with patch.object(api, "get_system_session", session):
+            waiting = (await api.overview(t, staff))["waiting_for_client"]
+            self.assertTrue(all(waiting.values()))
+            await api.seed_example(t, staff)
+            draft = await api.add_reply(t, api.ReplyBody(topic="financing", title="هامش", text_ar="رد تجريبي"), staff)
+            rid = uuid.UUID(draft["reply_id"])
+            await api.approve(t, rid, staff)
+            edited = await api.edit_reply(t, rid, api.ReplyBody(topic="financing", title="هامش", text_ar="رد ٢"), staff)
+            await api.retire(t, uuid.UUID(edited["reply_id"]), staff)
+            self.assertEqual(len((await api.replies(t, staff))["replies"]), 3)
+            await api.patch_settings(t, api.SettingsBody(handoff_destination="فريق المكتب", client_channel="whatsapp", voice_sample_url="u", voice_consent_note="موافق"), staff)
+            await api.style_approval(t, api.NoteBody(note="الرد المعتمد"), staff)
+            over = await api.overview(t, staff)
+            self.assertEqual((any(over["waiting_for_client"].values()), over["style_approved"]), (False, True))
+            ref = await api.add_reference(t, api.ReferenceBody(bank_name="b", insurer_name="i", document_type="d", information_source="s", verified_at=date(2026, 12, 1)), staff)
+            self.assertEqual(len((await api.references(t, staff, q="b"))["references"]), 1)
+            await api.remove_reference(t, uuid.UUID(ref["reference_id"]), staff)
+
+            customer, conv = uuid.uuid4(), uuid.uuid4()
+            async with self.S() as s:
+                from src.shared.db.models import Customer
+                s.add(Customer(customer_id=customer, tenant_id=t, unified_phone=f"9665{self.tag}"))
+                await s.commit()
+                from src.shared.db.models import ConsultationLesson, Conversation
+
+                s.add(Conversation(conversation_id=conv, tenant_id=t, customer_id=customer, channel="whatsapp", status="escalated"))
+                await s.flush()
+                lessons = [ConsultationLesson(tenant_id=t, conversation_id=conv, package={"reason": "unsettled"}) for _ in range(2)]
+                s.add_all(lessons)
+                await s.commit()
+            self.assertEqual(len((await api.lessons(t, staff))["lessons"]), 2)
+            ok = await api.approve_lesson(t, lessons[0].lesson_id, api.ReplyBody(topic="financing", title="درس", text_ar="نص الدرس"), staff)
+            no = await api.reject_lesson(t, lessons[1].lesson_id, staff)
+            self.assertEqual((ok["status"], no["status"]), ("approved", "rejected"))
+            self.assertNotIn("نص الدرس", [r.text for r in (await self.pack_replies(t))])      # a reviewed lesson is still only a draft
+        async with self.S() as s:
+            for table in ("consultation_lessons", "conversations", "customers"):
+                await s.execute(text(f"DELETE FROM {table} WHERE tenant_id=:t"), {"t": t})
+            await s.commit()
+
+    async def pack_replies(self, tenant):
+        async with self.S() as s:
+            return [flow.Reply(str(r.reply_id), r.stage, r.topic, r.title, r.text_ar) for r in await service.approved(s, tenant)]
+
 if __name__ == "__main__":
     unittest.main()

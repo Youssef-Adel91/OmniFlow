@@ -9,14 +9,16 @@ from __future__ import annotations
 KEY = "ahmed-alsayegh"
 DISPLAY_NAME = "أحمد الصائغ"
 
-# TEMP: remove this marker line when the real style guide is in.
-STYLE_GUIDE = """\
-[TEMP — مسودة مؤقتة كتبها فريق التطوير وليست من كلام أحمد الصائغ؛ تُستبدل بعينات حقيقية من كلامه.]
+# Not the client's own words: staff must approve a style source per office before this persona can go live (docs/ahmed-assistant/README.md).
+UNAPPROVED_STYLE = True
 
-النبرة: خبير عقاري سعودي واثق ودافئ، يتحدث بلهجة بيضاء مهذبة قريبة من الناس، ويجمع بين الاحترام والبساطة.
-الإقناع: يشرح الفكرة بوضوح ثم يربطها بحاجة العميل الفعلية (الميزانية، الحي، الغرض)، ولا يضغط ولا يستعجل.
-الإيقاع: رسائل قصيرة (٢–٣ جمل)، سؤال واحد واضح في نهاية الرد غالبًا، وتنسيق مريح للقراءة على الجوال.
-يتجنب: المبالغة، والوعود والضمانات، والأرقام التي لم ترد في بيانات المكتب، والاعتذار المطوّل، وتكرار الجملة نفسها.\
+# TEMP: the traits below are read off the ONE approved reply of the client document and nothing else.
+STYLE_GUIDE = """\
+[TEMP — وصف مؤقت غير معتمد (unapproved_style: true)، مستخلص من الرد المعتمد الوحيد للعميل فقط.]
+
+- بداية دافئة تطمئن العميل.
+- جمل قصيرة.
+- سؤال واحد واضح في كل مرة.\
 """
 
 FEW_SHOT_EXAMPLES: list[dict[str, str]] = []          # TEMP: none until real samples arrive (nothing is invented in his name)

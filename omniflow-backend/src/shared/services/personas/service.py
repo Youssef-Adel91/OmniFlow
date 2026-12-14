@@ -7,7 +7,7 @@ from typing import Any
 import structlog
 from sqlalchemy import func, select
 
-from src.shared.db.models import AuditLog, Persona, Plan, Subscription, Tenant
+from src.shared.db.models import AuditLog, ConsultationSettings, Persona, Plan, Subscription, Tenant
 
 logger = structlog.get_logger(__name__)
 
@@ -62,6 +62,15 @@ def _usable_reason(persona: Persona, tenant_id: uuid.UUID, plan_tier: str) -> Pe
     return None
 
 
+async def _style_gate(session, tenant_id: uuid.UUID, persona: Persona) -> PersonaError | None:
+    """A style we wrote ourselves (not the client's) cannot go live before staff approve a style source for this office."""
+    if not persona.unapproved_style:
+        return None
+    if await session.scalar(select(ConsultationSettings.style_approved_at).where(ConsultationSettings.tenant_id == tenant_id)) is not None:
+        return None
+    return PersonaError("PERSONA_STYLE_UNAPPROVED", "أسلوب هذه الشخصية لم يُعتمد بعد من مادة العميل. يعتمده فريق OmniFlow قبل التشغيل.", 409)
+
+
 async def effective_persona(session, tenant_id: uuid.UUID) -> Persona | None:
     """The persona the assistant must use NOW, or None for the standard style. Re-checks the plan, the consent and the owner on every call, so a downgrade, a revoked
     consent or a deactivated persona silently returns the office to the standard style (and the stale pointer is cleared)."""
@@ -70,7 +79,7 @@ async def effective_persona(session, tenant_id: uuid.UUID) -> Persona | None:
         return None
     persona = await session.scalar(select(Persona).where(Persona.persona_id == persona_id))
     plan_tier, _ = await plan_persona_tier(session, tenant_id)
-    if persona is None or _usable_reason(persona, tenant_id, plan_tier) is not None:
+    if persona is None or _usable_reason(persona, tenant_id, plan_tier) is not None or await _style_gate(session, tenant_id, persona) is not None:
         tenant = await session.get(Tenant, tenant_id)
         if tenant is not None and tenant.persona_id is not None:
             tenant.persona_id = None
@@ -94,7 +103,7 @@ async def assign_persona(session, tenant_id: uuid.UUID, persona_id: uuid.UUID | 
     if persona is None or (persona.owner_tenant_id not in (None, tenant_id)):
         raise PersonaError("PERSONA_NOT_FOUND", "الشخصية غير موجودة.", 404)
     plan_tier, _ = await plan_persona_tier(session, tenant_id)
-    problem = _usable_reason(persona, tenant_id, plan_tier)
+    problem = _usable_reason(persona, tenant_id, plan_tier) or await _style_gate(session, tenant_id, persona)
     if problem is not None:
         raise problem
     tenant.persona_id = persona.persona_id
@@ -115,7 +124,7 @@ async def available_for(session, tenant_id: uuid.UUID) -> dict[str, Any]:
         entitled = _entitled(plan_tier, p)
         items.append({"persona_id": str(p.persona_id), "key": p.key, "kind": p.kind, "display_name": p.display_name, "locked": not entitled,
                       "required_plan_tier": REQUIRED_TIER[p.kind], "needs_consent": p.kind == "custom" and p.consent_confirmed_at is None,
-                      "consent_confirmed": p.consent_confirmed_at is not None, "selected": current is not None and p.persona_id == current.persona_id})
+                      "consent_confirmed": p.consent_confirmed_at is not None, "unapproved_style": p.unapproved_style, "selected": current is not None and p.persona_id == current.persona_id})
     owned = await session.scalar(select(func.count()).select_from(Persona).where(Persona.owner_tenant_id == tenant_id, Persona.is_active.is_(True))) or 0
     return {"plan_persona_tier": plan_tier, "max_personas": max_personas, "owned_personas": int(owned), "can_create": plan_tier == "custom" and owned < max_personas,
             "current_persona_id": str(current.persona_id) if current else None, "personas": items}

@@ -651,6 +651,9 @@ class Conversation(Base, TimestampMixin, TenantScopedMixin):
     message_count: Mapped[int] = mapped_column(
         default=0, nullable=False, comment="Cached message count for pagination"
     )
+    consultation: Mapped[Optional[dict]] = mapped_column(
+        JSONB, nullable=True, comment="Consultation pack: case in progress and last handoff package"
+    )
 
     # ── Relationships ─────────────────────────────────────────────────────────
     tenant: Mapped[Tenant] = relationship("Tenant", back_populates="conversations")
@@ -1656,6 +1659,7 @@ class Persona(Base):
     style_guide: Mapped[str] = mapped_column(Text, nullable=False)
     few_shot_examples: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     owner_tenant_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=True)
+    unapproved_style: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false", comment="Style not from the client: needs per-office approval before going live")
     consent_confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     consent_note: Mapped[Optional[str]] = mapped_column(String(500))
     consent_confirmed_by: Mapped[Optional[str]] = mapped_column(String(255))
@@ -2148,3 +2152,76 @@ class ChannelConnectionRequest(Base, TenantScopedMixin):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Consultation pack (migration 0041) — tenant RLS
+# ══════════════════════════════════════════════════════════════════════════════
+
+class ApprovedReply(Base):
+    """A client-approved reply, sent verbatim. An edit is a new draft version under the same reply_key."""
+    __tablename__ = "approved_replies"
+    __table_args__ = (UniqueConstraint("tenant_id", "reply_key", "version", name="uq_approved_replies_version"),)
+
+    reply_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False, index=True)
+    persona_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("personas.persona_id", ondelete="CASCADE"), nullable=False)
+    reply_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    topic: Mapped[str] = mapped_column(String(80), nullable=False)
+    stage: Mapped[str] = mapped_column(String(16), nullable=False, comment="first_contact | answer")
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    text_ar: Mapped[str] = mapped_column(Text, nullable=False)
+    professional_name: Mapped[Optional[str]] = mapped_column(String(120))
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    approved_by: Mapped[Optional[str]] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="draft", comment="draft | approved | retired")
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ConsultationReference(Base):
+    """Search aid only (bank / insurer / document type), each row with its source and verification date."""
+    __tablename__ = "consultation_references"
+
+    reference_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False, index=True)
+    bank_name: Mapped[str] = mapped_column(String(500), nullable=False)
+    insurer_name: Mapped[str] = mapped_column(String(500), nullable=False)
+    document_type: Mapped[str] = mapped_column(String(500), nullable=False)
+    information_source: Mapped[str] = mapped_column(String(500), nullable=False)
+    verified_at: Mapped[date] = mapped_column(Date, nullable=False)
+    added_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ConsultationSettings(Base):
+    """What the client has not told us yet: all empty until staff fill it in. Also the style go-live approval."""
+    __tablename__ = "consultation_settings"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), primary_key=True)
+    handoff_destination: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    handoff_channel: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    handoff_email: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    client_channel: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    voice_sample_url: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    voice_consent_note: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    style_source_note: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    style_approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    style_approved_by: Mapped[Optional[str]] = mapped_column(String(255))
+
+
+class ConsultationLesson(Base):
+    """One handoff and the person's answer: a candidate lesson. Only a staff review turns it into a (draft) reply."""
+    __tablename__ = "consultation_lessons"
+
+    lesson_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("conversations.conversation_id", ondelete="CASCADE"), nullable=False)
+    package: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    human_reply: Mapped[Optional[str]] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="pending", comment="pending | approved | rejected")
+    reviewed_by: Mapped[Optional[str]] = mapped_column(String(255))
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    reply_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("approved_replies.reply_id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

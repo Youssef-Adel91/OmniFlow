@@ -12,9 +12,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 import structlog
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
-from src.shared.db.models import AuditLog, BroadcastDelivery, Conversation, Customer, Message
+from src.shared.db.models import AuditLog, BroadcastDelivery, ConsultationLesson, Conversation, ConversationNote, Customer, Message
 
 logger = structlog.get_logger(__name__)
 CONSENT_ACTIONS = ("customer.opt_in_granted", "customer.opt_out", "customer.created", "customer.merged", "customer.import_consent")
@@ -54,7 +54,7 @@ async def export_customer(session, tenant_id: uuid.UUID, customer_id: uuid.UUID,
     for conv in convs:
         msgs = (await session.execute(select(Message).where(Message.conversation_id == conv.conversation_id).order_by(Message.created_at))).scalars().all()
         conversations.append({"conversation_id": str(conv.conversation_id), "channel": str(getattr(conv.channel, "value", conv.channel)),
-                              "status": str(getattr(conv.status, "value", conv.status)), "created_at": _iso(conv.created_at),
+                              "status": str(getattr(conv.status, "value", conv.status)), "created_at": _iso(conv.created_at), "consultation": conv.consultation,
                               "messages": [{"at": _iso(m.created_at), "from": m.sender_type, "type": str(getattr(m.message_type, "value", m.message_type)),
                                             "text": m.text_content, "has_media": bool(m.s3_media_url)} for m in msgs]})
     deliveries = (await session.execute(select(BroadcastDelivery).where(BroadcastDelivery.customer_id == customer_id, BroadcastDelivery.tenant_id == tenant_id)
@@ -97,7 +97,13 @@ async def anonymize_customer(session, tenant_id: uuid.UUID, customer_id: uuid.UU
     if conv_ids:
         res = await session.execute(update(Message).where(Message.conversation_id.in_(conv_ids)).values(text_content=None, s3_media_url=None))
         wiped = res.rowcount or 0
-        await session.execute(update(Conversation).where(Conversation.conversation_id.in_(conv_ids)).values(status="closed"))
+        await session.execute(update(Conversation).where(Conversation.conversation_id.in_(conv_ids)).values(status="closed", consultation=None))
+        # consultation handoffs quote the customer: the lesson candidates and the summary notes go too
+        from src.shared.services.consultation.service import NOTE_PREFIX
+
+        await session.execute(delete(ConsultationLesson).where(ConsultationLesson.tenant_id == tenant_id, ConsultationLesson.conversation_id.in_(conv_ids)))
+        await session.execute(delete(ConversationNote).where(ConversationNote.tenant_id == tenant_id, ConversationNote.conversation_id.in_(conv_ids),
+                                                             ConversationNote.body.startswith(NOTE_PREFIX)))
     # Unique identity columns get an opaque, per-row placeholder so the row stays valid but identifies no one.
     token = f"e:{customer_id.hex[:18]}"            # unified_phone is VARCHAR(20): 2 + 18 hex chars = 72 bits, unique per customer
     c.display_name, c.whatsapp_profile_name = ERASED_NAME, None

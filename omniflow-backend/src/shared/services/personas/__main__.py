@@ -15,11 +15,12 @@ async def seed(session, *, update: bool = False) -> str:
     row = await session.scalar(select(Persona).where(Persona.owner_tenant_id.is_(None), Persona.key == seed_data.KEY))
     if row is None:
         session.add(Persona(key=seed_data.KEY, kind="signature", display_name=seed_data.DISPLAY_NAME, style_guide=seed_data.STYLE_GUIDE,
-                            few_shot_examples=seed_data.FEW_SHOT_EXAMPLES, owner_tenant_id=None, is_active=True))
+                            few_shot_examples=seed_data.FEW_SHOT_EXAMPLES, owner_tenant_id=None, is_active=True, unapproved_style=seed_data.UNAPPROVED_STYLE))
         await session.flush()
         return "created"
     if update:
         row.display_name, row.style_guide, row.few_shot_examples = seed_data.DISPLAY_NAME, seed_data.STYLE_GUIDE, seed_data.FEW_SHOT_EXAMPLES
+        row.unapproved_style = seed_data.UNAPPROVED_STYLE
         await session.flush()
         return "updated"
     return "kept"

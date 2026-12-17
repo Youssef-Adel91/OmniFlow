@@ -83,6 +83,7 @@ class ConversationOut(BaseModel):
     ai_confidence:    float | None = None
     # ── Sprint 13: AI Lead Scoring ──────────────────────────────────
     lead_score:       int = 0       # 0–100; computed server-side
+    consultation_handoff: dict | None = None    # consultation pack: case summary, questions, answers, reason, photos
 
     class Config:
         from_attributes = True
@@ -126,6 +127,7 @@ class ConversationOut(BaseModel):
             unread_count    = 0,   # managed client-side via SSE
             is_ai_active    = status_val == ConversationStatus.AI_ACTIVE,
             lead_score      = lead_score,
+            consultation_handoff = (getattr(conv, "consultation", None) or {}).get("handoff"),
         )
 
 

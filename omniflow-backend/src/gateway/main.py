@@ -62,6 +62,7 @@ from src.gateway.routers import onboarding as onboarding_router
 from src.gateway.routers import deals as deals_router
 from src.gateway.routers import whatsapp_signup as whatsapp_signup_router
 from src.gateway.routers import channel_connect as channel_connect_router
+from src.gateway.routers import consultation as consultation_router
 from src.gateway.routers import personas as personas_router
 from src.gateway.routers import conversations as conversations_router
 from src.gateway.routers import auth as auth_router
@@ -502,6 +503,7 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(channel_connect_router.router, dependencies=_GATE)       # /api/v1/channels (cards + connection requests; writes blocked while the subscription is blocked)
     app.include_router(channel_connect_router.admin_router)                      # /api/v1/admin/channel-requests — staff only (404 for everyone else)
     app.include_router(personas_router.router, dependencies=_GATE)               # /api/v1/personas (bot persona by plan; writes blocked while the subscription is blocked)
+    app.include_router(consultation_router.router)                               # /api/v1/admin/consultation — staff only (404 for everyone else)
     app.include_router(personas_router.admin_router)                             # /api/v1/admin/personas — staff only (404 for everyone else)
     app.include_router(facebook_oauth_router.callback_router)             # /api/v1/integrations/facebook/callback — public by design (state-verified)
 

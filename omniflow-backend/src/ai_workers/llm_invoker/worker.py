@@ -32,6 +32,7 @@ References: SRS §2.3 Steps 5-7 — LLM Invocation & Outbound Dispatch
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -44,6 +45,8 @@ from sqlalchemy import update
 from src.ai_engine import prompt_layers
 from src.ai_engine.company_context import compose_system_prompt, get_company_context, get_tenant_persona
 from src.ai_workers.llm_invoker.client import LLMResponse, gemini_client
+from src.shared.services.consultation import flow, service as consultation_service
+from src.shared.services.personas.seed_data import KEY as PERSONA_KEY
 from src.ai_workers.llm_invoker.persona import DEFAULT_SYSTEM_PROMPT, get_system_prompt
 from src.ai_workers.rag_engine.retriever import rag_retriever
 from src.ai_workers.semantic_router.worker import RoutingDecision
@@ -325,6 +328,10 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             tier=tier,
         )
 
+        # ── 1c-pre. Consultation pack (signature plan + Ahmed persona). While it is on the assistant never writes a free answer: it replaces sales closing and RAG.
+        canned = tier == RoutingTier.L0_SEMANTIC_CACHE and "vcard" not in (decision.route_reason or "").lower() and not settings.feature_sales_closing
+        pack = None if canned else await consultation_service.load_pack(tenant_id)      # a canned greeting needs no database
+
         # ── 1c. Sales closing (OFF unless FEATURE_SALES_CLOSING and the tenant's Settings → Sales switch) ──────────────
         # Deterministic guards run first and never reach the model: opt-out, prompt-injection, other customers' data, complaints, price negotiation,
         # the viewing-booking dialogue. Otherwise the qualification + matching listings + hard rules are appended to the system prompt below.
@@ -333,7 +340,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         sales_has_ap, sales_requested, sales_service_mode, sales_english = False, None, "", False
         sales_show_ad = False
         sales_followups = False
-        if settings.feature_sales_closing and tier != RoutingTier.HUMAN_ESCALATION:
+        if pack is None and settings.feature_sales_closing and tier != RoutingTier.HUMAN_ESCALATION:
             from src.sales import hook as sales_hook
 
             sres = await sales_hook.before_llm(decision, qualify=tier != RoutingTier.L0_SEMANTIC_CACHE)
@@ -365,6 +372,10 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             # preferences (status -> ESCALATED, round-robin assignment, handoff / out-of-hours message). Previously
             # this was a bare `return`: the conversation stayed AI_ACTIVE and the customer got no reply at all.
             if decision.target_tier == RoutingTier.HUMAN_ESCALATION and decision.conversation_id:
+                if pack is not None:                  # the employee still gets the case so far
+                    case = await consultation_service.load_case(tenant_id, decision.conversation_id) or {"client": [event.text_content or ""]}
+                    await self._consultation_handoff(decision, flow.package_of(case, "unsettled"))
+                    return
                 fallback = None
                 if (decision.route_reason or "").startswith("tenant_handoff_keyword"):
                     from src.sales import intents
@@ -399,7 +410,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         # implementation would flip on.
         if not event.text_content and event.message_type in (
             MessageType.AUDIO, MessageType.IMAGE, MessageType.VIDEO,
-        ):
+        ) and not (pack is not None and event.message_type == MessageType.IMAGE):      # in a consultation a photo is evidence to collect, not something to "read"
             flag_enabled = (
                 settings.feature_multimodal_voice
                 if event.message_type == MessageType.AUDIO
@@ -426,6 +437,10 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         if tier == RoutingTier.L3_MASTER and not await credits.l3_allowed(tenant_id):
             log.info("llm_invoker_l3_share_cap_downgrade")
             tier = RoutingTier.L2_RAG                # the most expensive tier is capped at a share of the tenant's replies
+
+        if pack is not None:
+            await self._consult(decision, pack, quota, log)
+            return
 
         # ── 3. Fetch conversation history from Redis ──────────────────────────
         conversation_id = decision.conversation_id
@@ -677,6 +692,60 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         )
 
     # ── Helpers ───────────────────────────────────────────────────────────────
+
+    async def _consultation_handoff(self, decision: RoutingDecision, package: dict) -> None:
+        text = await consultation_service.hand_over(decision.tenant_id, decision.conversation_id, package)
+        if text is None:
+            return
+        await redis_mgr.publish_sse(tenant_id=decision.tenant_id, event_type="conversation_update",
+                                    data={"id": str(decision.conversation_id), "status": ConversationStatus.ESCALATED.value, "is_ai_active": False})
+        await self._publish_outbound(decision=decision, text=text, llm_response=None, latency_ms=0)
+
+    async def _consult(self, decision: RoutingDecision, pack, quota, log) -> None:
+        """One turn of the consultation flow (shared/services/consultation). The model only classifies; the text sent is approved, fixed or guarded."""
+        from src.shared.services.billing import credits, llm_cost
+
+        event, tenant_id, conversation_id = decision.event, decision.tenant_id, decision.conversation_id
+        used: list[LLMResponse] = []
+        if not conversation_id:
+            await credits.release(tenant_id, quota)
+            return
+
+        if event.reply_target_type in ("comment", "instagram_comment"):       # nothing about a case is ever written in public: a person takes it
+            await credits.release(tenant_id, quota)
+            await consultation_service.hand_over(tenant_id, conversation_id, flow.package_of({"client": [event.text_content or ""]}, "unsettled"))
+            return
+
+        async def analyze(payload: dict) -> dict:
+            persona = prompt_layers.persona_layer(pack.persona_name, pack.style_guide) + "\n\n" + flow.PACK_RULES
+            base = (await get_tenant_persona(tenant_id) or "").strip() or self._generic_assistant_prompt({})
+            office = compose_system_prompt(base, await get_company_context(tenant_id))
+            prompt = prompt_layers.compose_layers(prompt_layers.system_rules(), persona, office) + "\n\n" + flow.analysis_block(pack.replies)
+            resp = await gemini_client.generate_response(messages=[{"role": "user", "parts": [json.dumps(payload, ensure_ascii=False)]}],
+                                                         tier=RoutingTier.L2_RAG, system_prompt=prompt, tenant_context={}, rag_context=None)
+            used.append(resp)
+            if resp.was_blocked:
+                raise ValueError("analysis blocked")
+            return flow.parse_analysis(resp.text)
+
+        outcome = await flow.step(await consultation_service.load_case(tenant_id, conversation_id), text=event.text_content,
+                                  photo=event.media_url if event.message_type == MessageType.IMAGE else None,
+                                  replies=pack.replies, analyze=analyze, persona_name=pack.persona_name)
+        if used:
+            asyncio.create_task(llm_cost.record(tenant_id=tenant_id, event_id=event.event_id, model=used[0].model_used, tier=str(RoutingTier.L2_RAG),
+                                                input_tokens=used[0].input_tokens, output_tokens=used[0].output_tokens, quota_source=quota.source))
+        else:
+            await credits.release(tenant_id, quota)
+        if outcome.package is not None:
+            log.info("consultation_handoff", reason=outcome.package["reason"])
+            await self._consultation_handoff(decision, outcome.package)
+            return
+        await consultation_service.save_case(tenant_id, conversation_id, outcome.case)
+        if not outcome.text:
+            return
+        await self._publish_outbound(decision=decision, text=outcome.text, llm_response=None, latency_ms=0)
+        await redis_mgr.append_message_to_history(tenant_id, conversation_id, {
+            "role": "model", "content": outcome.text, "sender_type": "ai_bot", "timestamp": datetime.now(tz=timezone.utc).isoformat(), "message_type": "text"})
 
     async def _publish_outbound(
         self,
@@ -1022,6 +1091,8 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                 persona = await persona_service.effective_persona(session, tenant_id)
                 if persona is not None:
                     persona_text = prompt_layers.persona_layer(persona.display_name, persona.style_guide, persona.few_shot_examples)
+                    if getattr(persona, "key", None) == PERSONA_KEY:
+                        persona_text = f"{persona_text}\n\n{flow.PACK_RULES}"
         except Exception as exc:  # noqa: BLE001
             logger.warning("persona_lookup_failed", error=type(exc).__name__)
         is_comment = getattr(event, "reply_target_type", None) in ("comment", "instagram_comment", "comment_private")

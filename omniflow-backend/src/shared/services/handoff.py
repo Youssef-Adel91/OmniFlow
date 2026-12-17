@@ -55,11 +55,12 @@ async def pick_agent(session, tenant_id: uuid.UUID) -> uuid.UUID | None:
     return None
 
 
-async def perform_handoff(tenant_id: uuid.UUID, conversation_id: uuid.UUID, *, reason: str, now: datetime | None = None) -> HandoffResult:
+async def perform_handoff(tenant_id: uuid.UUID, conversation_id: uuid.UUID, *, reason: str, now: datetime | None = None, required: bool = False) -> HandoffResult:
+    """`required`: the assistant may not answer this one, so the office's `auto_escalate` preference does not apply."""
     now = now or datetime.now(timezone.utc)
     prefs = await prefs_svc.get_prefs(tenant_id)
     handoff, hours = prefs["handoff"], prefs["business_hours"]
-    if not handoff["auto_escalate"] or reason == "human_agent_active":
+    if (not handoff["auto_escalate"] and not required) or reason == "human_agent_active":
         return HandoffResult()
 
     async with get_tenant_session(tenant_id) as session:

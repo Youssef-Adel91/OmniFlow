@@ -4,7 +4,7 @@
 
 ## أ) أشياء تشتريها/تنشئها
 - [ ] **دومين** + سجلات DNS (A/AAAA) تشير إلى الخادم؛ ودومين فرعي `clerk.<domain>` إذا طلبه Clerk للإنتاج (CNAME).
-- [ ] **خادم (VPS)** Linux بـ Docker + Compose v2. تقدير أوّلي: 4 vCPU / 8–16 GB RAM / 100+ GB SSD (صورة الباك إند كبيرة؛ **لم تُجرَ اختبارات حمل**).
+- [ ] **خادم (VPS) جديد ومخصّص** Ubuntu 24.04+ (لا تستخدم خادمًا يستضيف موقعًا آخر). الحد الأدنى للتجربة KVM 2 (2 vCPU / 8 GB)، والموصى به KVM 4 (4 vCPU / 16 GB)، و100+ GB SSD (**لم تُجرَ اختبارات حمل**). التجهيز: `./bootstrap-server.sh` (انظر `docs/deploy/HOSTINGER_DEPLOY_PLAN.md`).
 - [ ] **حساب Clerk للإنتاج** (Production instance) + webhook على `https://<domain>/api/v1/webhooks/clerk` + السر.
 - [ ] **حساب Moyasar** (مفاتيح sandbox أولًا ثم live) + webhook على `https://<domain>/api/v1/webhooks/payments` بنفس قيمة `MOYASAR_WEBHOOK_SECRET`.
 - [ ] **Sentry** (DSN)، **مزوّد بريد** (Resend أو SMTP) + دومين المرسل (SPF/DKIM).
@@ -12,7 +12,8 @@
 - [ ] مفاتيح Meta (واتساب/إنستجرام) وGemini/OpenAI — **جديدة**، وتدوير المسرّبة سابقًا (Gemini وInstagram) في لوحتَي Google وMeta.
 
 ## ب) إعداد الخادم
-1. `git clone` ثم `cd omniflow-deploy && cp .env.prod.example .env.prod && chmod 600 .env.prod`.
+0. على الخادم الجديد كمستخدم root: `git clone` إلى `/opt/omniflow` ثم `cd omniflow-deploy && ./bootstrap-server.sh --dry-run` ثم `./bootstrap-server.sh` (يثبّت Docker وgit وfail2ban وufw ويرفض العمل إن وجد nginx/apache/mysql).
+1. `cd omniflow-deploy && cp .env.prod.example .env.prod && chmod 600 .env.prod`.
 2. املأ كل قيمة `<REQUIRED…>`. كلمات مرور قوية ومختلفة؛ `APP_POSTGRES_USER` مختلف عن مالك المخطط.
 3. `sed -i 's/SERVER_DOMAIN/دومينك/g' nginx/prod.conf nginx/snippets/security-headers.conf` (الملفان معًا).
 4. `./deploy.sh` (يعمل بشهادة مؤقتة ذاتية التوقيع أولًا) ثم أصدر شهادة Let's Encrypt بالأمر الذي يطبعه، وأعد تحميل nginx.

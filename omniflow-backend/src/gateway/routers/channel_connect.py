@@ -34,8 +34,9 @@ from src.gateway.routers.support import StaffUser, _staff_emails
 from src.shared.core.config import get_settings
 from src.shared.core.enums import TenantUserRole
 from src.channel_adapters.telegram import service as telegram_service
-from src.channel_adapters import oauth2
+from src.channel_adapters import cost_cap, oauth2
 from src.channel_adapters.tiktok import service as tiktok_service
+from src.channel_adapters.x import service as x_service
 from src.channel_adapters.youtube import oauth as yt_oauth
 from src.channel_adapters.youtube import service as yt_service
 from src.shared.db import models
@@ -51,10 +52,10 @@ router = APIRouter(prefix="/api/v1/channels", tags=["Channels"])
 admin_router = APIRouter(prefix="/api/v1/admin/channel-requests", tags=["Channels (staff)"])
 
 CHANNELS: tuple[str, ...] = ("whatsapp", "instagram", "messenger", "telegram", "youtube")
-CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام", "youtube": "يوتيوب", "tiktok": "تيك توك"}
+CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام", "youtube": "يوتيوب", "tiktok": "تيك توك", "x": "X"}
 # Channels behind a feature flag that offices cannot see until the owner switches it on (flag + platform app configured): name -> (service module, connection model name).
 # Each module offers `available()`, `PROVIDER` (OAuth channels), `connect_from_code`, `disconnect`.
-FLAGGED: dict[str, tuple[Any, str]] = {"tiktok": (tiktok_service, "TiktokConnection")}
+FLAGGED: dict[str, tuple[Any, str]] = {"tiktok": (tiktok_service, "TiktokConnection"), "x": (x_service, "XConnection")}
 _DIGITS = re.compile(r"^\d{5,30}$")
 
 
@@ -106,6 +107,12 @@ def request_dict(r: Any) -> dict[str, Any]:
     }
 
 
+def cost_cap_dict(row: Any) -> dict[str, Any]:
+    """The paid channels' hard monthly cap on the card (halalas; spent counts only this month)."""
+    spent = row.spent_halalas if row.spent_month == cost_cap.month_key() else 0
+    return {"cap_halalas": row.monthly_cap_halalas, "spent_halalas": spent, "reached": spent >= row.monthly_cap_halalas}
+
+
 def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[str, Any], telegram: Any = None, youtube: Any = None, flagged: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The four channel cards (`telegram` = the office's TelegramConnection row or None) for one office. `failing` is keyed by channel_health channel (whatsapp / facebook / instagram), `open_requests` by request channel."""
     page_ok = bool(tenant.instagram_page_id and tenant.instagram_page_access_token)
@@ -146,7 +153,8 @@ def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[st
         if row is None and not svc.available():
             continue
         cards.append({"channel": kind, "label": CHANNEL_LABEL_AR[kind], "state": card_state(connected=row is not None and row.status == "active", linked=row is not None, failing=failing.get(kind, False), pending=False),
-                      "name": ((row.account_name or CHANNEL_LABEL_AR[kind] + " مربوط") if row is not None else None), "self_service": svc.available(), "hint": None, "request": None})
+                      "name": ((row.account_name or CHANNEL_LABEL_AR[kind] + " مربوط") if row is not None else None), "self_service": svc.available(), "hint": None, "request": None,
+                      **({"cost_cap": cost_cap_dict(row)} if row is not None and hasattr(row, "monthly_cap_halalas") else {})})
     return cards
 
 
@@ -405,6 +413,23 @@ async def flagged_callback(kind: Annotated[str, Path(pattern="^(tiktok|x)$")], c
         logger.info("oauth_connect_failed", channel=kind, code=exc.code)
         return back("error_" + exc.code.lower())
     return back("connected")
+
+
+class CapBody(BaseModel):
+    cap_halalas: int = Field(..., ge=0, le=5_000_000)
+
+
+@router.put("/{kind}/cap", summary="Set this office's hard monthly cost cap (halalas) for a PAID channel: X / SMS (admin)")
+async def set_cost_cap(kind: Annotated[str, Path(pattern="^(x|sms)$")], body: CapBody, user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    if kind not in FLAGGED:
+        raise _err(404, "NOT_AVAILABLE", "هذه القناة غير متاحة بعد.")
+    row = await session.scalar(select(getattr(models, FLAGGED[kind][1])).where(getattr(models, FLAGGED[kind][1]).tenant_id == user.tenant_id))
+    if row is None:
+        raise _err(404, "NOT_CONNECTED", "القناة غير مربوطة.")
+    row.monthly_cap_halalas = body.cap_halalas
+    session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action=f"channel.{kind}_cost_cap_set", entity_type=f"{kind}_connection", entity_id=str(user.tenant_id), details={"cap_halalas": body.cap_halalas}))
+    return cost_cap_dict(row)
 
 
 @router.delete("/{kind}", summary="Disconnect a flagged OAuth channel and delete its stored credentials (admin)")

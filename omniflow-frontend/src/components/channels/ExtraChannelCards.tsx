@@ -3,11 +3,36 @@
 /** Cards for TikTok / X / SMS. They exist in the API answer only when the owner switched the channel on (or the office already has it linked), so this renders nothing otherwise. */
 import { Link2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { channelErrorMessage, disconnectExtra, startExtraConnect, type ChannelCard, type ExtraCard } from "@/lib/api/channels";
+import { channelErrorMessage, disconnectExtra, setCostCap, startExtraConnect, type ChannelCard, type CostCap, type ExtraCard } from "@/lib/api/channels";
 import { EXTRA_COPY, EXTRA_KEYS, EXTRA_UI, extraOutcome, isExtra, type ExtraKey } from "@/lib/extraChannelsCopy";
 
 const btnGold = "px-4 py-2 text-sm rounded-lg bg-gold-500 text-navy-900 font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5";
 const btnLine = "px-4 py-2 text-sm rounded-lg border border-cream-300 text-navy-900 hover:bg-cream-200 disabled:opacity-50 flex items-center gap-1.5";
+
+/** Hard monthly cost cap of a PAID channel (X / SMS): spent so far, and an editable cap in riyals (the API stores halalas). */
+function CostCapRow({ kind, cap, lang, onChanged, onNotice }: { kind: "x" | "sms"; cap: CostCap; lang: "ar" | "en"; onChanged: () => void; onNotice: (n: { ok: boolean; text: string }) => void }) {
+  const ui = EXTRA_UI[lang];
+  const [sar, setSar] = useState(String(cap.cap_halalas / 100));
+  const [saving, setSaving] = useState(false);
+  const n = Number(sar);
+  const valid = sar.trim() !== "" && Number.isFinite(n) && n >= 0 && n <= 50000;
+  const save = async () => {
+    setSaving(true);
+    try { await setCostCap(kind, Math.round(n * 100)); onNotice({ ok: true, text: ui.capSaved }); onChanged(); }
+    catch (e) { onNotice({ ok: false, text: channelErrorMessage(e) }); } finally { setSaving(false); }
+  };
+  return (
+    <div className="text-sm space-y-2" data-testid={`cap-${kind}`}>
+      <p className={cap.reached ? "text-danger-dark font-semibold" : "text-ink-600"}>{ui.capUsed}: {(cap.spent_halalas / 100).toFixed(2)} / {(cap.cap_halalas / 100).toFixed(2)} {lang === "ar" ? "ريال" : "SAR"}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-1 text-xs text-ink-600">{ui.capLabel}
+          <input type="number" min={0} max={50000} step="1" inputMode="decimal" value={sar} onChange={(e) => setSar(e.target.value)} className="w-32 rounded-lg border border-cream-300 px-3 py-2 text-sm text-navy-900" />
+        </label>
+        <button type="button" onClick={() => void save()} disabled={!valid || saving} className={btnLine}>{ui.capSave}</button>
+      </div>
+    </div>
+  );
+}
 
 export default function ExtraChannelCards({ cards, locale, canManage, onChanged, onNotice }: {
   cards: (ChannelCard | ExtraCard)[]; locale: string; canManage: boolean; onChanged: () => void; onNotice: (n: { ok: boolean; text: string }) => void;
@@ -50,6 +75,7 @@ export default function ExtraChannelCards({ cards, locale, canManage, onChanged,
             {card.state !== "connected" && (
               <div className="text-sm text-ink-600"><p className="font-semibold text-navy-900">{ui.prereqTitle}</p><ul className="list-disc ps-5">{t.prereqs.map((p) => <li key={p}>{p}</li>)}</ul></div>
             )}
+            {canManage && card.state !== "not_connected" && (card as ExtraCard).cost_cap && (kind === "x" || kind === "sms") && <CostCapRow kind={kind} cap={(card as ExtraCard).cost_cap!} lang={lang} onChanged={onChanged} onNotice={onNotice} />}
             {canManage ? (
               <div className="flex flex-wrap gap-2">
                 {card.state !== "connected" && kind !== "sms" && <button type="button" onClick={() => void go()} disabled={busy === kind} className={btnGold}>{busy === kind ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? t.renew : t.connect}</button>}

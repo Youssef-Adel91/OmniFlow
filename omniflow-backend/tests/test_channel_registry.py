@@ -7,7 +7,7 @@ from src.channel_adapters.registry import ChannelSpec
 from src.shared.core.enums import Channel
 from src.shared.services import channel_health
 
-LIVE = {Channel.WHATSAPP, Channel.INSTAGRAM, Channel.MESSENGER, Channel.TELEGRAM, Channel.YOUTUBE, Channel.TIKTOK}      # channels an office can use (TikTok behind a flag, off by default); Snapchat / Web are out of v1
+LIVE = {Channel.WHATSAPP, Channel.INSTAGRAM, Channel.MESSENGER, Channel.TELEGRAM, Channel.YOUTUBE, Channel.TIKTOK, Channel.X}      # channels an office can use (TikTok behind a flag, off by default); Snapchat / Web are out of v1
 
 
 class RegistryTests(unittest.TestCase):

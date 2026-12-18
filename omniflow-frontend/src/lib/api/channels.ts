@@ -27,7 +27,8 @@ export interface ChannelCard {
   channel: ChannelKey; label: string; state: CardState; name: string | null; self_service: boolean; hint: string | null; request: ChannelRequest | null;
 }
 /** TikTok / X / SMS cards: present only when the owner switched the channel on (or the office already has it linked). */
-export type ExtraCard = Omit<ChannelCard, "channel"> & { channel: "tiktok" | "x" | "sms" };
+export interface CostCap { cap_halalas: number; spent_halalas: number; reached: boolean }
+export type ExtraCard = Omit<ChannelCard, "channel"> & { channel: "tiktok" | "x" | "sms"; cost_cap?: CostCap };
 export interface ChannelsOverview { channels: (ChannelCard | ExtraCard)[]; any_connected: boolean; can_manage: boolean }
 
 export interface NewConnectionRequest { channel: ChannelKey; contact_phone: string; display_name: string; preferred_time: string; notes?: string }
@@ -101,6 +102,10 @@ export async function startExtraConnect(kind: "tiktok" | "x", next?: string): Pr
 }
 export async function disconnectExtra(kind: "tiktok" | "x" | "sms"): Promise<{ disconnected: boolean }> {
   const { data } = await apiClient.delete<{ disconnected: boolean }>(`/channels/${kind}`);
+  return data;
+}
+export async function setCostCap(kind: "x" | "sms", capHalalas: number): Promise<CostCap> {
+  const { data } = await apiClient.put<CostCap>(`/channels/${kind}/cap`, { cap_halalas: capHalalas });
   return data;
 }
 export async function disconnectYoutube(): Promise<{ disconnected: boolean }> {

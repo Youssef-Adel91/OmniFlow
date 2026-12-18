@@ -874,3 +874,22 @@ async def _youtube_poll_async() -> dict[str, Any]:
     from src.channel_adapters.youtube import service
 
     return await service.poll_all()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# X DMs — poll every 5 minutes (no webhook without X's enterprise tier). No-op without a connection.
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.task(name="omniflow.x_poll", bind=True, max_retries=0)
+def x_poll(self) -> dict[str, Any]:  # noqa: ANN001
+    return _run(_x_poll_async)
+
+
+async def _x_poll_async() -> dict[str, Any]:
+    from src.shared.core.config import get_settings
+
+    if not get_settings().feature_x_channel:
+        return {"skipped": "flag_off"}
+    from src.channel_adapters.x import service
+
+    return await service.poll_all()

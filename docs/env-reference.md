@@ -315,3 +315,9 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 | `TIKTOK_CLIENT_SECRET` | `` | TikTok developer-app client secret. SECRET. |
 | `TIKTOK_SCOPES` | `user.info.basic` | comma-separated OAuth scopes; the messaging scope name is UNVERIFIED - confirm in TikTok's console. |
 | `TIKTOK_API_BASE` | `https://business-api.tiktok.com` | TikTok API host; endpoint paths are UNVERIFIED. |
+| `FEATURE_X_CHANNEL` | `false` | X (Twitter) DM channel switch. OFF by default; the card stays hidden until it is on AND the client id/secret are set. PAID per use: read docs/channels.md first. |
+| `X_CLIENT_ID` | `` | X developer-app OAuth 2.0 client id. |
+| `X_CLIENT_SECRET` | `` | X developer-app OAuth 2.0 client secret. SECRET. |
+| `X_SCOPES` | `dm.read dm.write tweet.read users.read offline.access` | space-separated OAuth scopes (offline.access = refresh token; UNVERIFIED name). |
+| `X_API_BASE` | `https://api.x.com` | X API host. |
+| `X_DM_SEND_COST_HALALAS` | `20` | PLACEHOLDER estimate of what one sent DM costs, in halalas; counted against the office's monthly cap. Set it from the real X bill before enabling. |

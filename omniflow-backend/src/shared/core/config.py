@@ -289,6 +289,15 @@ class Settings(BaseSettings):
     tiktok_client_secret: str = ""
     tiktok_scopes: str = "user.info.basic"        # add the messaging scope TikTok grants after approval (comma separated)
     tiktok_api_base: str = "https://business-api.tiktok.com"      # UNVERIFIED host of the Business Messaging API
+    # X (Twitter) DMs, polled. OFF by default. PAID per use: every send is checked against the office's own monthly cap (halalas) BEFORE the call. The prices below are PLACEHOLDER estimates,
+    # UNVERIFIED against X's current price list: set them from the owner's real X bill before turning the flag on (docs/channels.md).
+    feature_x_channel: bool = False
+    x_client_id: str = ""
+    x_client_secret: str = ""
+    x_scopes: str = "dm.read dm.write tweet.read users.read offline.access"
+    x_api_base: str = "https://api.x.com"
+    x_dm_send_cost_halalas: int = 20
+    # (every office starts with a SAR 20 / 2000 halalas monthly cap: the column default of x_connections, editable per office on its card)
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_graph_api_version: str = "v21.0"

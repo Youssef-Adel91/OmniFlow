@@ -17,7 +17,15 @@ def _tiktok():
     return service.outbound_token, send, "tiktok"
 
 
-GENERIC: dict[Channel, Any] = {Channel.TIKTOK: _tiktok}
+def _x():
+    from src.channel_adapters.x import service
+
+    async def send(tenant_id, creds, to, text):
+        return await service.send(tenant_id, creds, to, text)
+    return service.outbound_token, send, "x"
+
+
+GENERIC: dict[Channel, Any] = {Channel.TIKTOK: _tiktok, Channel.X: _x}
 
 
 def is_generic(channel: Channel) -> bool:

@@ -17,6 +17,7 @@ from src.channel_adapters.base import ChannelAdapter
 from src.channel_adapters.comments import CommentCaps
 from src.channel_adapters.telegram.adapter import TelegramAdapter
 from src.channel_adapters.tiktok.adapter import TikTokAdapter
+from src.channel_adapters.x.adapter import XAdapter
 from src.channel_adapters.youtube.adapter import YOUTUBE_COMMENTS, YouTubeAdapter
 from src.shared.core.enums import Channel
 
@@ -55,6 +56,8 @@ _ALL: tuple[ChannelSpec, ...] = (
                 YOUTUBE_COMMENTS),
     ChannelSpec(Channel.TIKTOK, "تيك توك", "/webhooks/tiktok", "oauth", "tiktok", frozenset({"text"}), TikTokAdapter,
                 "Business Messaging (beta): DMs only after the user wrote first. API details UNVERIFIED, flag FEATURE_TIKTOK_CHANNEL off by default; comments not built (see docs/comments-feasibility.md)"),
+    ChannelSpec(Channel.X, "X", None, "oauth", "x", frozenset({"text"}), XAdapter,
+                "DMs only, POLLED every 5 min (no webhook). PAID per use: hard per-office monthly cost cap checked before each send. Flag FEATURE_X_CHANNEL off by default; token URL and prices UNVERIFIED; mentions/comments not built"),
 )
 
 REGISTRY: dict[Channel, ChannelSpec] = {s.channel: s for s in _ALL}

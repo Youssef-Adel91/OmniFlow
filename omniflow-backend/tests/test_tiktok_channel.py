@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 import tests  # noqa: F401
-from src.channel_adapters import oauth2, oauth_connection, outbound
+from src.channel_adapters import inbound, oauth2, oauth_connection, outbound
 from src.channel_adapters.base import ChannelSendError
 from src.channel_adapters.tiktok import router as tt_router
 from src.channel_adapters.tiktok import service
@@ -86,7 +86,7 @@ class WebhookTests(unittest.TestCase):
         raw = json.dumps(body or EVENT).encode()
         persist = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4(), True))
         with patch.object(tt_router, "get_settings", lambda: cfg(feature_tiktok_channel=flag)), patch.object(service, "tenant_for_account", AsyncMock(return_value=tenant)), \
-                patch.object(tt_router, "persist_inbound_message", persist), patch.object(tt_router.kafka_producer, "publish", AsyncMock()) as pub:
+                patch.object(inbound, "persist_inbound_message", persist), patch.object(inbound.kafka_producer, "publish", AsyncMock()) as pub:
             r = TestClient(app).post("/api/v1/webhooks/tiktok", content=raw, headers={"TikTok-Signature": header if header is not None else sign(raw)})
         return r, persist, pub
 

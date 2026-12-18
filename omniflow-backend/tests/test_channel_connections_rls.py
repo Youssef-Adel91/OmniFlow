@@ -7,7 +7,8 @@ import uuid
 
 DB_URL = os.environ.get("OMNIFLOW_TEST_DATABASE_URL")
 SYSTEM = "00000000-0000-0000-0000-000000000000"
-TABLES = {"tiktok_connections": "(tenant_id, account_id, refresh_token_enc) VALUES (:t,:a,'enc')"}
+_ROW = "(tenant_id, account_id, refresh_token_enc) VALUES (:t,:a,'enc')"
+TABLES = {"tiktok_connections": _ROW, "x_connections": _ROW}
 
 
 @unittest.skipUnless(DB_URL, "needs OMNIFLOW_TEST_DATABASE_URL (a real PostgreSQL at alembic head; superuser connection)")

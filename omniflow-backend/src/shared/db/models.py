@@ -2204,6 +2204,26 @@ class TiktokConnection(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+class XConnection(Base):
+    """The office's X account (migration 0045). Same shape as TiktokConnection plus the hard monthly cost cap (halalas) and the DM poll watermark. Tenant RLS."""
+    __tablename__ = "x_connections"
+
+    connection_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False, unique=True)
+    account_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    account_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    refresh_token_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    access_token_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    access_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default="active")
+    since_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    monthly_cap_halalas: Mapped[int] = mapped_column(Integer, nullable=False, default=2000, server_default="2000")
+    spent_halalas: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    spent_month: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Consultation pack (migration 0041) — tenant RLS
 # ══════════════════════════════════════════════════════════════════════════════

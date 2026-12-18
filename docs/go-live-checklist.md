@@ -22,12 +22,19 @@ Nothing here has been done by the build sessions: they never touched a productio
 - [ ] Sign-in/up, dashboard and onboarding verified in a real browser after the provider-placement change (`docs/ui-quality.md`).
 
 ## D. Meta (WhatsApp / Instagram / Messenger)
-- [ ] Business verification complete; app moved from Development to **Live**.
-- [ ] App Review passed for the permissions used (pages_messaging, instagram_manage_messages, instagram_manage_comments, pages_read_engagement, whatsapp_business_messaging/management …).
-- [ ] Webhook callback URLs set to the real domain (WhatsApp `/api/v1/webhooks/whatsapp`, Meta `/api/v1/webhooks/meta`) with verify token + app secret (`META_*`); ngrok URLs removed.
-- [ ] **Data Deletion Request Callback** = `https://DOMAIN/api/v1/meta/data-deletion`; test with the button in the app dashboard; privacy-policy URL and deletion-instructions URL (`/ar/data-deletion`) entered.
-- [ ] Optional: Tech Provider approval → set `META_ES_CONFIG_ID`, turn on `FEATURE_WHATSAPP_EMBEDDED_SIGNUP`, test with a real number. Comment replies: test on a real test Page before `FEATURE_SOCIAL_COMMENT_REPLIES`.
-- [ ] Message templates approved for campaigns.
+Full detail, texts and URLs: `docs/meta-app-review-pack.md`. State on 2026-12-18: app in Development mode, nothing submitted.
+**Owner only (Meta dashboard, nothing is clickable from the code):**
+- [ ] Production domain decided; **App domains, Privacy Policy URL (`https://DOMAIN/ar/privacy`), Terms URL (`/ar/terms`) and Data Deletion URL (`https://DOMAIN/api/v1/meta/data-deletion`) replaced** (they still point to `facebook.com`); app icon (1024x1024 PNG) uploaded (it failed before).
+- [ ] Business Verification complete; Advanced Access requested; app moved from Development to **Live** after review.
+- [ ] App Review submitted and passed for exactly the permissions the code uses: `pages_show_list`, `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement`, `pages_manage_engagement`, `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`, and for WhatsApp `whatsapp_business_messaging`, `whatsapp_business_management`. One screencast per permission (script in the pack).
+- [ ] WhatsApp Business Account verified, business number registered, message templates submitted and approved (campaigns and follow-ups need approved templates outside the 24-hour window).
+- [ ] Optional: Tech Provider approval, then set `META_ES_CONFIG_ID` and turn on `FEATURE_WHATSAPP_EMBEDDED_SIGNUP`; test with a real number.
+**Server side (needs the production domain):**
+- [ ] Webhook callbacks: WhatsApp `https://DOMAIN/api/v1/webhooks/whatsapp` (verify token `META_WHATSAPP_WEBHOOK_VERIFY_TOKEN`), Messenger/Instagram `https://DOMAIN/api/v1/webhooks/meta`; app secret in `.env.prod`; ngrok URLs removed.
+- [ ] `META_OAUTH_REDIRECT_URI` equals the Valid OAuth Redirect URI in Facebook Login, character for character.
+- [ ] Test "Data deletion" with Meta's tool; open `https://DOMAIN/ar/privacy`, `/ar/terms`, `/ar/data-deletion` in a browser and check they load without login. Code verified 2026-12-18: callback and pages exist (signature tests pass; DB-backed deletion tests were skipped locally).
+- [ ] Privacy policy and terms reviewed by a lawyer (they still show a "draft" banner).
+- [ ] Comment replies: test on a real test Page before turning on `FEATURE_SOCIAL_COMMENT_REPLIES`.
 
 ## E. Payments (Moyasar)
 - [ ] Live keys only in production (`sk_live_` is refused outside production by design); webhook `secret_token` set; test a real small payment, a failed payment, a refund (staff endpoint) end to end.

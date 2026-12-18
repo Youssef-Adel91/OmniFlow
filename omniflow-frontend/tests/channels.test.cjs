@@ -141,3 +141,27 @@ test("the staff panel is the only place that takes the technical identifiers, an
   assert.match(src("src/proxy.ts"), /\/admin\(\.\*\)/);
   assert.match(src("src/lib/public/site.ts"), /"admin"/);
 });
+
+// ── Telegram ─────────────────────────────────────────────────────────────────
+test("Telegram card: bot-token form when not connected / needs renewal, 'فصل' in settings when connected", () => {
+  assert.equal(copy.cardActions(card("telegram", "not_connected")).connect, "telegram");
+  assert.equal(copy.cardActions(card("telegram", "needs_renewal")).connect, "telegram");
+  assert.equal(copy.cardActions(card("telegram", "connected"), "settings").disconnect, true);
+  assert.equal(copy.cardActions(card("telegram", "pending")).cancel, true);
+  assert.ok(copy.CHANNEL_ORDER.includes("telegram") && copy.PREREQS.telegram.length >= 3);
+});
+
+test("Telegram client calls the documented endpoints", async () => {
+  const calls = [];
+  const api = { get: async () => ({ data: {} }), post: async (u, b) => { calls.push(["post", u, b]); return { data: {} }; }, delete: async (u) => { calls.push(["delete", u]); return { data: {} }; } };
+  const ch = load("src/lib/api/channels.ts", api);
+  await ch.connectTelegram("  abc  ");
+  await ch.checkTelegram();
+  await ch.disconnectTelegram();
+  await ch.staffConnectTelegram("r1", " xyz ");
+  assert.deepEqual(plain(calls.map((c) => [c[0], c[1]])), [
+    ["post", "/channels/telegram/connect"], ["post", "/channels/telegram/check"], ["delete", "/channels/telegram"], ["post", "/admin/channel-requests/r1/connect-telegram"],
+  ]);
+  assert.equal(calls[0][2].bot_token, "abc");
+  assert.equal(calls[3][2].bot_token, "xyz");
+});

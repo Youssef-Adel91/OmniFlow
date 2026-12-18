@@ -2154,6 +2154,22 @@ class ChannelConnectionRequest(Base, TenantScopedMixin):
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class TelegramConnection(Base):
+    """One Telegram bot per office (migration 0042). The bot token and the webhook secret are stored encrypted (encrypt_secret) and are never logged.
+    `connection_id` is the opaque id in the public webhook URL (/webhooks/telegram/{connection_id}); the webhook is authenticated by the secret header, not by the URL.
+    Tenant RLS; the webhook and the dispatcher read it with a system session."""
+    __tablename__ = "telegram_connections"
+
+    connection_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False, unique=True)
+    bot_token_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    webhook_secret_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    bot_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    bot_username: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Consultation pack (migration 0041) — tenant RLS
 # ══════════════════════════════════════════════════════════════════════════════

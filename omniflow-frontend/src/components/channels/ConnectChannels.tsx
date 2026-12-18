@@ -7,9 +7,9 @@
  */
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Camera, CheckCircle2, Clock, HelpCircle, Link2, Loader2, MessageCircle, MessageSquare, RefreshCw, Unplug, X } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, Clock, HelpCircle, Link2, Loader2, MessageCircle, MessageSquare, RefreshCw, Send, Unplug, X } from "lucide-react";
 import {
-  cancelConnectionRequest, channelErrorMessage, createConnectionRequest, fetchChannelsOverview,
+  cancelConnectionRequest, channelErrorMessage, checkTelegram, connectTelegram, createConnectionRequest, disconnectTelegram, fetchChannelsOverview,
   type ChannelCard, type ChannelKey, type ChannelsOverview,
 } from "@/lib/api/channels";
 import { startFacebookConnect, selectFacebookPage, type FacebookPageOption } from "@/lib/api/facebookOauth";
@@ -18,7 +18,7 @@ import { CHANNEL_INFO, CHANNEL_ORDER, COPY, PREREQS, STATE_COPY, cardActions, fa
 import { WhatsappEmbeddedSignup } from "@/components/settings/WhatsappEmbeddedSignup";
 import WhatsappTestMessage from "@/components/settings/WhatsappTestMessage";
 
-const ICON: Record<ChannelKey, React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>> = { whatsapp: MessageSquare, instagram: Camera, messenger: MessageCircle };
+const ICON: Record<ChannelKey, React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>> = { whatsapp: MessageSquare, instagram: Camera, messenger: MessageCircle, telegram: Send };
 const TONE: Record<string, string> = {
   ok: "bg-emerald-500/15 text-success border-emerald-500/40",
   warn: "bg-amber-500/15 text-warning border-amber-500/40",
@@ -76,6 +76,25 @@ function RequestDialog({ channel, onClose, onSent }: { channel: ChannelKey; onCl
   );
 }
 
+function TelegramForm({ renew, onDone }: { renew: boolean; onDone: (message: string) => void }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try { await connectTelegram(value); setValue(""); onDone(COPY.telegramConnected); } catch (err) { setError(channelErrorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="w-full space-y-2">
+      <label htmlFor="tg-bot" className="text-sm text-ink-600">{COPY.telegramField}</label>
+      <input id="tg-bot" type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} dir="ltr" className={input} />
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      <button type="submit" disabled={busy || value.trim().length < 20} className={btnGold}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? COPY.renewTelegram : COPY.connectTelegram}</button>
+    </form>
+  );
+}
+
 function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, onCancel, onDisconnect, onWhatsappDone }: {
   card: ChannelCard; locale: string; variant: "onboarding" | "settings"; canManage: boolean; busy: boolean;
   onFacebook: () => void; onRequest: () => void; onCancel: () => void; onDisconnect: () => void; onWhatsappDone: (m: string) => void;
@@ -86,7 +105,7 @@ function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, o
   const [check, setCheck] = useState<{ ok: boolean; text: string } | "loading" | null>(null);
   const runCheck = async () => {
     setCheck("loading");
-    try { const r = await checkChannel("facebook"); setCheck({ ok: r.ok, text: r.ok ? "الربط شغّال." : "الربط فيه مشكلة. جدّد الربط أو اطلب مساعدتنا." }); }
+    try { const r = card.channel === "telegram" ? await checkTelegram() : await checkChannel("facebook"); setCheck({ ok: r.ok, text: r.ok ? "الربط شغّال." : "الربط فيه مشكلة. جدّد الربط أو اطلب مساعدتنا." }); }
     catch (e) { setCheck({ ok: false, text: channelErrorMessage(e) }); }
   };
   const renew = card.state === "needs_renewal";
@@ -115,6 +134,7 @@ function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, o
       {canManage ? (
         <div className="flex flex-wrap items-center gap-3 pt-1">
           {act.connect === "whatsapp" && <WhatsappEmbeddedSignup label={renew ? COPY.renewWhatsapp : COPY.connectWhatsapp} onConnected={onWhatsappDone} />}
+          {act.connect === "telegram" && <TelegramForm renew={renew} onDone={onWhatsappDone} />}
           {act.connect === "facebook" && <button type="button" onClick={onFacebook} disabled={busy} className={btnGold}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? COPY.renewFacebook : COPY.connectFacebook}</button>}
           {act.request === "primary" && <button type="button" onClick={onRequest} className={btnGold}>{COPY.request}</button>}
           {act.request === "link" && <button type="button" onClick={onRequest} className="text-sm text-gold-600 underline underline-offset-4 hover:text-navy-900">{COPY.requestHelp}</button>}
@@ -126,7 +146,7 @@ function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, o
 
       {check && <p role="status" className={`text-xs flex items-center gap-1.5 ${check === "loading" || check.ok ? "text-success" : "text-danger"}`}>{check === "loading" ? <><Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />جارٍ الفحص…</> : check.text}</p>}
       {act.test && card.channel === "whatsapp" && canManage && <WhatsappTestMessage />}
-      <Link href={`/${locale}/help/connect#${card.channel}`} className="inline-flex items-center gap-1.5 text-xs text-gold-600 hover:text-navy-900"><HelpCircle className="w-3.5 h-3.5" aria-hidden />{COPY.help}</Link>
+      {card.channel !== "telegram" && <Link href={`/${locale}/help/connect#${card.channel}`} className="inline-flex items-center gap-1.5 text-xs text-gold-600 hover:text-navy-900"><HelpCircle className="w-3.5 h-3.5" aria-hidden />{COPY.help}</Link>}
     </section>
   );
 }
@@ -167,7 +187,13 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
   const cancel = async (id: string) => {
     try { await cancelConnectionRequest(id); await load(); } catch (e) { setNotice({ ok: false, text: channelErrorMessage(e) }); }
   };
-  const disconnect = async () => {
+  const disconnect = async (channel: ChannelKey) => {
+    if (channel === "telegram") {
+      if (!window.confirm("تفصل بوت تيليجرام؟ الرسائل منه هتتوقف لحد ما تربطه تاني.")) return;
+      setBusy(true);
+      try { await disconnectTelegram(); setNotice({ ok: true, text: "اتفصل البوت." }); await load(); } catch (e) { setNotice({ ok: false, text: channelErrorMessage(e) }); } finally { setBusy(false); }
+      return;
+    }
     if (!window.confirm("تفصل صفحة فيسبوك (ماسنجر وإنستجرام)؟ الرسائل منها هتتوقف لحد ما تربطها تاني.")) return;
     setBusy(true);
     try { await disconnectFacebook(); setNotice({ ok: true, text: "اتفصلت الصفحة." }); await load(); } catch (e) { setNotice({ ok: false, text: channelErrorMessage(e) }); } finally { setBusy(false); }
@@ -179,11 +205,11 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
   return (
     <div className="space-y-4" data-testid="connect-channels">
       {notice && <p role="status" className={`text-sm rounded-lg px-3 py-2 border ${notice.ok ? "text-success bg-emerald-500/10 border-emerald-500/30" : "text-warning bg-amber-500/10 border-amber-500/30"}`}>{notice.text}</p>}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
           <Card key={card.channel} card={card} locale={locale} variant={variant} canManage={data.can_manage} busy={busy}
             onFacebook={() => void startConnect(card.channel)} onRequest={() => setRequestFor(card.channel)}
-            onCancel={() => card.request && void cancel(card.request.request_id)} onDisconnect={() => void disconnect()}
+            onCancel={() => card.request && void cancel(card.request.request_id)} onDisconnect={() => void disconnect(card.channel)}
             onWhatsappDone={(m) => { setNotice({ ok: true, text: m }); void load(); }} />
         ))}
       </div>

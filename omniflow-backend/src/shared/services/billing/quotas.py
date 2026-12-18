@@ -21,6 +21,11 @@ from src.shared.db.session import get_system_session
 from src.shared.services.billing import catalog
 
 
+# Channels that never count toward the plan's `channels` limit (owner decision: Telegram is free for now). One line to change later.
+# `channels_in_use` counts only WhatsApp + Instagram/Messenger page, so a channel listed here must also stay out of that count.
+UNCOUNTED_CHANNELS = frozenset({"telegram"})
+
+
 class QuotaExceeded(Exception):
     def __init__(self, resource: str, limit: int | None, used: int, *, unavailable: bool = False):
         self.resource, self.limit, self.used, self.unavailable = resource, limit, used, unavailable
@@ -118,6 +123,8 @@ async def ensure_feature(session, tenant_id: uuid.UUID, feature: str) -> None:
 
 async def ensure_channel_slot(session, tenant_id: uuid.UUID, kind: str) -> None:
     """Connecting a channel that is not connected yet must fit the plan's `channels` limit (trial: 1). `kind` = whatsapp | meta_page."""
+    if kind in UNCOUNTED_CHANNELS:
+        return
     limits = await limits_of(session, tenant_id)
     if limits is None or not limits.get("channels"):
         return

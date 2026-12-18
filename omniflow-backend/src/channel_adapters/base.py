@@ -21,8 +21,9 @@ from src.shared.events.canonical import CanonicalInboundEvent
 class ChannelSendError(Exception):
     """A send the platform refused for good (bad token, blocked bot, unknown chat) — the caller marks the message FAILED instead of retrying."""
 
-    def __init__(self, message: str, *, auth: bool = False) -> None:
+    def __init__(self, message: str, *, auth: bool = False, retryable: bool = False) -> None:
         super().__init__(message)
+        self.retryable = retryable   # True: the platform said "try again" (429 / 5xx) — the dispatcher lets the Kafka consumer retry instead of failing the message
         self.auth = auth          # True: the credential is dead → the channel needs reconnecting (feeds channel_health)
 
 

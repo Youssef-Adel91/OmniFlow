@@ -33,7 +33,8 @@ from src.gateway.routers.settings import _normalize_e164
 from src.gateway.routers.support import StaffUser, _staff_emails
 from src.shared.core.config import get_settings
 from src.shared.core.enums import TenantUserRole
-from src.shared.db.models import AuditLog, ChannelConnectionRequest, Tenant
+from src.channel_adapters.telegram import service as telegram_service
+from src.shared.db.models import AuditLog, ChannelConnectionRequest, TelegramConnection, Tenant
 from src.shared.db.session import get_system_session
 from src.shared.security.crypto import encrypt_secret
 from src.shared.services import channel_health, email_sender, meta_whatsapp_check, notifications, whatsapp_credentials
@@ -44,8 +45,8 @@ logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/api/v1/channels", tags=["Channels"])
 admin_router = APIRouter(prefix="/api/v1/admin/channel-requests", tags=["Channels (staff)"])
 
-CHANNELS: tuple[str, ...] = ("whatsapp", "instagram", "messenger")
-CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر"}
+CHANNELS: tuple[str, ...] = ("whatsapp", "instagram", "messenger", "telegram")
+CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام"}
 _DIGITS = re.compile(r"^\d{5,30}$")
 
 
@@ -97,8 +98,8 @@ def request_dict(r: Any) -> dict[str, Any]:
     }
 
 
-def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[str, Any]) -> list[dict[str, Any]]:
-    """The three channel cards for one office. `failing` is keyed by channel_health channel (whatsapp / facebook / instagram), `open_requests` by request channel."""
+def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[str, Any], telegram: Any = None) -> list[dict[str, Any]]:
+    """The four channel cards (`telegram` = the office's TelegramConnection row or None) for one office. `failing` is keyed by channel_health channel (whatsapp / facebook / instagram), `open_requests` by request channel."""
     page_ok = bool(tenant.instagram_page_id and tenant.instagram_page_access_token)
     ig_ok = bool(page_ok and tenant.instagram_account_id)
     wa_ok = whatsapp_credentials.is_connected(tenant)
@@ -122,12 +123,14 @@ def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[st
              hint="الصفحة مربوطة لكن لا يوجد حساب إنستجرام احترافي مرتبط بها." if page_ok and not tenant.instagram_account_id else None),
         card("messenger", connected=page_ok, linked=page_ok, failing_flag=failing.get("facebook", False),
              name=tenant.facebook_page_name or "صفحة فيسبوك مربوطة", self_service=fb_self),
+        card("telegram", connected=telegram is not None, linked=telegram is not None, failing_flag=failing.get("telegram", False),
+             name=(f"@{telegram.bot_username}" if telegram is not None and telegram.bot_username else "بوت تيليجرام مربوط"), self_service=False),
     ]
 
 
 async def _failing(tenant_id: uuid.UUID) -> dict[str, bool]:
     """channel_health alarms (Redis) of this office, keyed by health channel."""
-    return {ch: bool(await channel_health.get_failure(tenant_id, ch)) for ch in ("whatsapp", "facebook", "instagram")}
+    return {ch: bool(await channel_health.get_failure(tenant_id, ch)) for ch in ("whatsapp", "facebook", "instagram", "telegram")}
 
 
 async def _open_requests(session: Any) -> dict[str, Any]:
@@ -139,17 +142,18 @@ async def _open_requests(session: Any) -> dict[str, Any]:
 # Office endpoints
 # ══════════════════════════════════════════════════════════════════════════════
 
-@router.get("/overview", summary="The three channel cards (WhatsApp, Instagram, Messenger) with their state")
+@router.get("/overview", summary="The channel cards (WhatsApp, Instagram, Messenger, Telegram) with their state")
 async def channels_overview(user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
     tenant = await session.scalar(select(Tenant).where(Tenant.tenant_id == user.tenant_id))
     if tenant is None:
         raise _err(404, "NOT_FOUND", "المنشأة غير موجودة.")
-    cards = build_cards(tenant, failing=await _failing(user.tenant_id), open_requests=await _open_requests(session))
+    tg_row = await session.scalar(select(TelegramConnection).where(TelegramConnection.tenant_id == user.tenant_id))
+    cards = build_cards(tenant, failing=await _failing(user.tenant_id), open_requests=await _open_requests(session), telegram=tg_row)
     return {"channels": cards, "any_connected": any(c["state"] == "connected" for c in cards), "can_manage": user.role == TenantUserRole.ADMIN}
 
 
 class ConnectionRequestBody(BaseModel):
-    channel: Literal["whatsapp", "instagram", "messenger"]
+    channel: Literal["whatsapp", "instagram", "messenger", "telegram"]
     contact_phone: str = Field(..., min_length=5, max_length=30)
     display_name: str = Field(..., min_length=2, max_length=120)
     preferred_time: str = Field(..., min_length=2, max_length=120)
@@ -184,7 +188,8 @@ async def create_connection_request(body: ConnectionRequestBody, user: CurrentUs
     if tenant is None:
         raise _err(404, "NOT_FOUND", "المنشأة غير موجودة.")
     open_requests = await _open_requests(session)
-    card = next(c for c in build_cards(tenant, failing=await _failing(user.tenant_id), open_requests={}) if c["channel"] == body.channel)
+    tg_row = await session.scalar(select(TelegramConnection).where(TelegramConnection.tenant_id == user.tenant_id))
+    card = next(c for c in build_cards(tenant, failing=await _failing(user.tenant_id), open_requests={}, telegram=tg_row) if c["channel"] == body.channel)
     if card["state"] == "connected":
         raise _err(409, "ALREADY_CONNECTED", f"{CHANNEL_LABEL_AR[body.channel]} مربوط بالفعل.")
     if body.channel in open_requests:
@@ -221,6 +226,59 @@ async def cancel_connection_request(user: CurrentUser, session: AuthTenantSessio
     row.completed_at = datetime.now(timezone.utc)
     await session.flush()
     return request_dict(row)
+
+
+class ConnectTelegramBody(BaseModel):
+    bot_token: str = Field(..., min_length=20, max_length=100, description="From @BotFather. Checked with Telegram, stored encrypted, never logged or returned.")
+
+
+def _telegram_http_error(exc: telegram_service.TelegramConnectError) -> HTTPException:
+    return _err(409 if exc.code == "BOT_ALREADY_CONNECTED" else 422, exc.code, exc.message)
+
+
+@router.post("/telegram/connect", summary="Connect the office's Telegram bot with its BotFather token (admin)")
+async def connect_telegram(body: ConnectTelegramBody, user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    try:
+        row = await telegram_service.connect_bot(session, user.tenant_id, body.bot_token)
+    except telegram_service.TelegramConnectError as exc:
+        raise _telegram_http_error(exc) from exc
+    session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action="channel.telegram_connected",
+                         entity_type="telegram_connection", entity_id=str(row.connection_id), details={"bot_username": row.bot_username}))
+    open_req = (await _open_requests(session)).get("telegram")
+    if open_req is not None:
+        open_req.status, open_req.completed_at = "completed", datetime.now(timezone.utc)
+    await session.flush()
+    await channel_health.clear(user.tenant_id, "telegram")
+    return {"connected": True, "bot_username": row.bot_username}
+
+
+@router.post("/telegram/check", summary="Check the connected Telegram bot still works (admin)")
+async def check_telegram(user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    token = await telegram_service.bot_token_for(session, user.tenant_id)
+    if not token:
+        raise _err(404, "NOT_CONNECTED", "تيليجرام غير مربوط.")
+    try:
+        await telegram_service.tg.get_me(token)
+    except telegram_service.ChannelSendError as exc:
+        if exc.auth:
+            await channel_health.mark_auth_failed(user.tenant_id, "telegram", str(exc))
+            return {"ok": False}
+        raise _err(502, "TELEGRAM_UNREACHABLE", "تعذّر الاتصال بـ Telegram. حاول بعد قليل.") from None
+    await channel_health.clear(user.tenant_id, "telegram")
+    return {"ok": True}
+
+
+@router.delete("/telegram", summary="Disconnect the Telegram bot (admin)")
+async def disconnect_telegram(user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    removed = await telegram_service.disconnect_bot(session, user.tenant_id)
+    if removed:
+        session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action="channel.telegram_disconnected",
+                             entity_type="telegram_connection", entity_id=str(user.tenant_id), details={}))
+        await channel_health.clear(user.tenant_id, "telegram")
+    return {"disconnected": removed}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -325,6 +383,30 @@ async def staff_connect_whatsapp(body: ConnectWhatsappBody, staff: StaffUser, re
     return result
 
 
+@admin_router.post("/{request_id}/connect-telegram", summary="Staff: test the bot token with Telegram, register the webhook, link it to the office and close the request")
+async def staff_connect_telegram(body: ConnectTelegramBody, staff: StaffUser, request_id: Annotated[uuid.UUID, Path()]) -> dict[str, Any]:
+    async with get_system_session() as session:
+        req = await session.scalar(select(ChannelConnectionRequest).where(ChannelConnectionRequest.request_id == request_id).with_for_update())
+        if req is None:
+            raise _err(404, "NOT_FOUND", "الطلب غير موجود.")
+        if req.channel != "telegram":
+            raise _err(409, "WRONG_CHANNEL", "هذا الطلب ليس لتيليجرام.")
+        if req.status != "pending":
+            raise _err(409, "NOT_PENDING", "هذا الطلب لم يعد قيد التنفيذ.")
+        try:
+            row = await telegram_service.connect_bot(session, req.tenant_id, body.bot_token)
+        except telegram_service.TelegramConnectError as exc:
+            raise _telegram_http_error(exc) from exc
+        req.status, req.completed_at = "completed", datetime.now(timezone.utc)
+        req.handled_by_email = getattr(staff, "email", None)
+        session.add(AuditLog(tenant_id=req.tenant_id, actor_user_id=getattr(staff, "user_id", None), action="channel.telegram_connected_by_staff",
+                             entity_type="channel_request", entity_id=str(req.request_id), details={"bot_username": row.bot_username, "staff": getattr(staff, "email", None)}))
+        await _tell_office(session, req.tenant_id, req, done=True, note=None)
+        result, tenant_id = {"connected": True, "bot_username": row.bot_username, "request": request_dict(req)}, req.tenant_id
+    await channel_health.clear(tenant_id, "telegram")
+    return result
+
+
 class CloseRequestBody(BaseModel):
     status: Literal["completed", "rejected"]
     note: Optional[str] = Field(default=None, max_length=500)
@@ -342,6 +424,8 @@ async def staff_close_request(body: CloseRequestBody, staff: StaffUser, request_
         if body.status == "completed":
             if req.channel == "whatsapp":
                 raise _err(409, "USE_CONNECT", "واتساب يُغلق بزر «اختبار وربط» حتى يُتأكد من الرقم عند Meta.")
+            if req.channel == "telegram":
+                raise _err(409, "USE_CONNECT", "تيليجرام يُغلق بزر «اختبار وربط» حتى يُتأكد من رمز البوت عند Telegram.")
             linked = bool(tenant and tenant.instagram_page_id and tenant.instagram_page_access_token and (req.channel == "messenger" or tenant.instagram_account_id))
             if not linked:
                 raise _err(409, "NOT_LINKED_YET", "الصفحة غير مربوطة بعد لهذا المكتب. اربطها أولًا ثم أغلق الطلب.")

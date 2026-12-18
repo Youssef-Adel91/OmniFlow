@@ -1,5 +1,5 @@
 """
-Telegram Bot API adapter (NOT wired to a route yet — see docs/channels.md "Telegram").
+Telegram Bot API adapter. Wired by `telegram/router.py` (webhook), `telegram/service.py` (connect) and the outbound dispatcher.
 
 Webhook authenticity: Telegram echoes the `secret_token` given to setWebhook in the header `X-Telegram-Bot-Api-Secret-Token`; there is no body signature. The secret is
 therefore compared in constant time and a missing/empty configured secret rejects EVERYTHING (fail closed).
@@ -87,4 +87,39 @@ class TelegramAdapter:
             return f"tg:{to}:{(body.get('result') or {}).get('message_id')}"
         desc = str(body.get("description") or r.status_code)[:200]            # never log the URL: it carries the bot token
         logger.warning("telegram_send_failed", status=r.status_code, description=desc)
-        raise ChannelSendError(f"telegram: {desc}", auth=r.status_code in (401, 404))
+        raise ChannelSendError(f"telegram: {desc}", auth=r.status_code in (401, 404), retryable=r.status_code == 429 or r.status_code >= 500)
+
+
+# ── bot management (used when staff / the office admin connect a bot) ────────────────────────────────────────────────
+async def _call(token: str, method: str, payload: dict[str, Any] | None = None, *, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+    """POST a Bot API method; returns `result`. Raises ChannelSendError with a scrubbed description (the URL carries the token, so it is never logged or put in the error)."""
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=15.0)
+    try:
+        r = await client.post(f"{_API}/bot{token}/{method}", json=payload or {})
+    except httpx.HTTPError as exc:
+        raise ChannelSendError(f"telegram: network error ({type(exc).__name__})", retryable=True) from None
+    finally:
+        if own:
+            await client.aclose()
+    try:
+        body = r.json()
+    except ValueError:
+        body = {}
+    if r.status_code == 200 and body.get("ok"):
+        return body.get("result") or {}
+    raise ChannelSendError(f"telegram: {str(body.get('description') or r.status_code)[:200]}", auth=r.status_code in (401, 404), retryable=r.status_code == 429 or r.status_code >= 500)
+
+
+async def get_me(token: str, *, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+    """Proves the token works. Returns {"id", "username", ...} of the bot."""
+    return await _call(token, "getMe", client=client)
+
+
+async def set_webhook(token: str, url: str, secret: str, *, client: httpx.AsyncClient | None = None) -> None:
+    """Point the bot at our webhook. `allowed_updates=["message"]`: nothing else is processed, so nothing else is delivered."""
+    await _call(token, "setWebhook", {"url": url, "secret_token": secret, "allowed_updates": ["message"], "drop_pending_updates": False}, client=client)
+
+
+async def delete_webhook(token: str, *, client: httpx.AsyncClient | None = None) -> None:
+    await _call(token, "deleteWebhook", client=client)

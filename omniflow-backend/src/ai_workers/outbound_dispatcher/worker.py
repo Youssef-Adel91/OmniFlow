@@ -45,6 +45,7 @@ from src.channel_adapters.whatsapp.client import (
     WhatsAppInvalidRecipientError,
     whatsapp_client,
 )
+from src.channel_adapters.base import ChannelSendError
 from src.channel_adapters.instagram.client import MetaAuthError, MetaInvalidRecipientError
 from src.shared.core.config import get_settings
 from src.shared.core.enums import Channel
@@ -267,7 +268,7 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         # pass; page/feed comment replies wired in the same pass via
         # msg.reply_target_type (see step 6 below). TikTok/Snapchat/X remain
         # fully unbuilt.
-        if msg.channel not in (Channel.WHATSAPP, Channel.INSTAGRAM, Channel.MESSENGER):
+        if msg.channel not in (Channel.WHATSAPP, Channel.INSTAGRAM, Channel.MESSENGER, Channel.TELEGRAM):
             log.warning(
                 "outbound_unsupported_channel",
                 channel=msg.channel,
@@ -289,7 +290,15 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         # ── 3. Resolve tenant credentials ─────────────────────────────────────
         creds: TenantCredentials | None = None
         instagram_access_token: str | None = None
-        if msg.channel == Channel.WHATSAPP:
+        telegram_token: str | None = None
+        if msg.channel == Channel.TELEGRAM:
+            async with get_tenant_session(msg.tenant_id) as tg_session:
+                from src.channel_adapters.telegram import service as telegram_service
+
+                telegram_token = await telegram_service.bot_token_for(tg_session, msg.tenant_id)
+            if not telegram_token:
+                raise RuntimeError(f"No Telegram bot for tenant {msg.tenant_id}. Message routed to DLQ.")
+        elif msg.channel == Channel.WHATSAPP:
             creds = await _resolve_whatsapp_credentials(msg.tenant_id)
             if not creds:
                 raise RuntimeError(
@@ -426,7 +435,13 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
 
         # ── 6. Dispatch (── route by channel, then by message_type) ─────────────
         try:
-            if msg.channel in (Channel.INSTAGRAM, Channel.MESSENGER):
+            if msg.channel == Channel.TELEGRAM:
+                from src.channel_adapters.telegram.adapter import TelegramAdapter
+
+                tg_id = await TelegramAdapter(None).send_text(telegram_token or "", msg.customer_phone, msg.text)
+                result = SimpleNamespace(wamid=tg_id or "")
+                log.info("outbound_telegram_dispatched", platform_message_id=tg_id)
+            elif msg.channel in (Channel.INSTAGRAM, Channel.MESSENGER):
                 if msg.reply_target_type == "comment_private":
                     # Private reply to a comment (per-tenant "private_dm" mode): the comment_id goes in recipient.comment_id of
                     # POST /{page-id}/messages. Needs the connected Page id of this tenant.
@@ -620,6 +635,22 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
                 action="message_sent_to_dlq_rotate_token",
             )
             raise  # the consumer sees retryable=False on the auth errors: straight to the DLQ, no retries
+
+        except ChannelSendError as exc:
+            # Telegram. Dead token -> FAILED + "needs renewal" card, no retry. Blocked bot / unknown chat -> FAILED, acknowledged. 429/5xx -> let the consumer retry.
+            if exc.retryable:
+                raise
+            if persisted_msg_id:
+                await update_message_delivery_status(tenant_id=msg.tenant_id, message_id=persisted_msg_id, delivery_status="FAILED",
+                                                     failure_reason=(f"auth_failed: {exc}" if exc.auth else str(exc))[:500])
+            if exc.auth:
+                from src.shared.services import channel_health
+
+                await channel_health.mark_auth_failed(msg.tenant_id, "telegram", str(exc))
+                log.warning("TELEGRAM_TOKEN_INVALID", action="no_retry_reconnect_the_bot")
+                raise            # ChannelSendError.retryable is False: the consumer sends it straight to the DLQ, like the Meta auth errors
+            log.warning("outbound_telegram_refused", error=str(exc))
+            return
 
         except (WhatsAppInvalidRecipientError, MetaInvalidRecipientError) as exc:
             # Recipient not on WhatsApp — permanent failure, don't retry

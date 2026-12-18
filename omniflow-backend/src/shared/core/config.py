@@ -528,6 +528,7 @@ class Settings(BaseSettings):
     # ── Rate Limiting ─────────────────────────────────────────────────────────
     rate_limit_enabled: bool = True
     rate_limit_webhook_per_min: int = 300
+    rate_limit_channel_hook_per_min: int = 600   # TikTok / SMS / Telegram webhooks per client IP: only a flood stops, providers share IP pools
     rate_limit_api_per_min: int = 300         # per bearer token per minute (generous: an import wizard alone polls 40/min); nginx limit_req is the strict layer
     rate_limit_llm_per_min: int = 60
 

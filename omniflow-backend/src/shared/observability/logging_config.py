@@ -24,7 +24,7 @@ _PHONE_KEY = re.compile(r"(phone|msisdn|wa_id|whatsapp_number)", re.I)
 _EMAIL_KEY = re.compile(r"e-?mail", re.I)
 _EMAIL_RE = re.compile(r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
 _PHONE_RE = re.compile(r"(?<![\w.-])\+?\d[\d\s().-]{7,17}\d(?![\w-])")
-_KEYSHAPE_RE = re.compile(r"(Bearer\s+[A-Za-z0-9._~+/=-]{8,}|sk-[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{20,}|EAA[A-Za-z0-9]{20,}|tok_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{20,})")
+_KEYSHAPE_RE = re.compile(r"(Bearer\s+[A-Za-z0-9._~+/=-]{8,}|sk-[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{20,}|EAA[A-Za-z0-9]{20,}|tok_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|\d{8,10}:[A-Za-z0-9_-]{35})")
 _ID_KEY = re.compile(r"(^|_)ids?$", re.I)      # tenant_id, event_id, conversation_id …: opaque identifiers, never scrubbed
 _MAX_STR = 2000
 
@@ -95,6 +95,8 @@ def setup_logging(settings) -> None:
         logger_factory=structlog.PrintLoggerFactory(),
         cache_logger_on_first_use=False,
     )
+    for noisy in ("httpx", "httpcore"):          # their INFO lines print the full request URL, and a Telegram bot token is part of that URL
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     _configured = True
 
 

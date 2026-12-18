@@ -41,12 +41,13 @@ PUBLIC = {
     ("GET", "/api/v1/public/catalog"): "public read-only pricing catalogue",
     ("GET", "/health"): "liveness probe (no secrets)",
     ("GET", "/health/ready"): "readiness probe (ok/unavailable only)",
+    ("GET", "/metrics"): "internal Prometheus scrape: counters only (no tenant data); nginx never routes it (location / -> frontend) and a proxied request (X-Real-IP / X-Forwarded-For) gets 404",
     ("GET", "/health/workers"): "worker heartbeat summary (names + ok/stale only)",
     ("GET", "/health/lag"): "backlog warnings (aggregate counts only, no tenant data)",
 }
 SELF_REFUSING = {"/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/register"}                                  # answer 410
 ALWAYS_OK = {"/api/v1/auth/logout"}                                                                                    # by design never refuses
-PROBES = {"/health", "/health/ready", "/health/workers", "/health/lag", "/api/v1/integrations/facebook/callback"}
+PROBES = {"/metrics", "/health", "/health/ready", "/health/workers", "/health/lag", "/api/v1/integrations/facebook/callback"}
 AUTH_DEPS = {"get_current_user", "api_principal"}                                                              # Clerk session | read-only API key
 DOC_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}                                          # only mounted in development
 

@@ -48,6 +48,9 @@ async def mark_auth_failed(tenant_id: uuid.UUID, channel: str, reason: str) -> N
         logger.warning("channel_health_mark_failed", channel=channel, error=type(exc).__name__)
         return
     logger.error("channel_auth_failed", tenant_id=str(tenant_id), channel=channel, reason=(reason or "")[:200])
+    from src.shared.observability import app_metrics
+
+    await app_metrics.bump("channel_auth_failed_total", channel)
     if not first:
         return
     try:

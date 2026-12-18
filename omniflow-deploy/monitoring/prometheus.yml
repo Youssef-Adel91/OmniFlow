@@ -59,6 +59,16 @@ scrape_configs:
         labels:
           service: fastapi-backend
 
+  # ── Business counters (poll tasks, dispatcher failures, quota/cost-cap, channel auth) ────────────────────────────────
+  # Served by the gateway itself at GET /metrics on port 8000 INSIDE the docker network (src/shared/observability/app_metrics.py reads them from Redis, so the
+  # dispatcher and Celery processes are covered too). nginx does not route /metrics to the outside.
+  - job_name: omniflow-app
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["fastapi-backend:8000"]
+        labels:
+          service: omniflow-app
+
   # ── Celery / AI workers ────────────────────────────────────────────────────
   # Disabled by default: these processes expose no HTTP metrics port yet.
   # Enable once a prometheus_client start_http_server(9100) (or a Flower

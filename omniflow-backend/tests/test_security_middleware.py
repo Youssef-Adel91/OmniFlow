@@ -24,6 +24,10 @@ class ClassifyTests(unittest.TestCase):
                        "/api/v1/instagram/webhook", "/api/v1/webhooks/meta", "/docs"):
             self.assertIsNone(c(exempt, "POST"), exempt)
         self.assertIsNone(c("/api/v1/customers", "OPTIONS"))
+        for chook in ("/api/v1/webhooks/tiktok", "/api/v1/webhooks/sms/abc", "/api/v1/webhooks/telegram/abc"):
+            self.assertEqual(c(chook, "POST"), "channel_hook", chook)
+        self.assertEqual(c("/api/v1/channels/x/callback", "GET"), "hook")
+        self.assertEqual(c("/api/v1/channels/youtube/callback", "GET"), "hook")
 
 
 class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
@@ -38,6 +42,29 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
             async with client(create_app()) as c:
                 r = await c.get("/health")
         self.assertIn("max-age=63072000", r.headers["strict-transport-security"])
+
+    async def test_api_gets_a_locked_down_csp_but_the_docs_pages_do_not(self):
+        async with client(create_app()) as c:
+            api = await c.get("/api/v1/billing/status")
+            docs = await c.get("/docs")
+        self.assertEqual(api.headers["content-security-policy"], "default-src 'none'; frame-ancestors 'none'")
+        self.assertNotIn("content-security-policy", docs.headers)
+
+    async def test_webhook_body_over_the_cap_is_413_and_a_channel_hook_flood_is_429(self):
+        async with client(create_app()) as c:
+            big = await c.post("/api/v1/webhooks/sms/abc", content=b"x" * (sm.MAX_WEBHOOK_BODY + 1))
+            small = await c.post("/api/v1/webhooks/sms/abc", content=b"x")
+        self.assertEqual(big.status_code, 413)
+        self.assertNotEqual(small.status_code, 413)
+        n = {"n": 0}
+
+        async def incr(key, ttl):
+            n["n"] += 1
+            return n["n"]
+        with patch.object(sm.redis_mgr, "incr_counter", side_effect=incr), patch.object(get_settings(), "rate_limit_channel_hook_per_min", 2), patch.object(get_settings(), "rate_limit_enabled", True):
+            async with client(create_app()) as c:
+                codes = [(await c.post("/api/v1/webhooks/tiktok", content=b"{}")).status_code for _ in range(4)]
+        self.assertEqual(codes[2:], [429, 429]); self.assertNotIn(429, codes[:2])
 
     async def test_api_responses_are_not_cacheable(self):
         async with client(create_app()) as c:
@@ -132,3 +159,15 @@ class HealthcheckCliTests(unittest.TestCase):
             self.assertEqual(hc.main(["x", "LLMInvokerWorker"]), 1)
         with patch.object(hc, "_alive", AsyncMock(side_effect=OSError("redis down"))):
             self.assertEqual(hc.main(["x", "LLMInvokerWorker"]), 1)
+
+
+class LogRedactionTests(unittest.TestCase):
+    def test_telegram_bot_token_and_httpx_url_logging(self):
+        import logging
+        from src.shared.observability import logging_config as lc
+        tok = "123456789:" + "A" * 35
+        self.assertNotIn(tok, lc.scrub_text(f"POST https://api.telegram.org/bot{tok}/getMe 200"))
+        lc._configured = False
+        lc.setup_logging(get_settings())
+        self.assertEqual(logging.getLogger("httpx").level, logging.WARNING)
+        self.assertEqual(logging.getLogger("httpcore").level, logging.WARNING)

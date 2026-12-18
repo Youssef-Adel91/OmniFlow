@@ -5,9 +5,14 @@
 * RateLimitMiddleware — Redis fixed-window counters, defence in depth behind nginx `limit_req`:
     - authenticated API: per bearer-token hash (fallback: client IP)   → RATE_LIMIT_API_PER_MIN
     - unauthenticated provider hooks (payments, Clerk): per client IP  → RATE_LIMIT_WEBHOOK_PER_MIN
+    - channel webhooks of the newer platforms (TikTok, SMS, Telegram): per client IP, a GENEROUS cap (RATE_LIMIT_CHANNEL_HOOK_PER_MIN) that only stops a flood; the
+      providers call from shared IP pools, so a tight limit would drop customers' messages
+    - public OAuth callbacks (/api/v1/channels/*/callback): per client IP at the strict webhook rate
     - NEVER limited: health probes, SSE streams, and Meta channel webhooks (customers' messages must not be dropped; they are
       protected by their HMAC signature, and Meta calls from a small shared IP pool).
   Fails OPEN when Redis is unavailable.
+* Every webhook body is capped by its declared Content-Length (413). ponytail: a chunked body without a length is not caught here (the signature check still rejects it;
+  the proxy caps it at the edge); upgrade: count bytes in a receive wrapper.
 """
 from __future__ import annotations
 
@@ -30,6 +35,9 @@ _STATIC = [
     (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=()"),
     (b"cross-origin-opener-policy", b"same-origin"),
 ]
+_API_CSP = (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'")        # the API only returns JSON / files: it never needs to load anything
+_DOCS = ("/docs", "/redoc", "/openapi.json")
+MAX_WEBHOOK_BODY = 256 * 1024
 _HSTS = (b"strict-transport-security", b"max-age=63072000; includeSubDomains")
 
 
@@ -50,6 +58,8 @@ class SecurityHeadersMiddleware:
                 add = [h for h in _STATIC if h[0] not in have]
                 if prod and _HSTS[0] not in have:
                     add.append(_HSTS)
+                if path.startswith("/api/") and _API_CSP[0] not in have and not path.startswith(_DOCS):
+                    add.append(_API_CSP)
                 if path.startswith("/api/") and b"cache-control" not in have and "/stream" not in path:
                     add.append((b"cache-control", b"no-store"))
                 message = {**message, "headers": headers + add}
@@ -68,13 +78,15 @@ def _client_ip(scope: Scope) -> str:
 
 
 def classify(path: str, method: str) -> str | None:
-    """'api' | 'hook' | None (exempt)."""
+    """'api' | 'hook' | 'channel_hook' | None (exempt)."""
     if method == "OPTIONS" or not path.startswith("/api/"):
         return None
     if "/stream" in path or path.endswith("/events"):
         return None
-    if path.startswith(("/api/v1/webhooks/payments", "/api/v1/webhooks/clerk")):
+    if path.startswith(("/api/v1/webhooks/payments", "/api/v1/webhooks/clerk")) or (path.startswith("/api/v1/channels/") and path.endswith("/callback")):
         return "hook"
+    if path.startswith(("/api/v1/webhooks/tiktok", "/api/v1/webhooks/sms", "/api/v1/webhooks/telegram")):
+        return "channel_hook"
     if path.startswith("/api/v1/webhooks") or path.startswith(("/api/v1/whatsapp", "/api/v1/instagram", "/api/v1/meta")):
         return None                            # Meta channels: HMAC-protected, must not be throttled
     return "api"
@@ -86,9 +98,19 @@ class RateLimitMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send):
         cfg = get_settings()
-        if scope["type"] != "http" or not cfg.rate_limit_enabled:
+        if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        kind = classify(scope.get("path", ""), scope.get("method", "GET"))
+        path = scope.get("path", "")
+        if scope.get("method") == "POST" and path.startswith("/api/v1/webhooks"):
+            declared = dict(scope.get("headers", [])).get(b"content-length", b"")
+            if declared.isdigit() and int(declared) > MAX_WEBHOOK_BODY:
+                body = b'{"detail":{"code":"TOO_LARGE","message":"Body too large."}}'
+                await send({"type": "http.response.start", "status": 413, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+                await send({"type": "http.response.body", "body": body})
+                return
+        if not cfg.rate_limit_enabled:
+            return await self.app(scope, receive, send)
+        kind = classify(path, scope.get("method", "GET"))
         if kind is None:
             return await self.app(scope, receive, send)
         headers = {k.lower(): v for k, v in scope.get("headers", [])}
@@ -97,7 +119,7 @@ class RateLimitMiddleware:
             ident = "t:" + hashlib.sha256(auth[7:]).hexdigest()[:20]
         else:
             ident = "ip:" + _client_ip(scope)
-        limit = cfg.rate_limit_webhook_per_min if kind == "hook" else cfg.rate_limit_api_per_min
+        limit = {"hook": cfg.rate_limit_webhook_per_min, "channel_hook": cfg.rate_limit_channel_hook_per_min}.get(kind, cfg.rate_limit_api_per_min)
         bucket = int(time.time()) // self.window
         count = await redis_mgr.incr_counter(f"rl:{kind}:{ident}:{bucket}", ttl=self.window * 2)
         if count is not None and count > limit:

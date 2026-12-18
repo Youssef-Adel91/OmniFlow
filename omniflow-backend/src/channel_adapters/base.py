@@ -5,6 +5,10 @@ new channels (Telegram) implement this Protocol so that the router, the dispatch
     verify(headers, raw_body)      -> bool                         authenticate the webhook BEFORE parsing anything (constant-time compare)
     parse(payload, tenant_id)      -> list[CanonicalInboundEvent]  zero or more events; never raises on a payload it does not understand (returns [])
     send_text(token, to, text)     -> str | None                   the platform message id; raises ChannelSendError on a permanent failure
+
+Optional capabilities are separate Protocols below (SupportsMedia, SupportsButtons, SupportsComments): an adapter implements only what its platform offers and
+declares it in `registry.py` (`capabilities`). A test fails when a declared capability has no method, or a required method is missing.
+Recipe for a new platform: docs/channels-adding-a-platform.md.
 """
 from __future__ import annotations
 
@@ -31,3 +35,20 @@ class ChannelAdapter(Protocol):
     def parse(self, payload: dict[str, Any], tenant_id: uuid.UUID) -> list[CanonicalInboundEvent]: ...
 
     async def send_text(self, token: str, to: str, text: str) -> str | None: ...
+
+
+# ── optional capabilities (declare them in registry.py; tests/test_channel_registry.py checks the declaration matches the methods) ──────────────────────────────
+
+@runtime_checkable
+class SupportsMedia(Protocol):
+    async def send_media(self, token: str, to: str, media_url: str, *, caption: str | None = None, mime_type: str | None = None) -> str | None: ...
+
+
+@runtime_checkable
+class SupportsButtons(Protocol):
+    async def send_buttons(self, token: str, to: str, text: str, buttons: list[dict[str, str]]) -> str | None: ...
+
+
+@runtime_checkable
+class SupportsComments(Protocol):
+    async def reply_to_comment(self, token: str, comment_id: str, text: str) -> str | None: ...

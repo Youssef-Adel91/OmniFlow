@@ -65,9 +65,9 @@ class WebhookRouteTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         publish.assert_not_awaited()
 
-    def test_group_messages_voice_and_junk_are_acknowledged_but_not_processed(self):
+    def test_group_messages_video_and_junk_are_acknowledged_but_not_processed(self):
         group = {"update_id": 2, "message": {**UPDATE["message"], "chat": {"id": -9, "type": "group"}}}
-        voice = {"update_id": 3, "message": {"message_id": 8, "date": 1760000000, "chat": {"id": 555, "type": "private"}, "from": {"id": 555, "is_bot": False}, "voice": {"duration": 3}}}
+        voice = {"update_id": 3, "message": {"message_id": 8, "date": 1760000000, "chat": {"id": 555, "type": "private"}, "from": {"id": 555, "is_bot": False}, "video": {"duration": 3}}}
         for payload in (group, voice, {"update_id": 4, "edited_message": {}}):
             r, persist, publish = self.run_post({HDR: SECRET}, payload=payload)
             self.assertEqual(r.status_code, 200)

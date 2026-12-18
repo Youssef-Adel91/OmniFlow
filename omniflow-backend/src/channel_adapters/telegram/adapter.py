@@ -58,12 +58,15 @@ class TelegramAdapter:
         text = msg.get("text") or msg.get("caption")
         if msg.get("text"):
             return [CanonicalInboundEvent(**base, message_type=MessageType.TEXT, text_content=text)]
+        from src.channel_adapters.telegram.media import media_ref                 # local import: media.py imports this module
+
+        ref = media_ref(msg)                                                      # None = nothing downloadable (or over our size / length limit): still a message, no reference
         if msg.get("voice") or msg.get("audio"):
             media = msg.get("voice") or msg.get("audio")
-            return [CanonicalInboundEvent(**base, message_type=MessageType.AUDIO, text_content=text, media_mime_type=media.get("mime_type"),
-                                          media_duration_seconds=float(media["duration"]) if media.get("duration") is not None else None)]
+            return [CanonicalInboundEvent(**base, message_type=MessageType.AUDIO, text_content=text, media_url=f"tgfile:{ref.file_id}" if ref else None,
+                                          media_mime_type=media.get("mime_type"), media_duration_seconds=float(media["duration"]) if media.get("duration") is not None else None)]
         if msg.get("photo"):
-            return [CanonicalInboundEvent(**base, message_type=MessageType.IMAGE, text_content=text)]
+            return [CanonicalInboundEvent(**base, message_type=MessageType.IMAGE, text_content=text, media_url=f"tgfile:{ref.file_id}" if ref else None, media_mime_type="image/jpeg")]
         if msg.get("video"):
             return [CanonicalInboundEvent(**base, message_type=MessageType.VIDEO, text_content=text)]
         if msg.get("document"):
@@ -93,15 +96,17 @@ class TelegramAdapter:
 # ── bot management (used when staff / the office admin connect a bot) ────────────────────────────────────────────────
 async def _call(token: str, method: str, payload: dict[str, Any] | None = None, *, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
     """POST a Bot API method; returns `result`. Raises ChannelSendError with a scrubbed description (the URL carries the token, so it is never logged or put in the error)."""
-    own = client is None
+    own, net_error = client is None, None
     client = client or httpx.AsyncClient(timeout=15.0)
     try:
         r = await client.post(f"{_API}/bot{token}/{method}", json=payload or {})
     except httpx.HTTPError as exc:
-        raise ChannelSendError(f"telegram: network error ({type(exc).__name__})", retryable=True) from None
+        net_error = type(exc).__name__
     finally:
         if own:
             await client.aclose()
+    if net_error:
+        raise ChannelSendError(f"telegram: network error ({net_error})", retryable=True)     # outside the except block: the httpx error (URL = bot token) must not stay in __context__
     try:
         body = r.json()
     except ValueError:

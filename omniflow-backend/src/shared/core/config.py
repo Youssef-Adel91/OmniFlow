@@ -280,6 +280,9 @@ class Settings(BaseSettings):
 
     # ── Meta WhatsApp ─────────────────────────────────────────────────────────
     public_base_url: str = ""                     # public website origin used in links we hand out (e.g. https://app.example.com); no trailing slash
+    # YouTube comments (Google OAuth 2.0 web-server flow). Empty = "not configured": the connect endpoint answers a clear error. Never put real values in code.
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_graph_api_version: str = "v21.0"

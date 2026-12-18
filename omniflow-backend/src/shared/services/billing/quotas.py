@@ -21,6 +21,11 @@ from src.shared.db.session import get_system_session
 from src.shared.services.billing import catalog
 
 
+# Channels that never count toward the plan's `channels` limit (owner decision: Telegram is free for now). One line to change later.
+# `channels_in_use` counts only WhatsApp + Instagram/Messenger page, so a channel listed here must also stay out of that count.
+UNCOUNTED_CHANNELS = frozenset({"telegram"})   # YouTube is COUNTED by default (like Meta channels); to make it free add "youtube" here (one line)
+
+
 class QuotaExceeded(Exception):
     def __init__(self, resource: str, limit: int | None, used: int, *, unavailable: bool = False):
         self.resource, self.limit, self.used, self.unavailable = resource, limit, used, unavailable
@@ -86,7 +91,12 @@ async def channels_in_use(session, tenant_id: uuid.UUID) -> int:
     t = await session.scalar(select(Tenant).where(Tenant.tenant_id == tenant_id))
     if t is None:
         return 0
-    return int(bool(t.whatsapp_phone_number_id)) + int(bool(t.instagram_page_id))
+    n = int(bool(t.whatsapp_phone_number_id)) + int(bool(t.instagram_page_id))
+    if "youtube" not in UNCOUNTED_CHANNELS:
+        from src.shared.db.models import YoutubeConnection
+
+        n += int(bool(await session.scalar(select(YoutubeConnection.connection_id).where(YoutubeConnection.tenant_id == tenant_id))))
+    return n
 
 
 async def remaining(session, tenant_id: uuid.UUID, resource: str) -> int | None:
@@ -118,11 +128,18 @@ async def ensure_feature(session, tenant_id: uuid.UUID, feature: str) -> None:
 
 async def ensure_channel_slot(session, tenant_id: uuid.UUID, kind: str) -> None:
     """Connecting a channel that is not connected yet must fit the plan's `channels` limit (trial: 1). `kind` = whatsapp | meta_page."""
+    if kind in UNCOUNTED_CHANNELS:
+        return
     limits = await limits_of(session, tenant_id)
     if limits is None or not limits.get("channels"):
         return
     t = await session.scalar(select(Tenant).where(Tenant.tenant_id == tenant_id))
-    already = bool(t and (t.whatsapp_phone_number_id if kind == "whatsapp" else t.instagram_page_id))
+    if kind == "youtube":
+        from src.shared.db.models import YoutubeConnection
+
+        already = bool(await session.scalar(select(YoutubeConnection.connection_id).where(YoutubeConnection.tenant_id == tenant_id)))
+    else:
+        already = bool(t and (t.whatsapp_phone_number_id if kind == "whatsapp" else t.instagram_page_id))
     if already:
         return
     used = await channels_in_use(session, tenant_id)

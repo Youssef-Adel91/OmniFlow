@@ -50,14 +50,14 @@ class CardStateTests(unittest.TestCase):
     def test_cards_for_an_empty_office(self):
         with patch.object(cc, "get_settings", return_value=settings()), patch.object(creds, "get_settings", return_value=settings()):
             cards = cc.build_cards(tenant(), failing={}, open_requests={})
-        self.assertEqual([c["channel"] for c in cards], ["whatsapp", "instagram", "messenger"])
+        self.assertEqual([c["channel"] for c in cards], ["whatsapp", "instagram", "messenger", "telegram", "youtube"])
         self.assertTrue(all(c["state"] == "not_connected" and c["name"] is None for c in cards))
 
     def test_connected_cards_carry_names(self):
         t = tenant(whatsapp_phone_number_id="999", whatsapp_display_phone_number="+966 50 000 0000", meta_access_token=encrypt_secret("EAAtoken"),
                    instagram_page_id="p1", instagram_page_access_token="x", instagram_account_id="ig1", instagram_username="shop", facebook_page_name="متجر")
         with patch.object(cc, "get_settings", return_value=settings()), patch.object(creds, "get_settings", return_value=settings()):
-            wa, ig, ms = cc.build_cards(t, failing={}, open_requests={})
+            wa, ig, ms, *_ = cc.build_cards(t, failing={}, open_requests={})
         self.assertEqual((wa["state"], wa["name"]), ("connected", "+966 50 000 0000"))
         self.assertEqual((ig["state"], ig["name"]), ("connected", "@shop"))
         self.assertEqual((ms["state"], ms["name"]), ("connected", "متجر"))
@@ -65,14 +65,14 @@ class CardStateTests(unittest.TestCase):
     def test_channel_health_failure_turns_the_card_to_renewal(self):
         t = tenant(whatsapp_phone_number_id="999", meta_access_token=encrypt_secret("EAAtoken"), instagram_page_id="p1", instagram_page_access_token="x")
         with patch.object(cc, "get_settings", return_value=settings()), patch.object(creds, "get_settings", return_value=settings()):
-            wa, _ig, ms = cc.build_cards(t, failing={"whatsapp": True, "facebook": True}, open_requests={})
+            wa, _ig, ms, *_ = cc.build_cards(t, failing={"whatsapp": True, "facebook": True}, open_requests={})
         self.assertEqual(wa["state"], "needs_renewal")
         self.assertEqual(ms["state"], "needs_renewal")
 
     def test_page_without_instagram_account_says_why(self):
         t = tenant(instagram_page_id="p1", instagram_page_access_token="x")
         with patch.object(cc, "get_settings", return_value=settings()), patch.object(creds, "get_settings", return_value=settings()):
-            _wa, ig, ms = cc.build_cards(t, failing={}, open_requests={})
+            _wa, ig, ms, *_ = cc.build_cards(t, failing={}, open_requests={})
         self.assertEqual(ms["state"], "connected")
         self.assertEqual(ig["state"], "not_connected")
         self.assertIn("إنستجرام", ig["hint"])

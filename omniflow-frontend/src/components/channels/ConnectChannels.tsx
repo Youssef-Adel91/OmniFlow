@@ -7,18 +7,18 @@
  */
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Camera, CheckCircle2, Clock, HelpCircle, Link2, Loader2, MessageCircle, MessageSquare, RefreshCw, Unplug, X } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, Clock, HelpCircle, Link2, Loader2, MessageCircle, MessageSquare, Play, RefreshCw, Send, Unplug, X } from "lucide-react";
 import {
-  cancelConnectionRequest, channelErrorMessage, createConnectionRequest, fetchChannelsOverview,
+  cancelConnectionRequest, channelErrorMessage, checkTelegram, connectTelegram, createConnectionRequest, disconnectTelegram, disconnectYoutube, fetchChannelsOverview, startYoutubeConnect,
   type ChannelCard, type ChannelKey, type ChannelsOverview,
 } from "@/lib/api/channels";
 import { startFacebookConnect, selectFacebookPage, type FacebookPageOption } from "@/lib/api/facebookOauth";
 import { checkChannel, disconnectFacebook } from "@/lib/api/settings";
-import { CHANNEL_INFO, CHANNEL_ORDER, COPY, PREREQS, STATE_COPY, cardActions, facebookOutcome } from "@/lib/channelsCopy";
+import { CHANNEL_INFO, CHANNEL_ORDER, COPY, PREREQS, STATE_COPY, YOUTUBE_COPY, cardActions, facebookOutcome, youtubeOutcome } from "@/lib/channelsCopy";
 import { WhatsappEmbeddedSignup } from "@/components/settings/WhatsappEmbeddedSignup";
 import WhatsappTestMessage from "@/components/settings/WhatsappTestMessage";
 
-const ICON: Record<ChannelKey, React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>> = { whatsapp: MessageSquare, instagram: Camera, messenger: MessageCircle };
+const ICON: Record<ChannelKey, React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>> = { whatsapp: MessageSquare, instagram: Camera, messenger: MessageCircle, telegram: Send, youtube: Play };
 const TONE: Record<string, string> = {
   ok: "bg-emerald-500/15 text-success border-emerald-500/40",
   warn: "bg-amber-500/15 text-warning border-amber-500/40",
@@ -76,17 +76,49 @@ function RequestDialog({ channel, onClose, onSent }: { channel: ChannelKey; onCl
   );
 }
 
-function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, onCancel, onDisconnect, onWhatsappDone }: {
+function TelegramForm({ renew, onDone }: { renew: boolean; onDone: (message: string) => void }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try { await connectTelegram(value); setValue(""); onDone(COPY.telegramConnected); } catch (err) { setError(channelErrorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="w-full space-y-2">
+      <label htmlFor="tg-bot" className="text-sm text-ink-600">{COPY.telegramField}</label>
+      <input id="tg-bot" type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} dir="ltr" className={input} />
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      <button type="submit" disabled={busy || value.trim().length < 20} className={btnGold}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? COPY.renewTelegram : COPY.connectTelegram}</button>
+    </form>
+  );
+}
+
+function YoutubeConnect({ renew, lang, onError }: { renew: boolean; lang: "ar" | "en"; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const t = YOUTUBE_COPY[lang];
+  const go = async () => {
+    setBusy(true);
+    try { const { authorize_url } = await startYoutubeConnect(); window.location.assign(authorize_url); }   // full-page trip to Google and back to settings?youtube=...
+    catch (e) { onError(channelErrorMessage(e, YOUTUBE_COPY[lang].outcomes.other)); setBusy(false); }
+  };
+  return <button type="button" onClick={() => void go()} disabled={busy} className={btnGold}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? t.renew : t.connect}</button>;
+}
+
+function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, onCancel, onDisconnect, onWhatsappDone, onYoutubeError }: {
   card: ChannelCard; locale: string; variant: "onboarding" | "settings"; canManage: boolean; busy: boolean;
-  onFacebook: () => void; onRequest: () => void; onCancel: () => void; onDisconnect: () => void; onWhatsappDone: (m: string) => void;
+  onFacebook: () => void; onRequest: () => void; onCancel: () => void; onDisconnect: () => void; onWhatsappDone: (m: string) => void; onYoutubeError: (m: string) => void;
 }) {
   const Icon = ICON[card.channel];
-  const copy = STATE_COPY[card.state];
+  const lang: "ar" | "en" = locale === "en" ? "en" : "ar";
+  const yt = card.channel === "youtube" ? YOUTUBE_COPY[lang] : null;
+  const copy = yt ? { ...STATE_COPY[card.state], line: yt.states[card.state], label: lang === "en" ? ({ connected: "Connected", not_connected: "Not connected", needs_renewal: "Needs renewal", pending: "Connecting" } as const)[card.state] : STATE_COPY[card.state].label } : STATE_COPY[card.state];
   const act = cardActions(card, variant);
   const [check, setCheck] = useState<{ ok: boolean; text: string } | "loading" | null>(null);
   const runCheck = async () => {
     setCheck("loading");
-    try { const r = await checkChannel("facebook"); setCheck({ ok: r.ok, text: r.ok ? "الربط شغّال." : "الربط فيه مشكلة. جدّد الربط أو اطلب مساعدتنا." }); }
+    try { const r = card.channel === "telegram" ? await checkTelegram() : await checkChannel("facebook"); setCheck({ ok: r.ok, text: r.ok ? "الربط شغّال." : "الربط فيه مشكلة. جدّد الربط أو اطلب مساعدتنا." }); }
     catch (e) { setCheck({ ok: false, text: channelErrorMessage(e) }); }
   };
   const renew = card.state === "needs_renewal";
@@ -100,33 +132,35 @@ function Card({ card, locale, variant, canManage, busy, onFacebook, onRequest, o
           {copy.label}
         </span>
       </div>
-      <p className="text-sm text-ink-600">{card.state === "connected" || renew ? (card.name ? <><span className="font-semibold text-navy-900" dir="auto">{card.name}</span> — </> : null) : null}{card.state === "not_connected" ? CHANNEL_INFO[card.channel].blurb : copy.line}</p>
-      {card.hint && card.state !== "connected" && <p className="text-xs text-warning">{card.hint}</p>}
+      <p className="text-sm text-ink-600">{card.state === "connected" || renew ? (card.name ? <><span className="font-semibold text-navy-900" dir="auto">{card.name}</span> — </> : null) : null}{card.state === "not_connected" && !yt ? CHANNEL_INFO[card.channel].blurb : copy.line}</p>
+      {yt && !card.self_service && card.state !== "connected" ? <p className="text-xs text-warning">{yt.unavailable}</p> : card.hint && card.state !== "connected" && <p className="text-xs text-warning">{card.hint}</p>}
       {card.state === "connected" && card.hint && <p className="text-xs text-warning">{card.hint}</p>}
       {card.state === "pending" && card.request && <p className="text-xs text-ink-600">اتبعت الطلب {dateAr(card.request.created_at)} · هنكلمك على {card.request.contact_phone}</p>}
 
       {showPrereq && (
         <div className="rounded-lg bg-cream-100 border border-cream-300 p-3">
-          <p className="text-sm font-semibold text-navy-900 mb-1.5">{COPY.prereqTitle}</p>
-          <ul className="list-disc ps-5 space-y-1 text-xs text-ink-600">{PREREQS[card.channel].map((t) => <li key={t}>{t}</li>)}</ul>
+          <p className="text-sm font-semibold text-navy-900 mb-1.5">{lang === "en" && yt ? "Before you start" : COPY.prereqTitle}</p>
+          <ul className="list-disc ps-5 space-y-1 text-xs text-ink-600">{(yt ? yt.prereqs : PREREQS[card.channel]).map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
       )}
 
       {canManage ? (
         <div className="flex flex-wrap items-center gap-3 pt-1">
           {act.connect === "whatsapp" && <WhatsappEmbeddedSignup label={renew ? COPY.renewWhatsapp : COPY.connectWhatsapp} onConnected={onWhatsappDone} />}
+          {act.connect === "telegram" && <TelegramForm renew={renew} onDone={onWhatsappDone} />}
           {act.connect === "facebook" && <button type="button" onClick={onFacebook} disabled={busy} className={btnGold}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? COPY.renewFacebook : COPY.connectFacebook}</button>}
+          {act.connect === "youtube" && <YoutubeConnect renew={renew} lang={lang} onError={onYoutubeError} />}
           {act.request === "primary" && <button type="button" onClick={onRequest} className={btnGold}>{COPY.request}</button>}
           {act.request === "link" && <button type="button" onClick={onRequest} className="text-sm text-gold-600 underline underline-offset-4 hover:text-navy-900">{COPY.requestHelp}</button>}
           {act.cancel && <button type="button" onClick={onCancel} className={btnLine}>{COPY.cancelRequest}</button>}
           {act.test && card.channel !== "whatsapp" && <button type="button" onClick={() => void runCheck()} disabled={check === "loading"} className={btnLine}><RefreshCw className="w-4 h-4" aria-hidden />{COPY.testConnection}</button>}
-          {act.disconnect && <button type="button" onClick={onDisconnect} disabled={busy} className="px-4 py-2 text-sm rounded-lg border border-red-500/40 text-danger hover:bg-red-500/10 disabled:opacity-50 flex items-center gap-1.5"><Unplug className="w-4 h-4" aria-hidden />{COPY.disconnect}</button>}
+          {act.disconnect && <button type="button" onClick={onDisconnect} disabled={busy} className="px-4 py-2 text-sm rounded-lg border border-red-500/40 text-danger hover:bg-red-500/10 disabled:opacity-50 flex items-center gap-1.5"><Unplug className="w-4 h-4" aria-hidden />{yt ? yt.disconnect : COPY.disconnect}</button>}
         </div>
       ) : (card.state !== "connected" && <p className="text-xs text-ink-600">{COPY.adminOnly}</p>)}
 
       {check && <p role="status" className={`text-xs flex items-center gap-1.5 ${check === "loading" || check.ok ? "text-success" : "text-danger"}`}>{check === "loading" ? <><Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />جارٍ الفحص…</> : check.text}</p>}
       {act.test && card.channel === "whatsapp" && canManage && <WhatsappTestMessage />}
-      <Link href={`/${locale}/help/connect#${card.channel}`} className="inline-flex items-center gap-1.5 text-xs text-gold-600 hover:text-navy-900"><HelpCircle className="w-3.5 h-3.5" aria-hidden />{COPY.help}</Link>
+      {card.channel !== "telegram" && card.channel !== "youtube" && <Link href={`/${locale}/help/connect#${card.channel}`} className="inline-flex items-center gap-1.5 text-xs text-gold-600 hover:text-navy-900"><HelpCircle className="w-3.5 h-3.5" aria-hidden />{COPY.help}</Link>}
     </section>
   );
 }
@@ -144,6 +178,11 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
     try { const o = await fetchChannelsOverview(); setData(o); onChange?.(o); } catch (e) { setError(channelErrorMessage(e, "ماقدرناش نحمّل حالة القنوات.")); }
   }, [onChange]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {                       // back from Google: /settings?youtube=connected|denied|error_...
+    const code = new URLSearchParams(window.location.search).get("youtube");
+    const o = youtubeOutcome(code, locale === "en" ? "en" : "ar");
+    if (o) { setNotice(o); const u = new URL(window.location.href); u.searchParams.delete("youtube"); window.history.replaceState({}, "", u.toString()); }
+  }, [locale]);
 
   const startConnect = async (channel: ChannelKey) => {
     setBusy(true); setNotice(null);
@@ -167,7 +206,19 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
   const cancel = async (id: string) => {
     try { await cancelConnectionRequest(id); await load(); } catch (e) { setNotice({ ok: false, text: channelErrorMessage(e) }); }
   };
-  const disconnect = async () => {
+  const disconnect = async (channel: ChannelKey) => {
+    if (channel === "youtube") {
+      if (!window.confirm(YOUTUBE_COPY[locale === "en" ? "en" : "ar"].confirmDisconnect)) return;
+      setBusy(true);
+      try { await disconnectYoutube(); setNotice({ ok: true, text: locale === "en" ? "YouTube disconnected." : "تم فصل قناة يوتيوب." }); await load(); } catch (e) { setNotice({ ok: false, text: channelErrorMessage(e) }); } finally { setBusy(false); }
+      return;
+    }
+    if (channel === "telegram") {
+      if (!window.confirm("تفصل بوت تيليجرام؟ الرسائل منه هتتوقف لحد ما تربطه تاني.")) return;
+      setBusy(true);
+      try { await disconnectTelegram(); setNotice({ ok: true, text: "اتفصل البوت." }); await load(); } catch (e) { setNotice({ ok: false, text: channelErrorMessage(e) }); } finally { setBusy(false); }
+      return;
+    }
     if (!window.confirm("تفصل صفحة فيسبوك (ماسنجر وإنستجرام)؟ الرسائل منها هتتوقف لحد ما تربطها تاني.")) return;
     setBusy(true);
     try { await disconnectFacebook(); setNotice({ ok: true, text: "اتفصلت الصفحة." }); await load(); } catch (e) { setNotice({ ok: false, text: channelErrorMessage(e) }); } finally { setBusy(false); }
@@ -179,12 +230,12 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
   return (
     <div className="space-y-4" data-testid="connect-channels">
       {notice && <p role="status" className={`text-sm rounded-lg px-3 py-2 border ${notice.ok ? "text-success bg-emerald-500/10 border-emerald-500/30" : "text-warning bg-amber-500/10 border-amber-500/30"}`}>{notice.text}</p>}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
         {cards.map((card) => (
           <Card key={card.channel} card={card} locale={locale} variant={variant} canManage={data.can_manage} busy={busy}
             onFacebook={() => void startConnect(card.channel)} onRequest={() => setRequestFor(card.channel)}
-            onCancel={() => card.request && void cancel(card.request.request_id)} onDisconnect={() => void disconnect()}
-            onWhatsappDone={(m) => { setNotice({ ok: true, text: m }); void load(); }} />
+            onCancel={() => card.request && void cancel(card.request.request_id)} onDisconnect={() => void disconnect(card.channel)}
+            onWhatsappDone={(m) => { setNotice({ ok: true, text: m }); void load(); }} onYoutubeError={(m) => setNotice({ ok: false, text: m })} />
         ))}
       </div>
       {pages && (

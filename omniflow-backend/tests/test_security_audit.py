@@ -28,6 +28,8 @@ PUBLIC = {
     ("POST", "/api/v1/webhooks/whatsapp"): "X-Hub-Signature-256 HMAC",
     ("POST", "/api/v1/webhooks/payments"): "payment-provider shared secret / signature",
     ("GET", "/api/v1/integrations/facebook/callback"): "browser redirect from Meta; authorised by the one-time `state` we issued",
+    ("POST", "/api/v1/webhooks/telegram/{connection_id}"): "Telegram X-Telegram-Bot-Api-Secret-Token, constant-time compare, checked before parsing",
+    ("GET", "/api/v1/channels/youtube/callback"): "browser redirect from Google; authorised by the signed one-time `state` we issued (HMAC + Redis, single use)",
     ("GET", "/api/v1/stream/dashboard"): "SSE: authenticates inside from `?token=` (EventSource cannot send headers); the tenant_id query is ignored",
     ("POST", "/api/v1/meta/data-deletion"): "Meta signed_request, HMAC-SHA256 verified with the app secret",
     ("GET", "/api/v1/meta/data-deletion/status/{code}"): "public status lookup by an unguessable confirmation code",
@@ -115,7 +117,7 @@ class RouteAuthAudit(unittest.IsolatedAsyncioTestCase):
         bad = []
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://t") as c:
             for (method, path) in sorted(PUBLIC):
-                if path in PROBES or path in ALWAYS_OK or path in {"/api/v1/stream/dashboard", "/api/v1/webhooks/clerk", "/api/v1/public/catalog", "/api/v1/meta/data-deletion/status/{code}", "/api/v1/webhooks/meta/data-deletion/status"}:       # these have dedicated tests below
+                if path in PROBES or path in ALWAYS_OK or path in {"/api/v1/stream/dashboard", "/api/v1/webhooks/clerk", "/api/v1/public/catalog", "/api/v1/meta/data-deletion/status/{code}", "/api/v1/webhooks/meta/data-deletion/status", "/api/v1/channels/youtube/callback", "/api/v1/webhooks/telegram/{connection_id}"}:       # these have dedicated tests (youtube: test_youtube_connect state tests; telegram: test_telegram_channel); they need Redis / the database
                     continue
                 r = await c.request(method, fill(path), json={} if method == "POST" else None)
                 if path in SELF_REFUSING:

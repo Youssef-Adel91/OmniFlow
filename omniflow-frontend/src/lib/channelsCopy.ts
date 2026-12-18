@@ -4,10 +4,69 @@
  * (Phone Number ID, WABA, token…). Plain Arabic only.
  */
 
-export type ChannelKey = "whatsapp" | "instagram" | "messenger";
+export type ChannelKey = "whatsapp" | "instagram" | "messenger" | "telegram" | "youtube";
 export type CardState = "connected" | "not_connected" | "needs_renewal" | "pending";
 
-export const CHANNEL_ORDER: ChannelKey[] = ["whatsapp", "instagram", "messenger"];
+/** The YouTube card, in both languages (plain words: no "API", "token", "OAuth"). It only answers public comments under the office's own videos; it never sends private messages. */
+export const YOUTUBE_COPY = {
+  ar: {
+    label: "يوتيوب",
+    blurb: "المساعد يردّ بأدب على تعليقات الناس تحت فيديوهات قناتك، ويحوّل الجادّين منهم إلى فريقك.",
+    prereqs: [
+      "قناة يوتيوب خاصة بشركتك، وأنت مالكها أو مديرها.",
+      "حساب جوجل المرتبط بالقناة (ستسجّل الدخول به عند الربط).",
+      "المساعد يردّ علنًا تحت التعليق فقط، ولا يذكر أسعارًا، ويطلب من الجادّين مراسلة المكتب.",
+    ],
+    connect: "ربط قناة يوتيوب", renew: "جدّد ربط يوتيوب", disconnect: "فصل القناة",
+    confirmDisconnect: "فصل قناة يوتيوب؟ سيتوقف الرد على التعليقات وسنحذف إذن الوصول المحفوظ.",
+    unavailable: "ربط يوتيوب غير مفعّل بعد. تواصل مع الدعم وسنفعّله لك.",
+    states: {
+      connected: "شغّال: المساعد يتابع تعليقات قناتك ويردّ عليها.",
+      not_connected: "غير مربوطة بعد. اضغط الزر وسجّل الدخول بحساب القناة.",
+      needs_renewal: "انتهت صلاحية الربط أو أُلغي. جدّده ليعود الرد على التعليقات.",
+      pending: "جارٍ الربط…",
+    },
+    outcomes: {
+      connected: "تم ربط قناة يوتيوب.", denied: "لم تكتمل الموافقة. يمكنك المحاولة مرة أخرى.",
+      error_state: "انتهت صلاحية رابط الربط. ابدأ من جديد.", error_channel_taken: "هذه القناة مربوطة بمكتب آخر.",
+      error_no_channel: "حساب جوجل هذا ليس عليه قناة يوتيوب. اختر الحساب الذي يملك قناة المكتب.",
+      other: "تعذّر إكمال الربط. حاول مرة أخرى.",
+    },
+  },
+  en: {
+    label: "YouTube",
+    blurb: "The assistant politely replies to comments under your channel's videos and hands serious enquiries to your team.",
+    prereqs: [
+      "Your company's YouTube channel, and you own or manage it.",
+      "The Google account linked to the channel (you will sign in with it).",
+      "Replies are public under the comment only, never mention prices, and ask serious enquiries to message your office.",
+    ],
+    connect: "Connect YouTube channel", renew: "Renew YouTube connection", disconnect: "Disconnect channel",
+    confirmDisconnect: "Disconnect YouTube? Replies to comments will stop and the saved access will be deleted.",
+    unavailable: "YouTube linking is not switched on yet. Contact support and we will enable it.",
+    states: {
+      connected: "Active: the assistant follows your channel's comments and replies.",
+      not_connected: "Not connected yet. Press the button and sign in with the channel's account.",
+      needs_renewal: "The connection expired or was removed. Renew it so replies to comments resume.",
+      pending: "Connecting…",
+    },
+    outcomes: {
+      connected: "YouTube channel connected.", denied: "Approval was not completed. You can try again.",
+      error_state: "The connection link expired. Please start again.", error_channel_taken: "This channel is connected to another office.",
+      error_no_channel: "This Google account has no YouTube channel. Choose the account that owns your office's channel.",
+      other: "We could not finish connecting. Please try again.",
+    },
+  },
+} as const;
+
+export function youtubeOutcome(code: string | null, lang: "ar" | "en"): { ok: boolean; text: string } | null {
+  if (!code) return null;
+  const o = YOUTUBE_COPY[lang].outcomes as Record<string, string>;
+  return { ok: code === "connected", text: o[code] ?? o.other };
+}
+
+
+export const CHANNEL_ORDER: ChannelKey[] = ["whatsapp", "instagram", "messenger", "telegram", "youtube"];
 
 export const STATE_COPY: Record<CardState, { label: string; tone: "ok" | "warn" | "wait" | "idle"; line: string }> = {
   connected: { label: "متصل", tone: "ok", line: "شغّال وبيستقبل الرسائل." },
@@ -34,12 +93,20 @@ export const PREREQS: Record<ChannelKey, string[]> = {
     "إنت مدير الصفحة، مش مجرد متابع.",
     "رسائل الصفحة مفتوحة (من إعدادات الصفحة).",
   ],
+  telegram: [
+    "بوت تيليجرام خاص بشركتك: أنشئه من حساب BotFather الرسمي (أمر /newbot).",
+    "رمز البوت اللي بيديهولك BotFather (اتعامل معاه ككلمة سر، ماتبعتوش لحد).",
+    "تيليجرام بيشتغل مع المحادثات الخاصة بس، مش المجموعات.",
+  ],
+  youtube: [...YOUTUBE_COPY.ar.prereqs],
 };
 
 export const CHANNEL_INFO: Record<ChannelKey, { label: string; blurb: string }> = {
   whatsapp: { label: "واتساب", blurb: "العملاء يكلموك على رقمك والمساعد يرد عليهم." },
   instagram: { label: "إنستجرام", blurb: "رسائل حسابك على إنستجرام توصل لصندوق الوارد." },
   messenger: { label: "ماسنجر", blurb: "رسائل صفحتك على فيسبوك توصل لصندوق الوارد." },
+  telegram: { label: "تيليجرام", blurb: "العملاء يكلموا بوت شركتك على تيليجرام والمساعد يرد عليهم." },
+  youtube: { label: YOUTUBE_COPY.ar.label, blurb: YOUTUBE_COPY.ar.blurb },
 };
 
 export const COPY = {
@@ -48,6 +115,10 @@ export const COPY = {
   prereqTitle: "قبل ما تبدأ جهّز",
   connectWhatsapp: "ربط واتساب",
   connectFacebook: "ربط بفيسبوك",
+  connectTelegram: "ربط البوت",
+  renewTelegram: "جدّد ربط البوت",
+  telegramField: "رمز البوت (من BotFather)",
+  telegramConnected: "اتربط البوت وبقى بيستقبل الرسائل.",
   renewWhatsapp: "جدّد ربط واتساب",
   renewFacebook: "جدّد الربط بفيسبوك",
   request: "اطلب الربط",
@@ -81,7 +152,7 @@ export interface CardLike {
 }
 
 export interface CardActions {
-  connect: "whatsapp" | "facebook" | null;   // the automatic way, when it is available
+  connect: "whatsapp" | "facebook" | "telegram" | "youtube" | null;   // the automatic way, when it is available
   request: "primary" | "link" | null;         // "اطلب الربط"
   cancel: boolean;
   test: boolean;
@@ -90,9 +161,13 @@ export interface CardActions {
 
 /** Which buttons a card shows. Pure so the four states × availability can be tested without a browser. */
 export function cardActions(card: CardLike, variant: "onboarding" | "settings" = "settings"): CardActions {
+  if (card.channel === "youtube") {            // Google sign-in (no staff request, no test button); it can always be disconnected from settings
+    const can = card.self_service && card.state !== "connected";
+    return { connect: can ? "youtube" : null, request: null, cancel: false, test: false, disconnect: variant === "settings" && card.state !== "pending" && card.state !== "not_connected" };
+  }
   if (card.state === "connected") return { connect: null, request: null, cancel: false, test: true, disconnect: variant === "settings" && card.channel !== "whatsapp" };
   if (card.state === "pending") return { connect: null, request: null, cancel: true, test: false, disconnect: false };
-  const automatic = card.self_service ? (card.channel === "whatsapp" ? "whatsapp" : "facebook") : null;
+  const automatic = card.channel === "telegram" ? "telegram" : card.self_service ? (card.channel === "whatsapp" ? "whatsapp" : "facebook") : null;
   return { connect: automatic, request: automatic ? "link" : "primary", cancel: false, test: false, disconnect: false };
 }
 

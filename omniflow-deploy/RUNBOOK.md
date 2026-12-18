@@ -115,6 +115,9 @@ docker exec prod-postgres psql -U "$POSTGRES_USER" omniflow_restore -c "select c
 **Qdrant / MinIO:** `./restore.sh qdrant <collection> <snapshot-file>` و`./restore.sh minio <backup-bucket>/<timestamp>/<source-bucket> <destination-bucket>`.
 **تدريب:** `tests/restore_drill.sh` يختبر استرجاع Qdrant وMinIO فقط (على مكدّس تطوير فيه الحاويات، مع متغيرات الأسماء في رأس الملف) — **لم يُشغَّل في البيئة التي كُتب فيها هذا الدليل**، وكذلك لم يُجرَّب استرجاع PostgreSQL على الخادم الإنتاجي. افعل ذلك كل ربع سنة.
 
+## 12.5) تحديث روتيني بعد دمج كود جديد
+`./update.sh` (نسخة احتياطية ← `git merge --ff-only` ← `./deploy.sh`؛ يطبع الـ commit قبل وبعد، ويتوقف إن فشل الـ fast-forward). أضف `--seed` فقط عند تغيّر الخطط أو الـ personas. غير مجرَّب على خادم حقيقي بعد.
+
 ## 13) الرجوع إلى إصدار سابق
 ```bash
 ./rollback.sh <git-tag-أو-commit>              # تشغيل تجريبي: يطبع الخطوات فقط

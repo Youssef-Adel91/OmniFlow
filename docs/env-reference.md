@@ -321,3 +321,6 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 | `X_SCOPES` | `dm.read dm.write tweet.read users.read offline.access` | space-separated OAuth scopes (offline.access = refresh token; UNVERIFIED name). |
 | `X_API_BASE` | `https://api.x.com` | X API host. |
 | `X_DM_SEND_COST_HALALAS` | `20` | PLACEHOLDER estimate of what one sent DM costs, in halalas; counted against the office's monthly cap. Set it from the real X bill before enabling. |
+| `FEATURE_SMS_CHANNEL` | `false` | SMS channel switch (Twilio-style provider). OFF by default. PAID per message: each office has its own monthly cap. Read docs/channels.md first. |
+| `SMS_API_BASE` | `https://api.twilio.com` | SMS provider API host. |
+| `SMS_MESSAGE_COST_HALALAS` | `75` | PLACEHOLDER estimate of one SMS in halalas, counted against the office's monthly cap. UNVERIFIED: set it from the real provider bill. The sender ID is NOT an env var: each office enters its own (empty = cannot send). |

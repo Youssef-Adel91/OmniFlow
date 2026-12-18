@@ -25,7 +25,13 @@ def _x():
     return service.outbound_token, send, "x"
 
 
-GENERIC: dict[Channel, Any] = {Channel.TIKTOK: _tiktok, Channel.X: _x}
+def _sms():
+    from src.channel_adapters.sms import service
+
+    return service.outbound_creds, service.send, "sms"
+
+
+GENERIC: dict[Channel, Any] = {Channel.TIKTOK: _tiktok, Channel.X: _x, Channel.SMS: _sms}
 
 
 def is_generic(channel: Channel) -> bool:

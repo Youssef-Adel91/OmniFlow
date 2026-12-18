@@ -298,6 +298,12 @@ class Settings(BaseSettings):
     x_api_base: str = "https://api.x.com"
     x_dm_send_cost_halalas: int = 20
     # (every office starts with a SAR 20 / 2000 halalas monthly cap: the column default of x_connections, editable per office on its card)
+    # SMS (Twilio-style API: X-Twilio-Signature webhooks, Basic-auth sends). OFF by default. PAID per message: the per-office monthly cap (default 2000 halalas) is checked before every send.
+    # The price is a PLACEHOLDER (UNVERIFIED; Saudi SMS is dearer than the USD price lists suggest): set it from the real provider bill. The sender name (sender ID) is NOT set here: each office
+    # enters its own (an empty setting means "cannot send yet"); registering a sender ID with Saudi carriers takes about two weeks and is the owner's task.
+    feature_sms_channel: bool = False
+    sms_api_base: str = "https://api.twilio.com"
+    sms_message_cost_halalas: int = 75
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_graph_api_version: str = "v21.0"

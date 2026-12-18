@@ -299,3 +299,14 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 
 ## Production file
 `omniflow-deploy/.env.prod.example` is the template for the server; every variable introduced in night 2 was added to it with the safe default.
+
+## Remaining variables (generated; all optional unless the Where column says otherwise)
+
+| Variable | Default | Where to get it / what it does |
+|---|---|---|
+| `FEATURE_SALES_CLOSING` | `false` | tuning or provider setting; the default is safe, change only when you know why |
+| `FEATURE_VCARD_REMINDERS` | `false` | tuning or provider setting; the default is safe, change only when you know why |
+| `GOOGLE_OAUTH_CLIENT_ID` | `` | YouTube channel: Google Cloud Console > APIs & Services > Credentials > OAuth client (Web). See docs/youtube-comments-setup.md. Empty = the YouTube card is hidden from offices. |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | `` | same OAuth client as above. SECRET. |
+| `LLM_RATE_LIMIT_FALLBACK_MODEL` | `` | tuning or provider setting; the default is safe, change only when you know why |
+| `QDRANT_COLLECTION_SUFFIX` | `_ml` | tuning or provider setting; the default is safe, change only when you know why |

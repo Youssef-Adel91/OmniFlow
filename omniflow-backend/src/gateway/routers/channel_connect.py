@@ -34,8 +34,11 @@ from src.gateway.routers.support import StaffUser, _staff_emails
 from src.shared.core.config import get_settings
 from src.shared.core.enums import TenantUserRole
 from src.channel_adapters.telegram import service as telegram_service
+from src.channel_adapters import oauth2
+from src.channel_adapters.tiktok import service as tiktok_service
 from src.channel_adapters.youtube import oauth as yt_oauth
 from src.channel_adapters.youtube import service as yt_service
+from src.shared.db import models
 from src.shared.db.models import AuditLog, ChannelConnectionRequest, TelegramConnection, Tenant, YoutubeConnection
 from src.shared.db.session import get_system_session
 from src.shared.security.crypto import encrypt_secret
@@ -48,7 +51,10 @@ router = APIRouter(prefix="/api/v1/channels", tags=["Channels"])
 admin_router = APIRouter(prefix="/api/v1/admin/channel-requests", tags=["Channels (staff)"])
 
 CHANNELS: tuple[str, ...] = ("whatsapp", "instagram", "messenger", "telegram", "youtube")
-CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام", "youtube": "يوتيوب"}
+CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام", "youtube": "يوتيوب", "tiktok": "تيك توك"}
+# Channels behind a feature flag that offices cannot see until the owner switches it on (flag + platform app configured): name -> (service module, connection model name).
+# Each module offers `available()`, `PROVIDER` (OAuth channels), `connect_from_code`, `disconnect`.
+FLAGGED: dict[str, tuple[Any, str]] = {"tiktok": (tiktok_service, "TiktokConnection")}
 _DIGITS = re.compile(r"^\d{5,30}$")
 
 
@@ -100,7 +106,7 @@ def request_dict(r: Any) -> dict[str, Any]:
     }
 
 
-def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[str, Any], telegram: Any = None, youtube: Any = None) -> list[dict[str, Any]]:
+def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[str, Any], telegram: Any = None, youtube: Any = None, flagged: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The four channel cards (`telegram` = the office's TelegramConnection row or None) for one office. `failing` is keyed by channel_health channel (whatsapp / facebook / instagram), `open_requests` by request channel."""
     page_ok = bool(tenant.instagram_page_id and tenant.instagram_page_access_token)
     ig_ok = bool(page_ok and tenant.instagram_account_id)
@@ -135,12 +141,18 @@ def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[st
         # Google OAuth is not set up on this platform: a card whose button can only fail would just generate support tickets, so offices do not see it at all (an office that is
         # ALREADY linked keeps its card so it can still disconnect). The card appears by itself once GOOGLE_OAUTH_CLIENT_ID / _SECRET are set.
         cards = [c for c in cards if c["channel"] != "youtube"]
+    for kind, (svc, _model) in FLAGGED.items():           # TikTok / X / SMS: hidden while the owner's flag is OFF, unless the office already has a link (so it can disconnect)
+        row = (flagged or {}).get(kind)
+        if row is None and not svc.available():
+            continue
+        cards.append({"channel": kind, "label": CHANNEL_LABEL_AR[kind], "state": card_state(connected=row is not None and row.status == "active", linked=row is not None, failing=failing.get(kind, False), pending=False),
+                      "name": ((row.account_name or CHANNEL_LABEL_AR[kind] + " مربوط") if row is not None else None), "self_service": svc.available(), "hint": None, "request": None})
     return cards
 
 
 async def _failing(tenant_id: uuid.UUID) -> dict[str, bool]:
     """channel_health alarms (Redis) of this office, keyed by health channel."""
-    return {ch: bool(await channel_health.get_failure(tenant_id, ch)) for ch in ("whatsapp", "facebook", "instagram", "telegram", "youtube")}
+    return {ch: bool(await channel_health.get_failure(tenant_id, ch)) for ch in ("whatsapp", "facebook", "instagram", "telegram", "youtube", *FLAGGED)}
 
 
 async def _open_requests(session: Any) -> dict[str, Any]:
@@ -159,7 +171,8 @@ async def channels_overview(user: CurrentUser, session: AuthTenantSession) -> di
         raise _err(404, "NOT_FOUND", "المنشأة غير موجودة.")
     tg_row = await session.scalar(select(TelegramConnection).where(TelegramConnection.tenant_id == user.tenant_id))
     yt_row = await session.scalar(select(YoutubeConnection).where(YoutubeConnection.tenant_id == user.tenant_id))
-    cards = build_cards(tenant, failing=await _failing(user.tenant_id), open_requests=await _open_requests(session), telegram=tg_row, youtube=yt_row)
+    flagged = {k: await session.scalar(select(getattr(models, name)).where(getattr(models, name).tenant_id == user.tenant_id)) for k, (_s, name) in FLAGGED.items()}
+    cards = build_cards(tenant, failing=await _failing(user.tenant_id), open_requests=await _open_requests(session), telegram=tg_row, youtube=yt_row, flagged=flagged)
     return {"channels": cards, "any_connected": any(c["state"] == "connected" for c in cards), "can_manage": user.role == TenantUserRole.ADMIN}
 
 
@@ -342,6 +355,66 @@ async def disconnect_youtube(user: CurrentUser, session: AuthTenantSession) -> d
     if removed:
         session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action="channel.youtube_disconnected",
                              entity_type="youtube_connection", entity_id=str(user.tenant_id), details={}))
+    return {"disconnected": removed}
+
+
+# ── TikTok / X (generic OAuth channels behind a feature flag) ───────────────────────────────────────────────
+
+def _flagged_or_404(kind: str):
+    svc = FLAGGED[kind][0]
+    if not svc.available():
+        raise _err(404, "NOT_AVAILABLE", "هذه القناة غير متاحة بعد.")        # the same answer whether the flag is off or the app is not configured
+    return svc
+
+
+@router.post("/{kind}/start", summary="Start linking a flagged OAuth channel (TikTok / X): returns the consent URL (admin)")
+async def flagged_start(kind: Annotated[str, Path(pattern="^(tiktok|x)$")], user: CurrentUser, session: AuthTenantSession, next: Annotated[str | None, Query(max_length=200)] = None) -> dict[str, Any]:
+    _require_office_admin(user)
+    if kind not in FLAGGED:
+        raise _err(404, "NOT_AVAILABLE", "هذه القناة غير متاحة بعد.")
+    svc = _flagged_or_404(kind)
+    try:
+        await quotas.guard_channel(session, user.tenant_id, kind)
+        return {"authorize_url": await oauth2.start(svc.PROVIDER, user.tenant_id, next)}
+    except oauth2.OAuthError as exc:
+        raise _err(503 if exc.code in ("NOT_CONFIGURED", "NO_PUBLIC_URL") else 502 if exc.code == "UNREACHABLE" else 422, exc.code, exc.message) from exc
+
+
+@router.get("/{kind}/callback", summary="The platform redirects here after consent (no login header: the signed one-time state names the office)", include_in_schema=False)
+async def flagged_callback(kind: Annotated[str, Path(pattern="^(tiktok|x)$")], code: str | None = Query(default=None), state: str | None = Query(default=None), error: str | None = Query(default=None)):
+    from fastapi.responses import RedirectResponse
+
+    from src.shared.db.session import get_tenant_session
+
+    if kind not in FLAGGED:
+        raise _err(404, "NOT_AVAILABLE", "هذه القناة غير متاحة بعد.")
+    svc = FLAGGED[kind][0]
+    base = (get_settings().public_base_url or "").rstrip("/")
+    ctx = await oauth2.consume_state(svc.PROVIDER, state)
+    back = lambda outcome: RedirectResponse(f"{base}{ctx[1] if ctx else oauth2.DEFAULT_RETURN}?{kind}={outcome}", status_code=303)        # noqa: E731
+    if ctx is None or not svc.available():
+        return back("error_state")
+    tenant_id, _next, verifier = ctx
+    if error or not code:
+        return back("denied")
+    try:
+        async with get_tenant_session(tenant_id) as session:
+            row = await svc.connect_from_code(session, tenant_id, code, verifier)
+            session.add(AuditLog(tenant_id=tenant_id, actor_user_id=None, action=f"channel.{kind}_connected", entity_type=f"{kind}_connection", entity_id=str(row.connection_id), details={}))
+    except oauth2.OAuthError as exc:
+        logger.info("oauth_connect_failed", channel=kind, code=exc.code)
+        return back("error_" + exc.code.lower())
+    return back("connected")
+
+
+@router.delete("/{kind}", summary="Disconnect a flagged OAuth channel and delete its stored credentials (admin)")
+async def flagged_disconnect(kind: Annotated[str, Path(pattern="^(tiktok|x)$")], user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    if kind not in FLAGGED:
+        raise _err(404, "NOT_AVAILABLE", "هذه القناة غير متاحة بعد.")
+    removed = await FLAGGED[kind][0].disconnect(session, user.tenant_id)
+    if removed:
+        session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action=f"channel.{kind}_disconnected", entity_type=f"{kind}_connection", entity_id=str(user.tenant_id), details={}))
     return {"disconnected": removed}
 
 

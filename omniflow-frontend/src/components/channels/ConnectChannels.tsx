@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/channels";
 import { startFacebookConnect, selectFacebookPage, type FacebookPageOption } from "@/lib/api/facebookOauth";
 import { checkChannel, disconnectFacebook } from "@/lib/api/settings";
+import ExtraChannelCards from "@/components/channels/ExtraChannelCards";
 import { CHANNEL_INFO, CHANNEL_ORDER, COPY, PREREQS, STATE_COPY, YOUTUBE_COPY, cardActions, facebookOutcome, youtubeOutcome } from "@/lib/channelsCopy";
 import { WhatsappEmbeddedSignup } from "@/components/settings/WhatsappEmbeddedSignup";
 import WhatsappTestMessage from "@/components/settings/WhatsappTestMessage";
@@ -238,6 +239,7 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
             onWhatsappDone={(m) => { setNotice({ ok: true, text: m }); void load(); }} onYoutubeError={(m) => setNotice({ ok: false, text: m })} />
         ))}
       </div>
+      <ExtraChannelCards cards={data.channels} locale={locale} canManage={data.can_manage} onChanged={() => void load()} onNotice={setNotice} />
       {pages && (
         <div role="dialog" aria-label="اختيار الصفحة" className="rounded-lg border border-cream-300 p-4 space-y-2">
           <p className="text-sm text-navy-900">عندك أكتر من صفحة. اختار الصفحة اللي عايز تربطها:</p>

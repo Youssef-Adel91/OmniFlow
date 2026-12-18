@@ -16,12 +16,13 @@ from typing import Literal
 from src.channel_adapters.base import ChannelAdapter
 from src.channel_adapters.comments import CommentCaps
 from src.channel_adapters.telegram.adapter import TelegramAdapter
+from src.channel_adapters.tiktok.adapter import TikTokAdapter
 from src.channel_adapters.youtube.adapter import YOUTUBE_COMMENTS, YouTubeAdapter
 from src.shared.core.enums import Channel
 
 Capability = Literal["text", "media", "buttons", "comments"]
-ConnectFlow = Literal["embedded_signup", "facebook_oauth", "bot_token", "google_oauth", "assisted_only"]
-HEALTH_KEYS = ("whatsapp", "facebook", "instagram", "telegram", "youtube")        # keys of shared/services/channel_health.CHANNELS
+ConnectFlow = Literal["embedded_signup", "facebook_oauth", "bot_token", "google_oauth", "oauth", "api_key", "assisted_only"]
+HEALTH_KEYS = ("whatsapp", "facebook", "instagram", "telegram", "youtube", "tiktok", "x", "sms")        # keys of shared/services/channel_health.CHANNELS
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,8 @@ _ALL: tuple[ChannelSpec, ...] = (
     ChannelSpec(Channel.YOUTUBE, "يوتيوب", None, "google_oauth", "youtube", frozenset({"text", "comments"}), YouTubeAdapter,
                 "comments only, POLLED every 5 min (no webhook, no DMs); shared Google quota, see channel_adapters/youtube/service.py. Mock-tested, never run against real YouTube",
                 YOUTUBE_COMMENTS),
+    ChannelSpec(Channel.TIKTOK, "تيك توك", "/webhooks/tiktok", "oauth", "tiktok", frozenset({"text"}), TikTokAdapter,
+                "Business Messaging (beta): DMs only after the user wrote first. API details UNVERIFIED, flag FEATURE_TIKTOK_CHANNEL off by default; comments not built (see docs/comments-feasibility.md)"),
 )
 
 REGISTRY: dict[Channel, ChannelSpec] = {s.channel: s for s in _ALL}

@@ -310,3 +310,8 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 | `GOOGLE_OAUTH_CLIENT_SECRET` | `` | same OAuth client as above. SECRET. |
 | `LLM_RATE_LIMIT_FALLBACK_MODEL` | `` | tuning or provider setting; the default is safe, change only when you know why |
 | `QDRANT_COLLECTION_SUFFIX` | `_ml` | tuning or provider setting; the default is safe, change only when you know why |
+| `FEATURE_TIKTOK_CHANNEL` | `false` | TikTok channel switch. OFF by default; the card stays hidden until it is on AND the keys below are set. |
+| `TIKTOK_CLIENT_KEY` | `` | TikTok developer-app client key (public). |
+| `TIKTOK_CLIENT_SECRET` | `` | TikTok developer-app client secret. SECRET. |
+| `TIKTOK_SCOPES` | `user.info.basic` | comma-separated OAuth scopes; the messaging scope name is UNVERIFIED - confirm in TikTok's console. |
+| `TIKTOK_API_BASE` | `https://business-api.tiktok.com` | TikTok API host; endpoint paths are UNVERIFIED. |

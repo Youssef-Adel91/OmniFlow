@@ -283,6 +283,12 @@ class Settings(BaseSettings):
     # YouTube comments (Google OAuth 2.0 web-server flow). Empty = "not configured": the connect endpoint answers a clear error. Never put real values in code.
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
+    # TikTok Business Messaging (OFF until the owner has TikTok's approval; the API is beta and its details are UNVERIFIED: docs/channels.md). Empty client key/secret = not configured.
+    feature_tiktok_channel: bool = False
+    tiktok_client_key: str = ""
+    tiktok_client_secret: str = ""
+    tiktok_scopes: str = "user.info.basic"        # add the messaging scope TikTok grants after approval (comma separated)
+    tiktok_api_base: str = "https://business-api.tiktok.com"      # UNVERIFIED host of the Business Messaging API
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_graph_api_version: str = "v21.0"

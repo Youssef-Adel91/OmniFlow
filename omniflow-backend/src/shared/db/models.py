@@ -2188,6 +2188,22 @@ class YoutubeConnection(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+class TiktokConnection(Base):
+    """The office's TikTok business account (migration 0044). Tokens are Fernet-encrypted, never logged, never returned. status: active | needs_renewal. Tenant RLS; the webhook and the dispatcher read it with a system session."""
+    __tablename__ = "tiktok_connections"
+
+    connection_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False, unique=True)
+    account_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)          # TikTok open_id
+    account_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    refresh_token_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    access_token_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    access_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Consultation pack (migration 0041) — tenant RLS
 # ══════════════════════════════════════════════════════════════════════════════

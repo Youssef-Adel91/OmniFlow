@@ -28,7 +28,7 @@ export interface ChannelCard {
 }
 /** TikTok / X / SMS cards: present only when the owner switched the channel on (or the office already has it linked). */
 export interface CostCap { cap_halalas: number; spent_halalas: number; reached: boolean }
-export type ExtraCard = Omit<ChannelCard, "channel"> & { channel: "tiktok" | "x" | "sms"; cost_cap?: CostCap };
+export type ExtraCard = Omit<ChannelCard, "channel"> & { channel: "tiktok" | "x" | "sms"; cost_cap?: CostCap; sender_id?: string; webhook_url?: string };
 export interface ChannelsOverview { channels: (ChannelCard | ExtraCard)[]; any_connected: boolean; can_manage: boolean }
 
 export interface NewConnectionRequest { channel: ChannelKey; contact_phone: string; display_name: string; preferred_time: string; notes?: string }
@@ -102,6 +102,14 @@ export async function startExtraConnect(kind: "tiktok" | "x", next?: string): Pr
 }
 export async function disconnectExtra(kind: "tiktok" | "x" | "sms"): Promise<{ disconnected: boolean }> {
   const { data } = await apiClient.delete<{ disconnected: boolean }>(`/channels/${kind}`);
+  return data;
+}
+export async function connectSms(body: { account_sid: string; auth_token: string; sender_id?: string }): Promise<{ connected: boolean; webhook_url: string; sender_id: string }> {
+  const { data } = await apiClient.post<{ connected: boolean; webhook_url: string; sender_id: string }>("/channels/sms/connect", body);
+  return data;
+}
+export async function setSmsSender(sender_id: string): Promise<{ sender_id: string }> {
+  const { data } = await apiClient.put<{ sender_id: string }>("/channels/sms/sender", { sender_id });
   return data;
 }
 export async function setCostCap(kind: "x" | "sms", capHalalas: number): Promise<CostCap> {

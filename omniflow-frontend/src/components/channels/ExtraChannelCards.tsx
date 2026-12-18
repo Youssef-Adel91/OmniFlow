@@ -3,7 +3,7 @@
 /** Cards for TikTok / X / SMS. They exist in the API answer only when the owner switched the channel on (or the office already has it linked), so this renders nothing otherwise. */
 import { Link2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { channelErrorMessage, disconnectExtra, setCostCap, startExtraConnect, type ChannelCard, type CostCap, type ExtraCard } from "@/lib/api/channels";
+import { channelErrorMessage, connectSms, disconnectExtra, setSmsSender, setCostCap, startExtraConnect, type ChannelCard, type CostCap, type ExtraCard } from "@/lib/api/channels";
 import { EXTRA_COPY, EXTRA_KEYS, EXTRA_UI, extraOutcome, isExtra, type ExtraKey } from "@/lib/extraChannelsCopy";
 
 const btnGold = "px-4 py-2 text-sm rounded-lg bg-gold-500 text-navy-900 font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5";
@@ -29,6 +29,50 @@ function CostCapRow({ kind, cap, lang, onChanged, onNotice }: { kind: "x" | "sms
           <input type="number" min={0} max={50000} step="1" inputMode="decimal" value={sar} onChange={(e) => setSar(e.target.value)} className="w-32 rounded-lg border border-cream-300 px-3 py-2 text-sm text-navy-900" />
         </label>
         <button type="button" onClick={() => void save()} disabled={!valid || saving} className={btnLine}>{ui.capSave}</button>
+      </div>
+    </div>
+  );
+}
+
+const inp = "rounded-lg border border-cream-300 px-3 py-2 text-sm text-navy-900";
+
+/** SMS has no OAuth: the office pastes the provider's account number + secret (sent once, never shown again). */
+function SmsForm({ lang, onChanged, onNotice }: { lang: "ar" | "en"; onChanged: () => void; onNotice: (n: { ok: boolean; text: string }) => void }) {
+  const ui = EXTRA_UI[lang];
+  const [f, setF] = useState({ sid: "", secret: "", sender: "" });
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    setSaving(true);
+    try { await connectSms({ account_sid: f.sid.trim(), auth_token: f.secret.trim(), sender_id: f.sender.trim() || undefined }); setF({ sid: "", secret: "", sender: "" }); onNotice({ ok: true, text: EXTRA_COPY.sms[lang].outcomes.connected }); onChanged(); }
+    catch (e) { onNotice({ ok: false, text: channelErrorMessage(e, EXTRA_COPY.sms[lang].outcomes.other) }); } finally { setSaving(false); }
+  };
+  return (
+    <form className="grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void submit(); }} autoComplete="off">
+      <label className="flex flex-col gap-1 text-xs text-ink-600">{ui.sid}<input className={inp} value={f.sid} onChange={(e) => setF({ ...f, sid: e.target.value })} dir="ltr" required /></label>
+      <label className="flex flex-col gap-1 text-xs text-ink-600">{ui.secret}<input className={inp} type="password" value={f.secret} onChange={(e) => setF({ ...f, secret: e.target.value })} dir="ltr" autoComplete="new-password" required /></label>
+      <label className="flex flex-col gap-1 text-xs text-ink-600 sm:col-span-2">{ui.sender}<input className={inp} value={f.sender} maxLength={32} onChange={(e) => setF({ ...f, sender: e.target.value })} dir="ltr" /></label>
+      <button type="submit" disabled={saving || !f.sid.trim() || f.secret.trim().length < 8} className={btnGold + " sm:col-span-2 justify-center"}>{saving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{ui.save}</button>
+    </form>
+  );
+}
+
+/** After connecting: the webhook address to paste at the provider, and the office's own sender name (EMPTY = nothing is sent yet). */
+function SmsSettings({ card, lang, onChanged, onNotice }: { card: ExtraCard; lang: "ar" | "en"; onChanged: () => void; onNotice: (n: { ok: boolean; text: string }) => void }) {
+  const ui = EXTRA_UI[lang];
+  const [sender, setSender] = useState(card.sender_id ?? "");
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try { await setSmsSender(sender.trim()); onNotice({ ok: true, text: lang === "ar" ? "تم حفظ اسم المرسل." : "Sender name saved." }); onChanged(); }
+    catch (e) { onNotice({ ok: false, text: channelErrorMessage(e) }); } finally { setSaving(false); }
+  };
+  return (
+    <div className="space-y-2 text-sm">
+      {card.webhook_url && <div><p className="text-xs text-ink-600">{ui.webhook}</p><code dir="ltr" className="block break-all rounded bg-cream-200 px-2 py-1 text-xs">{card.webhook_url}</code></div>}
+      {!card.sender_id && <p role="status" className="text-warning-dark font-semibold">{ui.senderEmpty}</p>}
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-1 text-xs text-ink-600">{ui.sender}<input className={inp} value={sender} maxLength={32} onChange={(e) => setSender(e.target.value)} dir="ltr" /></label>
+        <button type="button" onClick={() => void save()} disabled={saving} className={btnLine}>{ui.senderSave}</button>
       </div>
     </div>
   );
@@ -75,6 +119,8 @@ export default function ExtraChannelCards({ cards, locale, canManage, onChanged,
             {card.state !== "connected" && (
               <div className="text-sm text-ink-600"><p className="font-semibold text-navy-900">{ui.prereqTitle}</p><ul className="list-disc ps-5">{t.prereqs.map((p) => <li key={p}>{p}</li>)}</ul></div>
             )}
+            {canManage && kind === "sms" && card.state === "connected" && <SmsSettings card={card as ExtraCard} lang={lang} onChanged={onChanged} onNotice={onNotice} />}
+            {canManage && kind === "sms" && card.state !== "connected" && <SmsForm lang={lang} onChanged={onChanged} onNotice={onNotice} />}
             {canManage && card.state !== "not_connected" && (card as ExtraCard).cost_cap && (kind === "x" || kind === "sms") && <CostCapRow kind={kind} cap={(card as ExtraCard).cost_cap!} lang={lang} onChanged={onChanged} onNotice={onNotice} />}
             {canManage ? (
               <div className="flex flex-wrap gap-2">

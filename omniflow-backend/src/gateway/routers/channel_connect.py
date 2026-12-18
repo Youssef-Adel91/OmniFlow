@@ -36,6 +36,7 @@ from src.shared.core.enums import TenantUserRole
 from src.channel_adapters.telegram import service as telegram_service
 from src.channel_adapters import cost_cap, oauth2
 from src.channel_adapters.tiktok import service as tiktok_service
+from src.channel_adapters.sms import service as sms_service
 from src.channel_adapters.x import service as x_service
 from src.channel_adapters.youtube import oauth as yt_oauth
 from src.channel_adapters.youtube import service as yt_service
@@ -52,10 +53,10 @@ router = APIRouter(prefix="/api/v1/channels", tags=["Channels"])
 admin_router = APIRouter(prefix="/api/v1/admin/channel-requests", tags=["Channels (staff)"])
 
 CHANNELS: tuple[str, ...] = ("whatsapp", "instagram", "messenger", "telegram", "youtube")
-CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام", "youtube": "يوتيوب", "tiktok": "تيك توك", "x": "X"}
+CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام", "youtube": "يوتيوب", "tiktok": "تيك توك", "x": "X", "sms": "الرسائل القصيرة"}
 # Channels behind a feature flag that offices cannot see until the owner switches it on (flag + platform app configured): name -> (service module, connection model name).
 # Each module offers `available()`, `PROVIDER` (OAuth channels), `connect_from_code`, `disconnect`.
-FLAGGED: dict[str, tuple[Any, str]] = {"tiktok": (tiktok_service, "TiktokConnection"), "x": (x_service, "XConnection")}
+FLAGGED: dict[str, tuple[Any, str]] = {"tiktok": (tiktok_service, "TiktokConnection"), "x": (x_service, "XConnection"), "sms": (sms_service, "SmsConnection")}
 _DIGITS = re.compile(r"^\d{5,30}$")
 
 
@@ -154,7 +155,8 @@ def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[st
             continue
         cards.append({"channel": kind, "label": CHANNEL_LABEL_AR[kind], "state": card_state(connected=row is not None and row.status == "active", linked=row is not None, failing=failing.get(kind, False), pending=False),
                       "name": ((row.account_name or CHANNEL_LABEL_AR[kind] + " مربوط") if row is not None else None), "self_service": svc.available(), "hint": None, "request": None,
-                      **({"cost_cap": cost_cap_dict(row)} if row is not None and hasattr(row, "monthly_cap_halalas") else {})})
+                      **({"cost_cap": cost_cap_dict(row)} if row is not None and hasattr(row, "monthly_cap_halalas") else {}),
+                      **({"sender_id": row.sender_id, "webhook_url": sms_service.webhook_url(row.connection_id)} if row is not None and kind == "sms" else {})})
     return cards
 
 
@@ -415,6 +417,43 @@ async def flagged_callback(kind: Annotated[str, Path(pattern="^(tiktok|x)$")], c
     return back("connected")
 
 
+class SmsConnectBody(BaseModel):
+    account_sid: str = Field(..., min_length=10, max_length=64)
+    auth_token: str = Field(..., min_length=8, max_length=128)
+    sender_id: Optional[str] = Field(default=None, max_length=32)
+
+
+class SmsSenderBody(BaseModel):
+    sender_id: str = Field(default="", max_length=32)
+
+
+def _sms_http_error(exc: sms_service.SmsConnectError) -> HTTPException:
+    return _err(502 if exc.code == "UNREACHABLE" else 404 if exc.code == "NOT_CONNECTED" else 422, exc.code, exc.message)
+
+
+@router.post("/sms/connect", summary="Connect the office's SMS provider account: account sid + auth token, checked with the provider (admin)")
+async def connect_sms(body: SmsConnectBody, user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    _flagged_or_404("sms")
+    try:
+        await quotas.guard_channel(session, user.tenant_id, "sms")
+        row = await sms_service.connect(session, user.tenant_id, body.account_sid, body.auth_token, body.sender_id)
+    except sms_service.SmsConnectError as exc:
+        raise _sms_http_error(exc) from exc
+    session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action="channel.sms_connected", entity_type="sms_connection", entity_id=str(row.connection_id), details={}))
+    return {"connected": True, "webhook_url": sms_service.webhook_url(row.connection_id), "sender_id": row.sender_id}
+
+
+@router.put("/sms/sender", summary="Set or clear the office's SMS sender ID (admin). Empty = cannot send yet")
+async def set_sms_sender(body: SmsSenderBody, user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    try:
+        sender = await sms_service.set_sender(session, user.tenant_id, body.sender_id)
+    except sms_service.SmsConnectError as exc:
+        raise _sms_http_error(exc) from exc
+    return {"sender_id": sender}
+
+
 class CapBody(BaseModel):
     cap_halalas: int = Field(..., ge=0, le=5_000_000)
 
@@ -433,7 +472,7 @@ async def set_cost_cap(kind: Annotated[str, Path(pattern="^(x|sms)$")], body: Ca
 
 
 @router.delete("/{kind}", summary="Disconnect a flagged OAuth channel and delete its stored credentials (admin)")
-async def flagged_disconnect(kind: Annotated[str, Path(pattern="^(tiktok|x)$")], user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+async def flagged_disconnect(kind: Annotated[str, Path(pattern="^(tiktok|x|sms)$")], user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
     _require_office_admin(user)
     if kind not in FLAGGED:
         raise _err(404, "NOT_AVAILABLE", "هذه القناة غير متاحة بعد.")

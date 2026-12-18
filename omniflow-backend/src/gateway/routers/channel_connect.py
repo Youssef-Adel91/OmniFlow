@@ -34,7 +34,9 @@ from src.gateway.routers.support import StaffUser, _staff_emails
 from src.shared.core.config import get_settings
 from src.shared.core.enums import TenantUserRole
 from src.channel_adapters.telegram import service as telegram_service
-from src.shared.db.models import AuditLog, ChannelConnectionRequest, TelegramConnection, Tenant
+from src.channel_adapters.youtube import oauth as yt_oauth
+from src.channel_adapters.youtube import service as yt_service
+from src.shared.db.models import AuditLog, ChannelConnectionRequest, TelegramConnection, Tenant, YoutubeConnection
 from src.shared.db.session import get_system_session
 from src.shared.security.crypto import encrypt_secret
 from src.shared.services import channel_health, email_sender, meta_whatsapp_check, notifications, whatsapp_credentials
@@ -45,8 +47,8 @@ logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/api/v1/channels", tags=["Channels"])
 admin_router = APIRouter(prefix="/api/v1/admin/channel-requests", tags=["Channels (staff)"])
 
-CHANNELS: tuple[str, ...] = ("whatsapp", "instagram", "messenger", "telegram")
-CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام"}
+CHANNELS: tuple[str, ...] = ("whatsapp", "instagram", "messenger", "telegram", "youtube")
+CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "instagram": "إنستجرام", "messenger": "ماسنجر", "telegram": "تيليجرام", "youtube": "يوتيوب"}
 _DIGITS = re.compile(r"^\d{5,30}$")
 
 
@@ -98,7 +100,7 @@ def request_dict(r: Any) -> dict[str, Any]:
     }
 
 
-def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[str, Any], telegram: Any = None) -> list[dict[str, Any]]:
+def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[str, Any], telegram: Any = None, youtube: Any = None) -> list[dict[str, Any]]:
     """The four channel cards (`telegram` = the office's TelegramConnection row or None) for one office. `failing` is keyed by channel_health channel (whatsapp / facebook / instagram), `open_requests` by request channel."""
     page_ok = bool(tenant.instagram_page_id and tenant.instagram_page_access_token)
     ig_ok = bool(page_ok and tenant.instagram_account_id)
@@ -125,12 +127,15 @@ def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[st
              name=tenant.facebook_page_name or "صفحة فيسبوك مربوطة", self_service=fb_self),
         card("telegram", connected=telegram is not None, linked=telegram is not None, failing_flag=failing.get("telegram", False),
              name=(f"@{telegram.bot_username}" if telegram is not None and telegram.bot_username else "بوت تيليجرام مربوط"), self_service=False),
+        card("youtube", connected=youtube is not None and youtube.status == "active", linked=youtube is not None, failing_flag=failing.get("youtube", False),
+             name=(youtube.channel_title or "قناة يوتيوب مربوطة") if youtube is not None else None, self_service=yt_oauth.configured(),
+             hint=None if yt_oauth.configured() else "ربط يوتيوب غير مفعّل بعد على المنصة، تواصل مع الدعم."),
     ]
 
 
 async def _failing(tenant_id: uuid.UUID) -> dict[str, bool]:
     """channel_health alarms (Redis) of this office, keyed by health channel."""
-    return {ch: bool(await channel_health.get_failure(tenant_id, ch)) for ch in ("whatsapp", "facebook", "instagram", "telegram")}
+    return {ch: bool(await channel_health.get_failure(tenant_id, ch)) for ch in ("whatsapp", "facebook", "instagram", "telegram", "youtube")}
 
 
 async def _open_requests(session: Any) -> dict[str, Any]:
@@ -148,7 +153,8 @@ async def channels_overview(user: CurrentUser, session: AuthTenantSession) -> di
     if tenant is None:
         raise _err(404, "NOT_FOUND", "المنشأة غير موجودة.")
     tg_row = await session.scalar(select(TelegramConnection).where(TelegramConnection.tenant_id == user.tenant_id))
-    cards = build_cards(tenant, failing=await _failing(user.tenant_id), open_requests=await _open_requests(session), telegram=tg_row)
+    yt_row = await session.scalar(select(YoutubeConnection).where(YoutubeConnection.tenant_id == user.tenant_id))
+    cards = build_cards(tenant, failing=await _failing(user.tenant_id), open_requests=await _open_requests(session), telegram=tg_row, youtube=yt_row)
     return {"channels": cards, "any_connected": any(c["state"] == "connected" for c in cards), "can_manage": user.role == TenantUserRole.ADMIN}
 
 
@@ -278,6 +284,57 @@ async def disconnect_telegram(user: CurrentUser, session: AuthTenantSession) -> 
         session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action="channel.telegram_disconnected",
                              entity_type="telegram_connection", entity_id=str(user.tenant_id), details={}))
         await channel_health.clear(user.tenant_id, "telegram")
+    return {"disconnected": removed}
+
+
+# ── YouTube (Google OAuth, the office connects its own channel) ───────────────────────────────────────────
+
+def _yt_http_error(exc: yt_oauth.YouTubeOAuthError) -> HTTPException:
+    return _err(503 if exc.code in ("NOT_CONFIGURED", "NO_PUBLIC_URL") else 409 if exc.code == "CHANNEL_TAKEN" else 502 if exc.code == "UNREACHABLE" else 422, exc.code, exc.message)
+
+
+@router.post("/youtube/start", summary="Start linking the office's YouTube channel: returns the Google consent URL (admin)")
+async def youtube_start(user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    try:
+        yt_oauth.require_configured()
+        await quotas.guard_channel(session, user.tenant_id, "youtube")
+        return {"authorize_url": yt_oauth.authorize_url(await yt_oauth.new_state(user.tenant_id))}
+    except yt_oauth.YouTubeOAuthError as exc:
+        raise _yt_http_error(exc) from exc
+
+
+@router.get("/youtube/callback", summary="Google redirects here after consent (no login header: the signed one-time state names the office)", include_in_schema=False)
+async def youtube_callback(code: str | None = Query(default=None), state: str | None = Query(default=None), error: str | None = Query(default=None)):
+    from fastapi.responses import RedirectResponse
+
+    from src.shared.db.session import get_tenant_session
+
+    base = (get_settings().public_base_url or "").rstrip("/")
+    back = lambda outcome: RedirectResponse(f"{base}/ar/settings?youtube={outcome}", status_code=303)        # noqa: E731
+    tenant_id = await yt_oauth.consume_state(state)
+    if tenant_id is None:
+        return back("error_state")
+    if error or not code:
+        return back("denied")
+    try:
+        async with get_tenant_session(tenant_id) as session:
+            row = await yt_service.connect_from_code(session, tenant_id, code)
+            session.add(AuditLog(tenant_id=tenant_id, actor_user_id=None, action="channel.youtube_connected", entity_type="youtube_connection", entity_id=str(row.connection_id),
+                                 details={"channel_id": row.channel_id}))
+    except yt_oauth.YouTubeOAuthError as exc:
+        logger.info("youtube_connect_failed", code=exc.code)
+        return back("error_" + exc.code.lower())
+    return back("connected")
+
+
+@router.delete("/youtube", summary="Disconnect YouTube: revoke at Google (best effort) and delete the stored credentials (admin)")
+async def disconnect_youtube(user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+    _require_office_admin(user)
+    removed = await yt_service.disconnect(session, user.tenant_id)
+    if removed:
+        session.add(AuditLog(tenant_id=user.tenant_id, actor_user_id=getattr(user, "user_id", None), action="channel.youtube_disconnected",
+                             entity_type="youtube_connection", entity_id=str(user.tenant_id), details={}))
     return {"disconnected": removed}
 
 

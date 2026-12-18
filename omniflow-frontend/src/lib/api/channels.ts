@@ -9,12 +9,13 @@
  *   POST /admin/channel-requests/{id}/connect-telegram
  *   POST /admin/channel-requests/{id}/close
  *   POST /channels/telegram/connect, DELETE /channels/telegram   (office admin, bot token from BotFather)
+ *   POST /channels/youtube/start -> {authorize_url} (Google consent, full-page redirect), DELETE /channels/youtube
  *
  * Imports ONLY the shared client so the tests can load it on its own.
  */
 import { apiClient } from "@/lib/api/client";
 
-export type ChannelKey = "whatsapp" | "instagram" | "messenger" | "telegram";
+export type ChannelKey = "whatsapp" | "instagram" | "messenger" | "telegram" | "youtube";
 export type CardState = "connected" | "not_connected" | "needs_renewal" | "pending";
 export type RequestStatus = "pending" | "completed" | "rejected" | "cancelled";
 
@@ -84,6 +85,14 @@ export async function checkTelegram(): Promise<{ ok: boolean }> {
 }
 export async function disconnectTelegram(): Promise<{ disconnected: boolean }> {
   const { data } = await apiClient.delete<{ disconnected: boolean }>("/channels/telegram");
+  return data;
+}
+export async function startYoutubeConnect(): Promise<{ authorize_url: string }> {
+  const { data } = await apiClient.post<{ authorize_url: string }>("/channels/youtube/start");
+  return data;
+}
+export async function disconnectYoutube(): Promise<{ disconnected: boolean }> {
+  const { data } = await apiClient.delete<{ disconnected: boolean }>("/channels/youtube");
   return data;
 }
 export async function staffCloseRequest(requestId: string, body: { status: "completed" | "rejected"; note?: string }): Promise<ChannelRequest> {

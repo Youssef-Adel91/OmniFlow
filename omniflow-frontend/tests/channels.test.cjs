@@ -165,3 +165,39 @@ test("Telegram client calls the documented endpoints", async () => {
   assert.equal(calls[0][2].bot_token, "abc");
   assert.equal(calls[3][2].bot_token, "xyz");
 });
+
+// ── YouTube ──────────────────────────────────────────────────────────────────
+test("YouTube card: Google sign-in when available, nothing to press when not configured, disconnect also when renewal is needed", () => {
+  assert.equal(copy.cardActions(card("youtube", "not_connected", true)).connect, "youtube");
+  assert.equal(copy.cardActions(card("youtube", "needs_renewal", true)).connect, "youtube");
+  assert.deepEqual(plain(copy.cardActions(card("youtube", "not_connected", false))), { connect: null, request: null, cancel: false, test: false, disconnect: false });
+  assert.equal(copy.cardActions(card("youtube", "connected", true), "settings").disconnect, true);
+  assert.equal(copy.cardActions(card("youtube", "needs_renewal", true), "settings").disconnect, true);
+  assert.equal(copy.cardActions(card("youtube", "connected", true), "onboarding").disconnect, false);
+  assert.ok(copy.CHANNEL_ORDER.includes("youtube"));
+});
+
+test("YouTube copy exists for all four states in Arabic and English, and has no technical word", () => {
+  for (const lang of ["ar", "en"]) {
+    const t = copy.YOUTUBE_COPY[lang];
+    for (const s of ["connected", "not_connected", "needs_renewal", "pending"]) assert.ok(t.states[s].length > 5, `${lang}/${s}`);
+    assert.ok(t.prereqs.length >= 3);
+    const all = JSON.stringify(t);
+    assert.doesNotMatch(all, /\b(API|OAuth|token|refresh|quota|scope|client id)\b/i, lang);
+    assert.doesNotMatch(all, /توكن|كوتا/, lang);
+  }
+  assert.equal(copy.youtubeOutcome(null, "ar"), null);
+  assert.equal(copy.youtubeOutcome("connected", "en").ok, true);
+  assert.equal(copy.youtubeOutcome("error_whatever", "ar").ok, false);
+});
+
+test("YouTube client calls the documented endpoints", async () => {
+  const calls = [];
+  const ch = load("src/lib/api/channels.ts", {
+    post: async (u) => { calls.push(["post", u]); return { data: { authorize_url: "https://accounts.google.com/x" } }; },
+    delete: async (u) => { calls.push(["delete", u]); return { data: { disconnected: true } }; },
+  });
+  assert.equal((await ch.startYoutubeConnect()).authorize_url, "https://accounts.google.com/x");
+  await ch.disconnectYoutube();
+  assert.deepEqual(plain(calls), [["post", "/channels/youtube/start"], ["delete", "/channels/youtube"]]);
+});

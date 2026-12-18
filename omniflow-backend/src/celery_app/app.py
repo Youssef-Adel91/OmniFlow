@@ -130,6 +130,11 @@ app.conf.beat_schedule = {
         "schedule": 86400.0,
         "options": {"expires": 3600},
     },
+    "youtube-comments-poll": {                 # no-op without a connected channel; quota-guarded (youtube/poller.py)
+        "task": "omniflow.youtube_poll",
+        "schedule": 300.0,
+        "options": {"expires": 280},
+    },
     "deliver-webhooks": {                      # outgoing webhooks (Developers v1): signed POSTs with retry/back-off
         "task": "omniflow.deliver_webhooks",
         "schedule": 15.0,

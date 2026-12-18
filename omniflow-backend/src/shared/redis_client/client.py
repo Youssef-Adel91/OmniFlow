@@ -474,6 +474,18 @@ class RedisClientManager:
             logger.warning("redis_incr_by_error", key=key, error=str(exc))
             return None
 
+    async def incr_by(self, key: str, n: int, *, ttl: int) -> int | None:
+        """INCRBY (negative n = give back) on the cache DB, re-arming the TTL. None if Redis is unavailable."""
+        try:
+            pipe = self._cache.pipeline()
+            pipe.incrby(key, n)
+            pipe.expire(key, ttl)
+            value, _ = await pipe.execute()
+            return int(value)
+        except Exception as exc:
+            logger.warning("redis_incrby_error", key=key, error=str(exc))
+            return None
+
     async def set_if_absent(self, key: str, value: str, *, ttl: int) -> bool:
         """SET NX EX on the cache DB; True = we set it (first caller wins). Redis failure = False (caller skips)."""
         try:

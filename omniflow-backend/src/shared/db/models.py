@@ -2170,6 +2170,24 @@ class TelegramConnection(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+class YoutubeConnection(Base):
+    """The office's own YouTube channel (migration 0043). Refresh and access tokens are Fernet-encrypted (encrypt_secret), never logged, never returned by an API.
+    status: active | needs_renewal (Google refused the refresh token: revoked / expired; polling stops until the office reconnects). Tenant RLS; the poller reads it with a system session."""
+    __tablename__ = "youtube_connections"
+
+    connection_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False, unique=True)
+    channel_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    channel_title: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    refresh_token_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    access_token_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    access_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default="active")
+    last_polled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Consultation pack (migration 0041) — tenant RLS
 # ══════════════════════════════════════════════════════════════════════════════

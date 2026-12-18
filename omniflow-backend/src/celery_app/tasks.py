@@ -858,3 +858,19 @@ async def _sales_followups_async() -> dict[str, Any]:
     finally:
         await producer.stop()
         await redis_mgr.stop()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# YouTube comments — poll every 5 minutes (YouTube has no comment webhooks)
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.task(name="omniflow.youtube_poll", bind=True, max_retries=0)
+def youtube_poll(self) -> dict[str, Any]:  # noqa: ANN001
+    """New comments on each connected channel → policy → public reply. No-op without connections. Shares one Google quota across offices (see youtube/service.py)."""
+    return _run(_youtube_poll_async)
+
+
+async def _youtube_poll_async() -> dict[str, Any]:
+    from src.channel_adapters.youtube import service
+
+    return await service.poll_all()

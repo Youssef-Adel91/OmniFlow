@@ -35,7 +35,7 @@ class CommentsDisabled(Exception):
 class YouTubeAdapter:
     name = "youtube"
 
-    def __init__(self, *, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(self, *, client: httpx.AsyncClient | None = None, **_ignored) -> None:      # extra kwargs: the registry builds every adapter the same way
         self._client = client
 
     # no webhook and no DMs: the contract methods exist but are inert (comments arrive through the poller)

@@ -17,6 +17,7 @@ class Channel(StrEnum):
     SNAPCHAT = "snapchat"
     WEB = "web"
     TELEGRAM = "telegram"
+    YOUTUBE = "youtube"          # comments only (polled); no conversations
 
 
 class MessageType(StrEnum):

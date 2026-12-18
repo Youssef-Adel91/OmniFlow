@@ -16,11 +16,12 @@ from typing import Literal
 from src.channel_adapters.base import ChannelAdapter
 from src.channel_adapters.comments import CommentCaps
 from src.channel_adapters.telegram.adapter import TelegramAdapter
+from src.channel_adapters.youtube.adapter import YOUTUBE_COMMENTS, YouTubeAdapter
 from src.shared.core.enums import Channel
 
 Capability = Literal["text", "media", "buttons", "comments"]
-ConnectFlow = Literal["embedded_signup", "facebook_oauth", "bot_token", "assisted_only"]
-HEALTH_KEYS = ("whatsapp", "facebook", "instagram", "telegram")        # keys of shared/services/channel_health.CHANNELS
+ConnectFlow = Literal["embedded_signup", "facebook_oauth", "bot_token", "google_oauth", "assisted_only"]
+HEALTH_KEYS = ("whatsapp", "facebook", "instagram", "telegram", "youtube")        # keys of shared/services/channel_health.CHANNELS
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,9 @@ _ALL: tuple[ChannelSpec, ...] = (
                 "legacy: same router and Page token as Instagram", META_COMMENTS),
     ChannelSpec(Channel.TELEGRAM, "تيليجرام", None, "bot_token", "telegram", frozenset({"text"}), TelegramAdapter,
                 "adapter only on this branch; the webhook route and connect flow are in the Telegram PR (set webhook_prefix='/webhooks/telegram/{connection_id}' there)"),
+    ChannelSpec(Channel.YOUTUBE, "يوتيوب", None, "google_oauth", "youtube", frozenset({"text", "comments"}), YouTubeAdapter,
+                "comments only, POLLED every 5 min (no webhook, no DMs); shared Google quota, see channel_adapters/youtube/service.py. Mock-tested, never run against real YouTube",
+                YOUTUBE_COMMENTS),
 )
 
 REGISTRY: dict[Channel, ChannelSpec] = {s.channel: s for s in _ALL}

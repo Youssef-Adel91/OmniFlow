@@ -1,9 +1,11 @@
 """Poll a channel's newest comment threads and answer new ones in public. Storage is injected (`seen`, `usage`) so the Redis/DB wiring stays out of the logic."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable, Protocol
 
+from src.channel_adapters.base import ChannelSendError
 from src.channel_adapters.comments import CommentHandler
 from src.channel_adapters.youtube.adapter import COST_LIST, COST_WRITE, CommentsDisabled, QuotaExhausted, YouTubeAdapter
 
@@ -14,31 +16,67 @@ def quota_day(now: datetime) -> str:
 
 
 class UsageStore(Protocol):
-    async def used(self, day: str) -> int: ...
-    async def add(self, day: str, units: int) -> None: ...
+    async def used(self, day: str, tenant: str | None = None) -> int: ...
+    async def add(self, day: str, units: int, tenant: str | None = None) -> None: ...
 
 
-class SeenStore(Protocol):
-    async def seen(self, comment_id: str) -> bool: ...
-    async def mark(self, comment_id: str) -> None: ...
+class CommentState(Protocol):
+    """Per-comment memory so nothing is answered twice. All keys expire; Redis in production (`state.py`), a dict in tests."""
+    async def seen(self, cid: str) -> bool: ...
+    async def mark(self, cid: str) -> None: ...                       # handled for good
+    async def claim(self, cid: str) -> bool: ...                      # True = we may post now (first caller wins)
+    async def release(self, cid: str) -> None: ...                    # the post did NOT happen: let a later pass retry
+    async def deferred(self, cid: str) -> bool: ...                   # backing off after a failure
+    async def fail(self, cid: str) -> int: ...                        # attempts so far (arms the backoff)
+    async def pending(self, cid: str) -> dict | None: ...             # the decided reply, kept so a retry does not re-decide
+    async def set_pending(self, cid: str, plan: dict) -> None: ...
+
+
+class OfficeShareExhausted(QuotaExhausted):
+    """This office used its fair share of the shared Google project quota; other offices may still go on."""
 
 
 class QuotaGuard:
-    def __init__(self, usage: UsageStore, daily_limit: int = 10_000, reserve: int = 500, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
-        self.usage, self.limit, self.reserve, self.clock = usage, daily_limit, reserve, clock
+    """One Google Cloud project = one daily quota shared by ALL offices. `usage` keeps a global counter plus one per office; an office may spend at most `share`
+    (the budget split evenly between the connected offices) so a busy channel cannot starve the others. ponytail: check-then-add is not atomic across workers (the
+    poll task is a single beat-driven run); the `reserve` absorbs the race. Unused share of quiet offices is not lent to busy ones."""
+    def __init__(self, usage: UsageStore, daily_limit: int = 10_000, reserve: int = 500, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+                 *, tenant: str | None = None, share: int | None = None) -> None:
+        self.usage, self.limit, self.reserve, self.clock, self.tenant, self.share = usage, daily_limit, reserve, clock, tenant, share
 
     async def spend(self, units: int) -> None:
-        """Raises QuotaExhausted when the call would cut into the reserve (kept for the owner's own use of the same Google project)."""
+        """Raises QuotaExhausted when the call would cut into the reserve (kept for the owner's own use of the same Google project), OfficeShareExhausted for the office's share."""
         day = quota_day(self.clock())
         if await self.usage.used(day) + units > self.limit - self.reserve:
             raise QuotaExhausted()
+        if self.tenant and self.share is not None and await self.usage.used(day, self.tenant) + units > self.share:
+            raise OfficeShareExhausted()
         await self.usage.add(day, units)
+        if self.tenant:
+            await self.usage.add(day, units, self.tenant)
 
 
-async def poll_once(*, adapter: YouTubeAdapter, token: str, channel_id: str, guard: QuotaGuard, seen: SeenStore, handler: CommentHandler,
-                    generate_reply: Callable[[str], Awaitable[str | None]], on_audit=None) -> dict[str, int]:
-    """One pass over the newest page. Own replies and already-handled comments are skipped. Returns counters. QuotaExhausted propagates: the caller stops until tomorrow."""
-    stats = {"seen": 0, "replied": 0, "skipped": 0}
+MAX_ATTEMPTS = 5
+
+
+@dataclass(frozen=True)
+class ReplyPlan:
+    action: str                 # "public_reply" | "hide"
+    text: str = ""
+    lead: bool = False          # a real lead: the office gets a handoff notification after the public reply
+
+
+def _plan_dict(p: ReplyPlan) -> dict:
+    return {"action": p.action, "text": p.text, "lead": p.lead}
+
+
+async def poll_once(*, adapter: YouTubeAdapter, token: str, channel_id: str, guard: QuotaGuard, state: CommentState, handler: CommentHandler,
+                    decide: Callable[[str, str], Awaitable[ReplyPlan | None]], on_done: Callable[[str, str, ReplyPlan], Awaitable[None]] | None = None,
+                    on_audit=None) -> dict[str, int]:
+    """One pass over the newest page. Own comments, already-answered threads and handled comments are skipped. `decide(comment_id, text)` returns the plan or None (skip).
+    A failed reply is retried on later passes with backoff (MAX_ATTEMPTS) and is never posted twice (`claim` before the call, `release` only when nothing was posted).
+    QuotaExhausted / auth errors propagate: the caller stops this office (or everybody) instead of looping."""
+    stats = {"seen": 0, "replied": 0, "skipped": 0, "failed": 0}
     await guard.spend(COST_LIST)
     try:
         page = await adapter.list_threads(token, channel_id)
@@ -47,21 +85,41 @@ async def poll_once(*, adapter: YouTubeAdapter, token: str, channel_id: str, gua
     for item in page.get("items", []):
         top = (item.get("snippet") or {}).get("topLevelComment") or {}
         cid, sn = top.get("id"), top.get("snippet") or {}
-        if not cid or await seen.seen(cid):
+        if not cid or await state.seen(cid) or await state.deferred(cid):
             continue
         stats["seen"] += 1
         author = (sn.get("authorChannelId") or {}).get("value")
         if author == channel_id or (item.get("snippet") or {}).get("totalReplyCount", 0) > 0:
-            await seen.mark(cid)                    # our own comment, or someone already answered: leave it
+            await state.mark(cid)                   # our own comment, or someone already answered: leave it
             stats["skipped"] += 1
             continue
-        reply = await generate_reply(sn.get("textOriginal") or sn.get("textDisplay") or "")
-        if not reply:
-            await seen.mark(cid)
+        text = sn.get("textOriginal") or sn.get("textDisplay") or ""
+        raw = await state.pending(cid)
+        plan = ReplyPlan(**raw) if raw else await decide(cid, text)
+        if plan is None:
+            await state.mark(cid)
             stats["skipped"] += 1
             continue
-        await guard.spend(COST_WRITE)               # before the call: a failed reply still costs quota
-        action, _ = await handler.act(token, cid, "public_reply", reply, on_audit=on_audit)
-        await seen.mark(cid)
-        stats["replied" if action == "public_reply" else "skipped"] += 1
+        if not raw:
+            await state.set_pending(cid, _plan_dict(plan))
+        if not await state.claim(cid):
+            continue                                # another pass owns it, or it was posted already
+        try:
+            await guard.spend(COST_WRITE)           # before the call: a failed reply still costs quota
+            action, _ = await handler.act(token, cid, plan.action, plan.text, on_audit=on_audit)
+        except QuotaExhausted:
+            await state.release(cid)                # nothing was posted; the plan stays pending for tomorrow
+            raise
+        except ChannelSendError as exc:
+            await state.release(cid)
+            if exc.auth:
+                raise
+            stats["failed"] += 1
+            if await state.fail(cid) >= MAX_ATTEMPTS:
+                await state.mark(cid)               # give up quietly: the office sees it in the activity list
+            continue
+        await state.mark(cid)
+        stats["replied" if action in ("public_reply", "hide") else "skipped"] += 1
+        if on_done and action != "ignore":
+            await on_done(cid, text, plan)
     return stats

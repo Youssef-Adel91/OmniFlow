@@ -204,7 +204,7 @@ class DispatcherFailureReasonTests(unittest.TestCase):
         reason = dispatcher._auth_failure_reason(exc)
         self.assertIn("HTTP 401", reason)
         self.assertIn("Graph code 190", reason)
-        self.assertNotIn("EAAB1234567890abcdefghij", reason)
+        self.assertNotIn("EAAB1234567890abcdefghij", reason)  # pragma: allowlist secret (fake test token)
         self.assertLessEqual(len(reason), 500)
 
 

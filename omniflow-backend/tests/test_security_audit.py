@@ -29,6 +29,8 @@ PUBLIC = {
     ("POST", "/api/v1/webhooks/payments"): "payment-provider shared secret / signature",
     ("GET", "/api/v1/integrations/facebook/callback"): "browser redirect from Meta; authorised by the one-time `state` we issued",
     ("POST", "/api/v1/webhooks/telegram/{connection_id}"): "Telegram X-Telegram-Bot-Api-Secret-Token, constant-time compare, checked before parsing",
+    ("POST", "/api/v1/webhooks/tiktok"): "TikTok-Signature HMAC-SHA256 of timestamp.body with the app secret, constant-time, 5 min replay window; 404 while the feature flag is off",
+    ("GET", "/api/v1/channels/{kind}/callback"): "browser redirect from TikTok / X; authorised by the signed one-time `state` we issued (HMAC + Redis, single use); 404-equivalent redirect while the flag is off",
     ("GET", "/api/v1/channels/youtube/callback"): "browser redirect from Google; authorised by the signed one-time `state` we issued (HMAC + Redis, single use)",
     ("GET", "/api/v1/stream/dashboard"): "SSE: authenticates inside from `?token=` (EventSource cannot send headers); the tenant_id query is ignored",
     ("POST", "/api/v1/meta/data-deletion"): "Meta signed_request, HMAC-SHA256 verified with the app secret",
@@ -117,7 +119,7 @@ class RouteAuthAudit(unittest.IsolatedAsyncioTestCase):
         bad = []
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://t") as c:
             for (method, path) in sorted(PUBLIC):
-                if path in PROBES or path in ALWAYS_OK or path in {"/api/v1/stream/dashboard", "/api/v1/webhooks/clerk", "/api/v1/public/catalog", "/api/v1/meta/data-deletion/status/{code}", "/api/v1/webhooks/meta/data-deletion/status", "/api/v1/channels/youtube/callback", "/api/v1/webhooks/telegram/{connection_id}"}:       # these have dedicated tests (youtube: test_youtube_connect state tests; telegram: test_telegram_channel); they need Redis / the database
+                if path in PROBES or path in ALWAYS_OK or path in {"/api/v1/stream/dashboard", "/api/v1/webhooks/clerk", "/api/v1/public/catalog", "/api/v1/meta/data-deletion/status/{code}", "/api/v1/webhooks/meta/data-deletion/status", "/api/v1/channels/youtube/callback", "/api/v1/webhooks/telegram/{connection_id}", "/api/v1/webhooks/tiktok", "/api/v1/channels/{kind}/callback"}:       # these have dedicated tests (youtube: test_youtube_connect state tests; telegram: test_telegram_channel); they need Redis / the database
                     continue
                 r = await c.request(method, fill(path), json={} if method == "POST" else None)
                 if path in SELF_REFUSING:

@@ -21,16 +21,16 @@ from src.shared.redis_client import redis_mgr
 
 logger = structlog.get_logger(__name__)
 
-CHANNELS = ("whatsapp", "facebook", "instagram", "telegram", "youtube")
+CHANNELS = ("whatsapp", "facebook", "instagram", "telegram", "youtube", "tiktok", "x", "sms")
 FAILED_TTL_S = 30 * 24 * 3600
 NOTIFY_TTL_S = 24 * 3600
-CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "facebook": "فيسبوك ماسنجر", "instagram": "إنستجرام", "telegram": "تيليجرام", "youtube": "يوتيوب"}
+CHANNEL_LABEL_AR = {"whatsapp": "واتساب", "facebook": "فيسبوك ماسنجر", "instagram": "إنستجرام", "telegram": "تيليجرام", "youtube": "يوتيوب", "tiktok": "تيك توك", "x": "منصة X", "sms": "الرسائل القصيرة"}
 
 
 def health_channel(channel: object) -> str:
     """Channel value of a conversation/message -> the key used for health alarms (Messenger and Facebook comments share the Facebook Page token)."""
     value = str(getattr(channel, "value", channel))
-    return {"whatsapp": "whatsapp", "instagram": "instagram", "messenger": "facebook", "telegram": "telegram", "youtube": "youtube"}.get(value, "facebook")
+    return {"whatsapp": "whatsapp", "instagram": "instagram", "messenger": "facebook", "telegram": "telegram", "youtube": "youtube", "tiktok": "tiktok", "x": "x", "sms": "sms"}.get(value, "facebook")
 
 
 def _key(tenant_id: uuid.UUID | str, channel: str) -> str:

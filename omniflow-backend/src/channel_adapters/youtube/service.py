@@ -22,6 +22,7 @@ from src.channel_adapters.base import ChannelSendError
 from src.channel_adapters.comments import CommentHandler
 from src.channel_adapters.instagram import comment_actions, comment_moderation, comment_policy
 from src.channel_adapters.youtube import oauth
+from src.shared.observability import app_metrics
 from src.channel_adapters.youtube.adapter import YOUTUBE_COMMENTS, QuotaExhausted, YouTubeAdapter
 from src.channel_adapters.youtube.poller import OfficeShareExhausted, QuotaGuard, ReplyPlan, poll_once
 from src.channel_adapters.youtube.state import RedisCommentState, RedisUsage
@@ -161,6 +162,7 @@ async def poll_all(*, adapter: YouTubeAdapter | None = None, usage=None, clock=N
                 logger.info("youtube_office_share_spent", tenant_id=str(tenant))
                 continue
             except QuotaExhausted:
+                await app_metrics.bump("quota_exhausted_total", "youtube")
                 logger.info("youtube_quota_spent_stopping")
                 out["quota_exhausted"] = True
                 break

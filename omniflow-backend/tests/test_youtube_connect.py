@@ -50,6 +50,26 @@ class StateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await oauth.consume_state(st), A)
         self.assertIsNone(await oauth.consume_state(st))                      # replay
 
+    async def test_return_path_travels_with_the_state_and_only_plain_relative_paths_survive(self):
+        st = await oauth.new_state(A, "/en/settings")
+        self.assertEqual(await oauth.consume_state_ctx(st), (A, "/en/settings"))
+        for bad in ("https://evil.example/x", "//evil.example", "/\\evil.example", "/ar/settings?x=1", "/ar/../x", "javascript:alert(1)", "/ar/set tings", "/%2f%2fevil", "ar/settings", "", None, "/" + "a" * 300):
+            st = await oauth.new_state(A, bad)
+            self.assertEqual(await oauth.consume_state_ctx(st), (A, oauth.DEFAULT_RETURN), bad)
+        # a value planted straight into Redis is re-validated on the way out
+        self.r.d["yt_oauth_state:n1"] = json.dumps({"tenant_id": str(A), "next": "//evil.example"})
+        self.assertEqual(await oauth.consume_state_ctx(f"n1.{oauth._sign('n1')}"), (A, oauth.DEFAULT_RETURN))
+
+    async def test_callback_redirects_back_to_the_starting_page_and_never_off_site(self):
+        base = "https://app.example.com"
+        for asked, expect in (("/en/settings", f"{base}/en/settings?youtube=denied"), ("https://evil.example", f"{base}/ar/settings?youtube=denied")):
+            st = await oauth.new_state(A, asked)
+            with patch.object(channel_connect, "get_settings", lambda: cfg()):
+                resp = await channel_connect.youtube_callback(code=None, state=st, error="access_denied")
+            self.assertEqual((resp.status_code, resp.headers["location"]), (303, expect))
+        with patch.object(channel_connect, "get_settings", lambda: cfg()):
+            self.assertEqual((await channel_connect.youtube_callback(code="c", state="forged.x", error=None)).headers["location"], f"{base}/ar/settings?youtube=error_state")
+
     async def test_tampered_or_forged_state_is_rejected_and_does_not_burn_the_real_one(self):
         st = await oauth.new_state(A)
         nonce, sig = st.rsplit(".", 1)
@@ -91,13 +111,22 @@ class NotConfiguredTests(unittest.IsolatedAsyncioTestCase):
             oauth.authorize_url("s")
         self.assertEqual(cm.exception.code, "NO_PUBLIC_URL")
 
-    async def test_card_shows_not_configured_hint_and_start_is_admin_only(self):
-        with patch.object(channel_connect.yt_oauth, "get_settings", lambda: cfg(google_oauth_client_id="")):
-            card = next(c for c in channel_connect.build_cards(SimpleNamespace(instagram_page_id=None, instagram_page_access_token=None, instagram_account_id=None, whatsapp_phone_number_id=None,
-                                                                                 whatsapp_display_phone_number=None, instagram_username=None, facebook_page_name=None),
-                                                               failing={}, open_requests={}) if c["channel"] == "youtube")
-        self.assertEqual((card["state"], card["self_service"]), ("not_connected", False))
-        self.assertTrue(card["hint"])
+    def cards(self, conf, youtube=None):
+        t = SimpleNamespace(instagram_page_id=None, instagram_page_access_token=None, instagram_account_id=None, whatsapp_phone_number_id=None,
+                            whatsapp_display_phone_number=None, instagram_username=None, facebook_page_name=None)
+        with patch.object(channel_connect.yt_oauth, "get_settings", lambda: conf):
+            return channel_connect.build_cards(t, failing={}, open_requests={}, youtube=youtube)
+
+    async def test_card_is_hidden_without_google_oauth_config_but_shown_when_configured_or_already_linked(self):
+        self.assertNotIn("youtube", [c["channel"] for c in self.cards(cfg(google_oauth_client_id=""))])
+        self.assertNotIn("youtube", [c["channel"] for c in self.cards(cfg(google_oauth_client_secret=""))])
+        shown = next(c for c in self.cards(cfg()) if c["channel"] == "youtube")
+        self.assertEqual((shown["state"], shown["self_service"]), ("not_connected", True))
+        linked = SimpleNamespace(status="active", channel_title="قناتي")
+        kept = next(c for c in self.cards(cfg(google_oauth_client_id=""), youtube=linked) if c["channel"] == "youtube")    # can still disconnect
+        self.assertEqual(kept["state"], "connected")
+
+    async def test_start_is_admin_only(self):
         with self.assertRaises(HTTPException) as h:
             await channel_connect.youtube_start(SimpleNamespace(role="viewer", tenant_id=A), AsyncMock())
         self.assertEqual(h.exception.status_code, 403)

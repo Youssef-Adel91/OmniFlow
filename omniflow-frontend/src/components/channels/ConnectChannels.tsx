@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/channels";
 import { startFacebookConnect, selectFacebookPage, type FacebookPageOption } from "@/lib/api/facebookOauth";
 import { checkChannel, disconnectFacebook } from "@/lib/api/settings";
+import ExtraChannelCards from "@/components/channels/ExtraChannelCards";
 import { CHANNEL_INFO, CHANNEL_ORDER, COPY, PREREQS, STATE_COPY, YOUTUBE_COPY, cardActions, facebookOutcome, youtubeOutcome } from "@/lib/channelsCopy";
 import { WhatsappEmbeddedSignup } from "@/components/settings/WhatsappEmbeddedSignup";
 import WhatsappTestMessage from "@/components/settings/WhatsappTestMessage";
@@ -100,7 +101,7 @@ function YoutubeConnect({ renew, lang, onError }: { renew: boolean; lang: "ar" |
   const t = YOUTUBE_COPY[lang];
   const go = async () => {
     setBusy(true);
-    try { const { authorize_url } = await startYoutubeConnect(); window.location.assign(authorize_url); }   // full-page trip to Google and back to settings?youtube=...
+    try { const { authorize_url } = await startYoutubeConnect(window.location.pathname); window.location.assign(authorize_url); }   // full-page trip to Google and back to settings?youtube=...
     catch (e) { onError(channelErrorMessage(e, YOUTUBE_COPY[lang].outcomes.other)); setBusy(false); }
   };
   return <button type="button" onClick={() => void go()} disabled={busy} className={btnGold}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? t.renew : t.connect}</button>;
@@ -238,6 +239,7 @@ export default function ConnectChannels({ locale, variant = "settings", onChange
             onWhatsappDone={(m) => { setNotice({ ok: true, text: m }); void load(); }} onYoutubeError={(m) => setNotice({ ok: false, text: m })} />
         ))}
       </div>
+      <ExtraChannelCards cards={data.channels} locale={locale} canManage={data.can_manage} onChanged={() => void load()} onNotice={setNotice} />
       {pages && (
         <div role="dialog" aria-label="اختيار الصفحة" className="rounded-lg border border-cream-300 p-4 space-y-2">
           <p className="text-sm text-navy-900">عندك أكتر من صفحة. اختار الصفحة اللي عايز تربطها:</p>

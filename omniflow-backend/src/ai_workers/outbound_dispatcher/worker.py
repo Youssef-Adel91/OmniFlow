@@ -268,7 +268,9 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         # pass; page/feed comment replies wired in the same pass via
         # msg.reply_target_type (see step 6 below). TikTok/Snapchat/X remain
         # fully unbuilt.
-        if msg.channel not in (Channel.WHATSAPP, Channel.INSTAGRAM, Channel.MESSENGER, Channel.TELEGRAM):
+        from src.channel_adapters import outbound as generic_out
+
+        if msg.channel not in (Channel.WHATSAPP, Channel.INSTAGRAM, Channel.MESSENGER, Channel.TELEGRAM) and not generic_out.is_generic(msg.channel):
             log.warning(
                 "outbound_unsupported_channel",
                 channel=msg.channel,
@@ -291,7 +293,12 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         creds: TenantCredentials | None = None
         instagram_access_token: str | None = None
         telegram_token: str | None = None
-        if msg.channel == Channel.TELEGRAM:
+        generic_creds = None
+        if generic_out.is_generic(msg.channel):
+            generic_creds = await generic_out.credentials(msg.channel, msg.tenant_id)
+            if not generic_creds:
+                raise RuntimeError(f"No usable {msg.channel} connection for tenant {msg.tenant_id}. Message routed to DLQ.")
+        elif msg.channel == Channel.TELEGRAM:
             async with get_tenant_session(msg.tenant_id) as tg_session:
                 from src.channel_adapters.telegram import service as telegram_service
 
@@ -435,7 +442,11 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
 
         # ── 6. Dispatch (── route by channel, then by message_type) ─────────────
         try:
-            if msg.channel == Channel.TELEGRAM:
+            if generic_out.is_generic(msg.channel):
+                gid = await generic_out.send(msg.channel, msg.tenant_id, generic_creds, msg.customer_phone, msg.text)
+                result = SimpleNamespace(wamid=gid or "")
+                log.info("outbound_generic_dispatched", channel=str(msg.channel), platform_message_id=gid)
+            elif msg.channel == Channel.TELEGRAM:
                 from src.channel_adapters.telegram.adapter import TelegramAdapter
 
                 tg_id = await TelegramAdapter(None).send_text(telegram_token or "", msg.customer_phone, msg.text)
@@ -638,6 +649,9 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
 
         except ChannelSendError as exc:
             # Telegram. Dead token -> FAILED + "needs renewal" card, no retry. Blocked bot / unknown chat -> FAILED, acknowledged. 429/5xx -> let the consumer retry.
+            from src.shared.observability import app_metrics
+
+            await app_metrics.bump("outbound_failed_total", str(msg.channel))
             if exc.retryable:
                 raise
             if persisted_msg_id:
@@ -646,10 +660,10 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
             if exc.auth:
                 from src.shared.services import channel_health
 
-                await channel_health.mark_auth_failed(msg.tenant_id, "telegram", str(exc))
-                log.warning("TELEGRAM_TOKEN_INVALID", action="no_retry_reconnect_the_bot")
+                await channel_health.mark_auth_failed(msg.tenant_id, generic_out.health_key(msg.channel) if generic_out.is_generic(msg.channel) else "telegram", str(exc))
+                log.warning("CHANNEL_CREDENTIAL_INVALID", channel=str(msg.channel), action="no_retry_reconnect")
                 raise            # ChannelSendError.retryable is False: the consumer sends it straight to the DLQ, like the Meta auth errors
-            log.warning("outbound_telegram_refused", error=str(exc))
+            log.warning("outbound_channel_refused", channel=str(msg.channel), error=str(exc))
             return
 
         except (WhatsAppInvalidRecipientError, MetaInvalidRecipientError) as exc:
@@ -672,6 +686,9 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         except Exception as exc:
             # Transient error — BaseKafkaConsumer will retry with backoff
             from src.channel_adapters.meta_errors import fields_from_exception, redact
+            from src.shared.observability import app_metrics
+
+            await app_metrics.bump("outbound_failed_total", str(msg.channel))
 
             log.error(
                 "outbound_send_error",
@@ -692,6 +709,9 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         from src.shared.services import channel_health as _health
 
         await _health.note_success(msg.tenant_id, _health.health_channel(msg.channel))
+        from src.shared.observability import app_metrics as _am
+
+        await _am.bump("outbound_sent_total", str(msg.channel))
 
         # ── 6. Record wamid for traceability ──────────────────────────────────
         if result.wamid:

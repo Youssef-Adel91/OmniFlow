@@ -872,5 +872,30 @@ def youtube_poll(self) -> dict[str, Any]:  # noqa: ANN001
 
 async def _youtube_poll_async() -> dict[str, Any]:
     from src.channel_adapters.youtube import service
+    from src.shared.observability import app_metrics
 
-    return await service.poll_all()
+    result = await service.poll_all()
+    await app_metrics.stamp("poll_last_run", "youtube")          # the "task is alive" signal the PollTaskStale alert watches
+    return result
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# X DMs — poll every 5 minutes (no webhook without X's enterprise tier). No-op without a connection.
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.task(name="omniflow.x_poll", bind=True, max_retries=0)
+def x_poll(self) -> dict[str, Any]:  # noqa: ANN001
+    return _run(_x_poll_async)
+
+
+async def _x_poll_async() -> dict[str, Any]:
+    from src.shared.core.config import get_settings
+
+    if not get_settings().feature_x_channel:
+        return {"skipped": "flag_off"}
+    from src.channel_adapters.x import service
+    from src.shared.observability import app_metrics
+
+    result = await service.poll_all()
+    await app_metrics.stamp("poll_last_run", "x")
+    return result

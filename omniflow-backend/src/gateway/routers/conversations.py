@@ -36,7 +36,7 @@ from jose import JWTError
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from src.gateway.dependencies import ConversationRepo, CurrentUser, get_current_user, get_tenant_id
+from src.gateway.dependencies import AuthTenantSession, ConversationRepo, CurrentUser, get_current_user, get_tenant_id
 from src.shared.db.repository import ConversationRepository
 from src.shared.core.enums import Channel, ConversationStatus, TenantUserRole
 from src.shared.redis_client.client import redis_mgr
@@ -322,6 +322,37 @@ async def get_messages(
     # positive just means one harmless extra "load older" click that returns [].
     has_more = len(items) == limit
     return PaginatedMessages(items=items, total=len(items), offset=0, limit=limit, has_more=has_more)
+
+
+@router.get(
+    "/conversations/{conversation_id}/messages/{message_id}/media",
+    summary="Show a Telegram voice note / photo of this conversation (fetched from Telegram on demand, never stored)",
+    responses={404: {"description": "No such message / no downloadable media"}, 413: {"description": "Over the size limit"}, 502: {"description": "Telegram refused or is unreachable"}},
+)
+async def get_message_media(conversation_id: uuid.UUID, message_id: uuid.UUID, user: CurrentUser, session: AuthTenantSession):
+    from fastapi.responses import Response
+
+    from src.channel_adapters.telegram import media as tg_media
+    from src.shared.db.models import Message, TelegramConnection
+    from src.shared.security.crypto import decrypt_secret
+
+    msg = await session.scalar(select(Message).where(Message.message_id == message_id, Message.conversation_id == conversation_id))      # RLS also limits it to this office
+    file_id = tg_media.file_id_of(msg.s3_media_url if msg else None)
+    if msg is None or file_id is None:
+        raise HTTPException(status_code=404, detail="no downloadable media")
+    conn = await session.scalar(select(TelegramConnection).where(TelegramConnection.tenant_id == user.tenant_id))
+    token = decrypt_secret(conn.bot_token_enc) if conn else None
+    if not token:
+        raise HTTPException(status_code=404, detail="no downloadable media")
+    limit = tg_media.MAX_VOICE_BYTES if str(msg.message_type).lower().endswith("audio") else tg_media.MAX_PHOTO_BYTES
+    try:
+        data, ext = await tg_media.fetch_media(token, file_id, max_bytes=limit)
+    except tg_media.MediaError as exc:
+        logger.info("telegram_media_fetch_failed", reason=exc.reason)
+        raise HTTPException(status_code=413 if exc.reason == "too_large" else 404 if exc.reason in ("gone", "bad_file") else 502, detail=f"media unavailable ({exc.reason})") from None
+    safe = tg_media.SAFE_TYPES.get(ext)
+    return Response(content=data, media_type=safe or "application/octet-stream",
+                    headers={"Content-Disposition": "inline" if safe else "attachment", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -59,3 +59,9 @@ class RedisCommentState:
 
     async def set_pending(self, cid: str, plan: dict) -> None:
         await redis_mgr.set_raw(self._k("pending", cid), json.dumps(plan, ensure_ascii=False), ttl=PENDING_TTL_S)
+
+    async def since(self) -> str | None:
+        return await redis_mgr.get_raw(f"yt:since:{self.t}")
+
+    async def set_since(self, iso: str) -> None:
+        await redis_mgr.set_raw(f"yt:since:{self.t}", iso, ttl=SEEN_TTL_S)

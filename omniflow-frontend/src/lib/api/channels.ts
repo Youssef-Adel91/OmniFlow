@@ -87,8 +87,9 @@ export async function disconnectTelegram(): Promise<{ disconnected: boolean }> {
   const { data } = await apiClient.delete<{ disconnected: boolean }>("/channels/telegram");
   return data;
 }
-export async function startYoutubeConnect(): Promise<{ authorize_url: string }> {
-  const { data } = await apiClient.post<{ authorize_url: string }>("/channels/youtube/start");
+export async function startYoutubeConnect(next?: string): Promise<{ authorize_url: string }> {
+  // `next` = the page the admin is on (e.g. /en/settings); the server accepts only a plain relative path and sends the browser back there after Google.
+  const { data } = await apiClient.post<{ authorize_url: string }>("/channels/youtube/start", null, next ? { params: { next } } : undefined);
   return data;
 }
 export async function disconnectYoutube(): Promise<{ disconnected: boolean }> {

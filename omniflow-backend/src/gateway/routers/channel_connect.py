@@ -117,7 +117,7 @@ def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[st
             "request": request_dict(req) if req is not None else None,
         }
 
-    return [
+    cards = [
         card("whatsapp", connected=wa_ok, linked=bool(tenant.whatsapp_phone_number_id), failing_flag=failing.get("whatsapp", False),
              name=tenant.whatsapp_display_phone_number or "رقم واتساب مربوط", self_service=wa_self),
         card("instagram", connected=ig_ok, linked=ig_ok, failing_flag=failing.get("instagram", False) or failing.get("facebook", False),
@@ -131,6 +131,11 @@ def build_cards(tenant: Any, *, failing: dict[str, bool], open_requests: dict[st
              name=(youtube.channel_title or "قناة يوتيوب مربوطة") if youtube is not None else None, self_service=yt_oauth.configured(),
              hint=None if yt_oauth.configured() else "ربط يوتيوب غير مفعّل بعد على المنصة، تواصل مع الدعم."),
     ]
+    if youtube is None and not yt_oauth.configured():
+        # Google OAuth is not set up on this platform: a card whose button can only fail would just generate support tickets, so offices do not see it at all (an office that is
+        # ALREADY linked keeps its card so it can still disconnect). The card appears by itself once GOOGLE_OAUTH_CLIENT_ID / _SECRET are set.
+        cards = [c for c in cards if c["channel"] != "youtube"]
+    return cards
 
 
 async def _failing(tenant_id: uuid.UUID) -> dict[str, bool]:
@@ -294,12 +299,13 @@ def _yt_http_error(exc: yt_oauth.YouTubeOAuthError) -> HTTPException:
 
 
 @router.post("/youtube/start", summary="Start linking the office's YouTube channel: returns the Google consent URL (admin)")
-async def youtube_start(user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
+async def youtube_start(user: CurrentUser, session: AuthTenantSession, next: Annotated[str | None, Query(max_length=200)] = None) -> dict[str, Any]:
+    """`next`: the page the admin started from (a plain relative path such as /en/settings; anything else is ignored). Google sends the browser back there."""
     _require_office_admin(user)
     try:
         yt_oauth.require_configured()
         await quotas.guard_channel(session, user.tenant_id, "youtube")
-        return {"authorize_url": yt_oauth.authorize_url(await yt_oauth.new_state(user.tenant_id))}
+        return {"authorize_url": yt_oauth.authorize_url(await yt_oauth.new_state(user.tenant_id, next))}
     except yt_oauth.YouTubeOAuthError as exc:
         raise _yt_http_error(exc) from exc
 
@@ -311,10 +317,11 @@ async def youtube_callback(code: str | None = Query(default=None), state: str | 
     from src.shared.db.session import get_tenant_session
 
     base = (get_settings().public_base_url or "").rstrip("/")
-    back = lambda outcome: RedirectResponse(f"{base}/ar/settings?youtube={outcome}", status_code=303)        # noqa: E731
-    tenant_id = await yt_oauth.consume_state(state)
-    if tenant_id is None:
+    ctx = await yt_oauth.consume_state_ctx(state)
+    back = lambda outcome: RedirectResponse(f"{base}{ctx[1] if ctx else yt_oauth.DEFAULT_RETURN}?youtube={outcome}", status_code=303)        # noqa: E731
+    if ctx is None:
         return back("error_state")
+    tenant_id = ctx[0]
     if error or not code:
         return back("denied")
     try:

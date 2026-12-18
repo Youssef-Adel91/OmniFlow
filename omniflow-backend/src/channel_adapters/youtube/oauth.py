@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -66,14 +67,24 @@ def _sign(nonce: str) -> str:
     return hmac.new(key, f"yt-oauth:{nonce}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
-async def new_state(tenant_id: uuid.UUID) -> str:
+DEFAULT_RETURN = "/ar/settings"
+_SAFE_PATH = re.compile(r"^/[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-]+){0,5}/?$")
+
+
+def safe_return_path(path: str | None) -> str:
+    """Where to send the browser after Google: ONLY a same-site relative path of plain segments (`/ar/settings`). Anything else (absolute URL, `//host`, backslash, query,
+    fragment, dots, encodings, control characters) falls back to the default, so the callback can never become an open redirect."""
+    return path if isinstance(path, str) and len(path) <= 200 and _SAFE_PATH.fullmatch(path) else DEFAULT_RETURN
+
+
+async def new_state(tenant_id: uuid.UUID, return_path: str | None = None) -> str:
     nonce = secrets.token_urlsafe(24)
-    await redis_mgr.set_raw(_PREFIX + nonce, json.dumps({"tenant_id": str(tenant_id)}), ttl=STATE_TTL_S)
+    await redis_mgr.set_raw(_PREFIX + nonce, json.dumps({"tenant_id": str(tenant_id), "next": safe_return_path(return_path)}), ttl=STATE_TTL_S)
     return f"{nonce}.{_sign(nonce)}"
 
 
-async def consume_state(state: str | None) -> uuid.UUID | None:
-    """The tenant the state was issued to, once; None for anything forged, tampered, expired or already used."""
+async def consume_state_ctx(state: str | None) -> tuple[uuid.UUID, str] | None:
+    """(tenant, return path) the state was issued to, once; None for anything forged, tampered, expired or already used."""
     if not state or "." not in state:
         return None
     nonce, sig = state.rsplit(".", 1)
@@ -81,9 +92,16 @@ async def consume_state(state: str | None) -> uuid.UUID | None:
         return None
     raw = await redis_mgr.getdel_raw(_PREFIX + nonce)
     try:
-        return uuid.UUID(json.loads(raw)["tenant_id"]) if raw else None
-    except (ValueError, KeyError, TypeError):
+        data = json.loads(raw) if raw else None
+        return (uuid.UUID(data["tenant_id"]), safe_return_path(data.get("next"))) if data else None     # the path is re-validated on the way out too
+    except (ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+async def consume_state(state: str | None) -> uuid.UUID | None:
+    """The tenant the state was issued to, once; None for anything forged, tampered, expired or already used."""
+    ctx = await consume_state_ctx(state)
+    return ctx[0] if ctx else None
 
 
 def authorize_url(state: str) -> str:

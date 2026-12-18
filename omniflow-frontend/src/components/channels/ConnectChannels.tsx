@@ -100,7 +100,7 @@ function YoutubeConnect({ renew, lang, onError }: { renew: boolean; lang: "ar" |
   const t = YOUTUBE_COPY[lang];
   const go = async () => {
     setBusy(true);
-    try { const { authorize_url } = await startYoutubeConnect(); window.location.assign(authorize_url); }   // full-page trip to Google and back to settings?youtube=...
+    try { const { authorize_url } = await startYoutubeConnect(window.location.pathname); window.location.assign(authorize_url); }   // full-page trip to Google and back to settings?youtube=...
     catch (e) { onError(channelErrorMessage(e, YOUTUBE_COPY[lang].outcomes.other)); setBusy(false); }
   };
   return <button type="button" onClick={() => void go()} disabled={busy} className={btnGold}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}{renew ? t.renew : t.connect}</button>;

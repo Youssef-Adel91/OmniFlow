@@ -6,13 +6,15 @@
  *   POST /channels/connection-requests/{id}/cancel
  *   GET  /admin/channel-requests?status=             staff only (404 for everybody else)
  *   POST /admin/channel-requests/{id}/connect-whatsapp
+ *   POST /admin/channel-requests/{id}/connect-telegram
  *   POST /admin/channel-requests/{id}/close
+ *   POST /channels/telegram/connect, DELETE /channels/telegram   (office admin, bot token from BotFather)
  *
  * Imports ONLY the shared client so the tests can load it on its own.
  */
 import { apiClient } from "@/lib/api/client";
 
-export type ChannelKey = "whatsapp" | "instagram" | "messenger";
+export type ChannelKey = "whatsapp" | "instagram" | "messenger" | "telegram";
 export type CardState = "connected" | "not_connected" | "needs_renewal" | "pending";
 export type RequestStatus = "pending" | "completed" | "rejected" | "cancelled";
 
@@ -65,6 +67,23 @@ export async function staffConnectWhatsapp(requestId: string, body: { phone_numb
   const payload = { ...body, access_token: body.access_token?.trim() || undefined };
   const { data } = await apiClient.post<{ connected: boolean; token_source: "tenant" | "platform"; display_phone_number: string | null; verified_name: string | null; quality_rating: string | null; request: ChannelRequest }>(
     `/admin/channel-requests/${requestId}/connect-whatsapp`, payload);
+  return data;
+}
+export async function staffConnectTelegram(requestId: string, botToken: string) {
+  const { data } = await apiClient.post<{ connected: boolean; bot_username: string | null; request: ChannelRequest }>(
+    `/admin/channel-requests/${requestId}/connect-telegram`, { bot_token: botToken.trim() });
+  return data;
+}
+export async function connectTelegram(botToken: string): Promise<{ connected: boolean; bot_username: string | null }> {
+  const { data } = await apiClient.post<{ connected: boolean; bot_username: string | null }>("/channels/telegram/connect", { bot_token: botToken.trim() });
+  return data;
+}
+export async function checkTelegram(): Promise<{ ok: boolean }> {
+  const { data } = await apiClient.post<{ ok: boolean }>("/channels/telegram/check", undefined, { timeout: 20_000 });
+  return data;
+}
+export async function disconnectTelegram(): Promise<{ disconnected: boolean }> {
+  const { data } = await apiClient.delete<{ disconnected: boolean }>("/channels/telegram");
   return data;
 }
 export async function staffCloseRequest(requestId: string, body: { status: "completed" | "rejected"; note?: string }): Promise<ChannelRequest> {

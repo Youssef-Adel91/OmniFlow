@@ -452,6 +452,8 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(health_router.router)
 
     # ── Sprint 4: WhatsApp Ingestion ──────────────────────────────────────────
+    from src.channel_adapters.telegram import router as telegram_router
+    app.include_router(telegram_router.router, prefix="/api/v1")        # /api/v1/webhooks/telegram/{connection_id} — authenticated by the secret header
     app.include_router(whatsapp_router.router, prefix="/api/v1")
 
     # ── Sprint N: Meta Instagram / Facebook Messenger + Comments ────────────

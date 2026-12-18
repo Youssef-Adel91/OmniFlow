@@ -4,10 +4,10 @@
  * (Phone Number ID, WABA, token…). Plain Arabic only.
  */
 
-export type ChannelKey = "whatsapp" | "instagram" | "messenger";
+export type ChannelKey = "whatsapp" | "instagram" | "messenger" | "telegram";
 export type CardState = "connected" | "not_connected" | "needs_renewal" | "pending";
 
-export const CHANNEL_ORDER: ChannelKey[] = ["whatsapp", "instagram", "messenger"];
+export const CHANNEL_ORDER: ChannelKey[] = ["whatsapp", "instagram", "messenger", "telegram"];
 
 export const STATE_COPY: Record<CardState, { label: string; tone: "ok" | "warn" | "wait" | "idle"; line: string }> = {
   connected: { label: "متصل", tone: "ok", line: "شغّال وبيستقبل الرسائل." },
@@ -34,12 +34,18 @@ export const PREREQS: Record<ChannelKey, string[]> = {
     "إنت مدير الصفحة، مش مجرد متابع.",
     "رسائل الصفحة مفتوحة (من إعدادات الصفحة).",
   ],
+  telegram: [
+    "بوت تيليجرام خاص بشركتك: أنشئه من حساب BotFather الرسمي (أمر /newbot).",
+    "رمز البوت اللي بيديهولك BotFather (اتعامل معاه ككلمة سر، ماتبعتوش لحد).",
+    "تيليجرام بيشتغل مع المحادثات الخاصة بس، مش المجموعات.",
+  ],
 };
 
 export const CHANNEL_INFO: Record<ChannelKey, { label: string; blurb: string }> = {
   whatsapp: { label: "واتساب", blurb: "العملاء يكلموك على رقمك والمساعد يرد عليهم." },
   instagram: { label: "إنستجرام", blurb: "رسائل حسابك على إنستجرام توصل لصندوق الوارد." },
   messenger: { label: "ماسنجر", blurb: "رسائل صفحتك على فيسبوك توصل لصندوق الوارد." },
+  telegram: { label: "تيليجرام", blurb: "العملاء يكلموا بوت شركتك على تيليجرام والمساعد يرد عليهم." },
 };
 
 export const COPY = {
@@ -48,6 +54,10 @@ export const COPY = {
   prereqTitle: "قبل ما تبدأ جهّز",
   connectWhatsapp: "ربط واتساب",
   connectFacebook: "ربط بفيسبوك",
+  connectTelegram: "ربط البوت",
+  renewTelegram: "جدّد ربط البوت",
+  telegramField: "رمز البوت (من BotFather)",
+  telegramConnected: "اتربط البوت وبقى بيستقبل الرسائل.",
   renewWhatsapp: "جدّد ربط واتساب",
   renewFacebook: "جدّد الربط بفيسبوك",
   request: "اطلب الربط",
@@ -81,7 +91,7 @@ export interface CardLike {
 }
 
 export interface CardActions {
-  connect: "whatsapp" | "facebook" | null;   // the automatic way, when it is available
+  connect: "whatsapp" | "facebook" | "telegram" | null;   // the automatic way, when it is available
   request: "primary" | "link" | null;         // "اطلب الربط"
   cancel: boolean;
   test: boolean;
@@ -92,7 +102,7 @@ export interface CardActions {
 export function cardActions(card: CardLike, variant: "onboarding" | "settings" = "settings"): CardActions {
   if (card.state === "connected") return { connect: null, request: null, cancel: false, test: true, disconnect: variant === "settings" && card.channel !== "whatsapp" };
   if (card.state === "pending") return { connect: null, request: null, cancel: true, test: false, disconnect: false };
-  const automatic = card.self_service ? (card.channel === "whatsapp" ? "whatsapp" : "facebook") : null;
+  const automatic = card.channel === "telegram" ? "telegram" : card.self_service ? (card.channel === "whatsapp" ? "whatsapp" : "facebook") : null;
   return { connect: automatic, request: automatic ? "link" : "primary", cancel: false, test: false, disconnect: false };
 }
 

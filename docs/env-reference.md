@@ -324,3 +324,4 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 | `FEATURE_SMS_CHANNEL` | `false` | SMS channel switch (Twilio-style provider). OFF by default. PAID per message: each office has its own monthly cap. Read docs/channels.md first. |
 | `SMS_API_BASE` | `https://api.twilio.com` | SMS provider API host. |
 | `SMS_MESSAGE_COST_HALALAS` | `75` | PLACEHOLDER estimate of one SMS in halalas, counted against the office's monthly cap. UNVERIFIED: set it from the real provider bill. The sender ID is NOT an env var: each office enters its own (empty = cannot send). |
+| `RATE_LIMIT_CHANNEL_HOOK_PER_MIN` | `600` | TikTok / SMS / Telegram webhooks per client IP per minute. Generous on purpose (providers share IP pools): only a flood is stopped. |

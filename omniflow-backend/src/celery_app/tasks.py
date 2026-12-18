@@ -872,8 +872,11 @@ def youtube_poll(self) -> dict[str, Any]:  # noqa: ANN001
 
 async def _youtube_poll_async() -> dict[str, Any]:
     from src.channel_adapters.youtube import service
+    from src.shared.observability import app_metrics
 
-    return await service.poll_all()
+    result = await service.poll_all()
+    await app_metrics.stamp("poll_last_run", "youtube")          # the "task is alive" signal the PollTaskStale alert watches
+    return result
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -891,5 +894,8 @@ async def _x_poll_async() -> dict[str, Any]:
     if not get_settings().feature_x_channel:
         return {"skipped": "flag_off"}
     from src.channel_adapters.x import service
+    from src.shared.observability import app_metrics
 
-    return await service.poll_all()
+    result = await service.poll_all()
+    await app_metrics.stamp("poll_last_run", "x")
+    return result

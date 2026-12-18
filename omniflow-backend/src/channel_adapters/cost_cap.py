@@ -34,6 +34,9 @@ async def reserve(model, tenant_id: uuid.UUID, cost_halalas: int, label: str, *,
                               .values(spent_halalas=spent_now + cost_halalas, spent_month=m).returning(model.tenant_id))
         ok = res.first() is not None
     if not ok:
+        from src.shared.observability import app_metrics
+
+        await app_metrics.bump("quota_exhausted_total", f"cost_cap_{model.__tablename__.removesuffix('_connections')}")
         await _notify_once(tenant_id, label, m)
         raise CapReached(label)
 

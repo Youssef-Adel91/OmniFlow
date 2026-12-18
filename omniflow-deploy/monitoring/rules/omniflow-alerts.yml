@@ -84,3 +84,49 @@ groups:
         for: 1h
         labels: {severity: warning}
         annotations: {summary: "شهادة TLS تنتهي خلال أقل من 14 يومًا", description: "تحقق من مهمة certbot renew. RUNBOOK.md ← «الشهادة»."}
+  # Business signals recorded by the app (src/shared/observability/app_metrics.py, served by the gateway's internal GET /metrics; scrape job `omniflow-app`).
+  # Prometheus quirk: the very first appearance of a counter series is not counted by increase(), so the FIRST failure after a quiet month may not fire; every later one does.
+  - name: omniflow-channels
+    rules:
+      - alert: PollTaskStale
+        expr: time() - omniflow_poll_last_run_timestamp_seconds > 1200
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "مهمة الاستطلاع «{{ $labels.label }}» لم تعمل منذ أكثر من 20 دقيقة"
+          description: "تعمل كل 5 دقائق (celery-beat). افحص celery-worker وcelery-beat؛ بدونها لا يصل أي تعليق/رسالة من هذه القناة. RUNBOOK.md ← «البوت لا يرد»."
+      - alert: OutboundFailuresHigh
+        expr: sum by (label) (increase(omniflow_outbound_failed_total[15m])) > 10
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "ردود كثيرة فاشلة على قناة {{ $labels.label }} (أكثر من 10 في 15 دقيقة)"
+          description: "راجع سجل worker-dispatcher (outbound_send_error / outbound_channel_refused) وبطاقة القناة في الإعدادات."
+      - alert: OutboundMostlyFailing
+        expr: |
+          sum by (label) (increase(omniflow_outbound_failed_total[30m])) > 5
+          and
+          sum by (label) (increase(omniflow_outbound_failed_total[30m])) / (sum by (label) (increase(omniflow_outbound_failed_total[30m])) + sum by (label) (increase(omniflow_outbound_sent_total[30m]) or increase(omniflow_outbound_failed_total[30m]) * 0)) > 0.5
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "أكثر من نصف ردود قناة {{ $labels.label }} تفشل — العملاء لا يستلمون ردودًا"
+      - alert: QuotaOrCostCapExhausted
+        expr: sum by (label) (increase(omniflow_quota_exhausted_total[1h])) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "نفدت حصة/سقف تكلفة «{{ $labels.label }}»"
+          description: "youtube = حصة جوجل اليومية المشتركة (تتجدد منتصف الليل بتوقيت المحيط الهادئ). cost_cap_x / cost_cap_sms = سقف التكلفة الشهري لمكتب (الرد توقف عنده، والمكتب أُشعر)."
+      - alert: ChannelAuthFailed
+        expr: sum by (label) (increase(omniflow_channel_auth_failed_total[1h])) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "مكتب واحد على الأقل تحتاج قناة {{ $labels.label }} عنده إعادة ربط"
+          description: "بطاقة القناة عنده تعرض «تحتاج تجديد» وأُرسل له إشعار. لا إجراء عندك إلا إن تكرّر عند عدة مكاتب (قد يكون خطأ منصة)."
+      - alert: AppMetricsDown
+        expr: up{job="omniflow-app"} == 0
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "تعذّر سحب مقاييس التطبيق (GET /metrics) — تنبيهات القنوات أعلاه صامتة حتى يعود"}

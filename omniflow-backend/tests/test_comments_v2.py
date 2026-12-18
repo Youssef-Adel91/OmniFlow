@@ -339,7 +339,7 @@ class ChannelHealthTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.notify.await_count, 2)
 
     async def test_unknown_channel_and_redis_failure_never_raise(self):
-        await channel_health.mark_auth_failed(self.tenant, "tiktok", "x")
+        await channel_health.mark_auth_failed(self.tenant, "snapchat", "x")
         self.assertEqual(self.notify.await_count, 0)
         with patch.object(channel_health, "redis_mgr", MagicMock(set_raw=AsyncMock(side_effect=RuntimeError("redis down")))):
             await channel_health.mark_auth_failed(self.tenant, "facebook", "x")             # must not raise

@@ -649,6 +649,9 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
 
         except ChannelSendError as exc:
             # Telegram. Dead token -> FAILED + "needs renewal" card, no retry. Blocked bot / unknown chat -> FAILED, acknowledged. 429/5xx -> let the consumer retry.
+            from src.shared.observability import app_metrics
+
+            await app_metrics.bump("outbound_failed_total", str(msg.channel))
             if exc.retryable:
                 raise
             if persisted_msg_id:
@@ -683,6 +686,9 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         except Exception as exc:
             # Transient error — BaseKafkaConsumer will retry with backoff
             from src.channel_adapters.meta_errors import fields_from_exception, redact
+            from src.shared.observability import app_metrics
+
+            await app_metrics.bump("outbound_failed_total", str(msg.channel))
 
             log.error(
                 "outbound_send_error",
@@ -703,6 +709,9 @@ class OutboundDispatcherWorker(BaseKafkaConsumer):
         from src.shared.services import channel_health as _health
 
         await _health.note_success(msg.tenant_id, _health.health_channel(msg.channel))
+        from src.shared.observability import app_metrics as _am
+
+        await _am.bump("outbound_sent_total", str(msg.channel))
 
         # ── 6. Record wamid for traceability ──────────────────────────────────
         if result.wamid:

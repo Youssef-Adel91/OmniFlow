@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import text
 
@@ -29,6 +29,17 @@ from src.shared.redis_client.client import redis_mgr
 settings = get_settings()
 
 router = APIRouter(tags=["Health & Diagnostics"])
+
+
+@router.get("/metrics", include_in_schema=False)
+async def metrics(request: Request) -> Response:
+    """Business counters for the internal Prometheus (app_metrics.py). INTERNAL ONLY: nginx never routes /metrics here (its `location /` goes to the frontend), and a request that came
+    through a proxy (X-Real-IP / X-Forwarded-For present) is refused anyway."""
+    if request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for"):
+        raise HTTPException(status_code=404, detail="not found")
+    from src.shared.observability import app_metrics
+
+    return Response(await app_metrics.render(), media_type="text/plain; version=0.0.4")
 
 
 # ══════════════════════════════════════════════════════════════════════════════

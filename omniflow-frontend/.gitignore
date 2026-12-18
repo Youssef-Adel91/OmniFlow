@@ -18,3 +18,4 @@ __pycache__/
 artifacts/
 playwright-report/
 test-results/
+*.tsbuildinfo

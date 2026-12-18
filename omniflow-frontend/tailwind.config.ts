@@ -35,7 +35,7 @@ const config: Config = {
           300: "#ead8a3",
           400: "#e2c97e",
           500: "#c9a961",  // ← PRIMARY GOLD
-          600: "#a8873f",
+          600: "#85662a",  // 4.6:1 on cream-200 (WCAG AA); was #a8873f at 2.9:1
           700: "#9a7920",
           800: "#7d601e",
           900: "#65501d",

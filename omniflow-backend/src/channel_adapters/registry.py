@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from src.channel_adapters.base import ChannelAdapter
+from src.channel_adapters.comments import CommentCaps
 from src.channel_adapters.telegram.adapter import TelegramAdapter
 from src.shared.core.enums import Channel
 
@@ -32,15 +33,19 @@ class ChannelSpec:
     capabilities: frozenset[Capability]
     adapter: type | None = None           # a class implementing ChannelAdapter; None = legacy, logic lives in the platform's router (documented, not refactored)
     note: str = ""
+    comment_caps: CommentCaps | None = None   # what the platform allows on comments; required exactly when "comments" is a capability
 
+
+# today's Meta behaviour (public reply, private reply, hide); delete exists in the Graph API but is not used
+META_COMMENTS = CommentCaps(receives=True, replies_public=True, replies_private=True, hides=True)
 
 _ALL: tuple[ChannelSpec, ...] = (
     ChannelSpec(Channel.WHATSAPP, "واتساب", "/webhooks/whatsapp", "embedded_signup", "whatsapp", frozenset({"text", "media"}), None,
                 "legacy: channel_adapters/whatsapp/router.py + client.py; templates and the 24h window are WhatsApp-only"),
     ChannelSpec(Channel.INSTAGRAM, "إنستجرام", "/webhooks/meta", "facebook_oauth", "instagram", frozenset({"text", "comments"}), None,
-                "legacy: channel_adapters/instagram/router.py; shares the Meta webhook and the Page token with Messenger"),
+                "legacy: channel_adapters/instagram/router.py; shares the Meta webhook and the Page token with Messenger", META_COMMENTS),
     ChannelSpec(Channel.MESSENGER, "ماسنجر", "/webhooks/meta", "facebook_oauth", "facebook", frozenset({"text", "comments"}), None,
-                "legacy: same router and Page token as Instagram"),
+                "legacy: same router and Page token as Instagram", META_COMMENTS),
     ChannelSpec(Channel.TELEGRAM, "تيليجرام", None, "bot_token", "telegram", frozenset({"text"}), TelegramAdapter,
                 "adapter only on this branch; the webhook route and connect flow are in the Telegram PR (set webhook_prefix='/webhooks/telegram/{connection_id}' there)"),
 )
@@ -51,6 +56,9 @@ REQUIRED_METHODS = ("verify", "parse", "send_text")
 CAPABILITY_METHOD: dict[str, str] = {"media": "send_media", "buttons": "send_buttons", "comments": "reply_to_comment"}
 
 
+COMMENT_FLAG_METHOD: dict[str, str] = {"replies_public": "reply_to_comment", "replies_private": "send_private_reply", "hides": "hide_comment", "deletes": "delete_comment"}
+
+
 def problems(spec: ChannelSpec) -> list[str]:
     """Everything wrong with one entry (empty = fine). Used by the test, and callable from a startup check."""
     out: list[str] = []
@@ -58,6 +66,15 @@ def problems(spec: ChannelSpec) -> list[str]:
         out.append("every channel must support text")
     if spec.health_key not in HEALTH_KEYS:
         out.append(f"unknown health_key {spec.health_key!r}")
+    if ("comments" in spec.capabilities) != (spec.comment_caps is not None):
+        out.append("comment_caps must be set exactly when 'comments' is a declared capability")
+    c = spec.comment_caps
+    if c and not (c.replies_public or c.replies_private or c.hides or c.deletes):
+        out.append("comment_caps declares no action on comments")
+    if c and spec.adapter is not None:
+        for flag, method in COMMENT_FLAG_METHOD.items():
+            if getattr(c, flag) and not callable(getattr(spec.adapter, method, None)):
+                out.append(f"comment_caps.{flag} declared but no {method}()")
     if spec.adapter is not None:
         for m in REQUIRED_METHODS:
             if not callable(getattr(spec.adapter, m, None)):

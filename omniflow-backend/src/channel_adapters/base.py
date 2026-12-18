@@ -52,3 +52,19 @@ class SupportsButtons(Protocol):
 @runtime_checkable
 class SupportsComments(Protocol):
     async def reply_to_comment(self, token: str, comment_id: str, text: str) -> str | None: ...
+
+
+@runtime_checkable
+class SupportsPrivateReply(Protocol):
+    """DM the author of a comment (Meta: one Private Reply per comment inside a short window). Returns the DM's platform id."""
+    async def send_private_reply(self, token: str, comment_id: str, text: str) -> str | None: ...
+
+
+@runtime_checkable
+class SupportsHideComment(Protocol):
+    async def hide_comment(self, token: str, comment_id: str) -> None: ...
+
+
+@runtime_checkable
+class SupportsDeleteComment(Protocol):
+    async def delete_comment(self, token: str, comment_id: str) -> None: ...

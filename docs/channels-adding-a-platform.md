@@ -37,5 +37,16 @@ Before you start, check feasibility in `docs/channel-feasibility.md` (is there a
 8. **Tests.** Adapter unit tests (verify, parse, send with a mocked HTTP client), webhook route test (wrong secret 401, unknown id 404, valid update persisted and published, duplicate skipped), connect test (bad token, success stores encrypted), dispatcher test (delivered, dead credential, retryable). `tests/test_telegram_channel.py` is the template.
 9. **Docs.** Update the table in `docs/channels.md` honestly: mocked only until it has been tried against the real platform.
 
+## Comments on posts (optional capability)
+A platform that has comments on the business's own posts declares `"comments"` in `capabilities` AND a `CommentCaps` in `ChannelSpec.comment_caps` (`channel_adapters/comments.py`): `receives`, `replies_public`, `replies_private`, `hides`, `deletes`, `max_public_len`. The registry test fails if one is set without the other, or a declared flag has no method on the adapter:
+
+| Flag | Adapter method (Protocol in `base.py`) |
+|---|---|
+| `replies_public` | `reply_to_comment(token, comment_id, text)` (`SupportsComments`) |
+| `replies_private` | `send_private_reply(token, comment_id, text)` (`SupportsPrivateReply`) |
+| `hides` / `deletes` | `hide_comment(token, comment_id)` / `delete_comment(...)` (`SupportsHideComment` / `SupportsDeleteComment`) |
+
+`CommentHandler(adapter, caps, policy).act(token, comment_id, wanted, text)` is the shared service: it downgrades an unsupported action (public → private → ignore), applies the policy (`price_in_public=False` by default: a public comment never carries a price, via the same `strip_prices` the Meta path uses), caps the length, calls the adapter and reports to an `on_audit` callback. A new platform therefore writes only the platform calls. The working Meta path (`instagram/comment_actions.py`) is NOT moved onto it yet; Instagram and Messenger are registered with their real behaviour (public, private, hide) and `adapter=None`. Moving them is a later PR guarded by `test_comment_replies.py` / `test_swift_comment_rules.py`.
+
 ## What was not refactored
 WhatsApp, Instagram and Messenger have their parsing, verification and sending spread over their routers, clients and the dispatcher, with platform specifics (24-hour window and templates, comment moderation, Private Reply, shared Page token). Moving them behind the Protocol would touch production paths for no customer benefit and none of it could be tried against real Meta here. They are registered as `adapter=None` (legacy) so the registry is complete; a future PR can move one at a time, each guarded by its existing tests.

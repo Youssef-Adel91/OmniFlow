@@ -436,6 +436,23 @@ class Settings(BaseSettings):
     media_voice_retention_hours: int = 24
     media_image_retention_days: int = 7
 
+    # ── Media pipeline: voice notes -> text, images -> short description (phase 4) ──
+    # Both need FEATURE_MULTIMODAL_VOICE / FEATURE_MULTIMODAL_VISION = true AND a provider key. Otherwise the customer gets the polite "please type" reply.
+    media_provider: Literal["groq", "none"] = "groq"           # which speech-to-text / vision backend (key: GROQ_API_KEY). "none" = never call an external service
+    media_stt_model: str = "whisper-large-v3-turbo"            # Groq speech model (NOT verified against Groq's current list from this environment: change here if Groq renames it)
+    media_vision_model: str = ""                               # empty = image understanding is not configured (images are acknowledged politely, never "read")
+    media_max_audio_bytes: int = 5_000_000                     # checked BEFORE the provider call (declared size) and while streaming the download
+    media_max_audio_seconds: int = 180                         # checked BEFORE the provider call (declared or measured duration)
+    media_max_image_bytes: int = 4_000_000
+    media_http_timeout_seconds: float = 20.0                   # per provider / download request
+    media_max_retries: int = 2                                 # extra attempts after the first, with exponential backoff
+    media_min_transcript_chars: int = 2                        # a transcript shorter than this is treated as empty
+    media_min_confidence: float = 0.35                         # 0..1 (from Whisper's avg_logprob / no_speech_prob); below it the transcript is NOT used
+    media_failure_threshold: int = 2                           # consecutive media failures for one customer before a staff handoff
+    media_monthly_seconds_cap: int = 3600                      # default per-office cap on transcribed audio seconds per month (an office can lower it in its media settings)
+    media_monthly_image_cap: int = 100                         # default per-office cap on image-understanding calls per month
+    media_retention_default: Literal["delete_after_processing", "keep_7_days"] = "delete_after_processing"
+
     # ── ElevenLabs TTS (Sprint 14 — Voice Notes) ─────────────────────────────
     # Set ELEVENLABS_API_KEY=mock (or leave blank) to enable Mock Mode.
     # Mock Mode returns a static royalty-free MP3 URL with zero API calls,

@@ -818,6 +818,7 @@ async def _billing_usage_flush_async() -> dict[str, Any]:
             limits = {s.tenant_id: (catalog.effective_limits(s, plans.get(s.plan_code)) or {}).get("messages_per_month")
                       for s in (await session.execute(_select(Subscription))).scalars()}
             alerts = await usage.flush(session, limits)
+            await usage.flush_media(session)
         for a in alerts:
             logger.warning("billing_usage_threshold", tenant_id=str(a["tenant_id"]), period=a["period"], level=a["level"], used=a["used"])
             async with get_system_session() as ns:

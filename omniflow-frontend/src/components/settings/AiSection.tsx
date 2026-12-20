@@ -16,13 +16,14 @@ import {
 import { Field, SaveBar, SectionHeader, SectionSkeleton, Toggle, cardClass, inputClass } from "./common";
 import { useSection } from "./useSection";
 import SalesCard from "./SalesCard";
+import MediaCard from "./MediaCard";
 
 interface PersonaDraft { prompt: string; instructions: string }
 
-export default function AiSection({ locale, settings, behavior, onSettings, onBehavior, onDirtyPersona, onDirtyBehavior }: {
+export default function AiSection({ locale, settings, behavior, onSettings, onBehavior, onDirtyPersona, onDirtyBehavior, onDirtyMedia }: {
   locale: string; settings: TenantSettings | null; behavior: AiBehavior | null;
   onSettings: (s: TenantSettings) => void; onBehavior: (b: AiBehavior) => void;
-  onDirtyPersona: (d: boolean) => void; onDirtyBehavior: (d: boolean) => void;
+  onDirtyPersona: (d: boolean) => void; onDirtyBehavior: (d: boolean) => void; onDirtyMedia?: (d: boolean) => void;
 }) {
   // memoised: useSection resets its draft whenever the saved value's identity changes
   const savedPersona = useMemo<PersonaDraft | null>(
@@ -122,6 +123,7 @@ export default function AiSection({ locale, settings, behavior, onSettings, onBe
         )}
       </div>
       <SalesCard />
+      <MediaCard onDirty={onDirtyMedia} />
     </div>
   );
 }

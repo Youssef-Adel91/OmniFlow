@@ -24,9 +24,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from src.shared.core.config import get_settings
 from src.shared.services.bulk_import.text import norm_text
 
-SECTIONS = ("business_hours", "handoff", "ai_behavior", "identity", "social_comments", "sales")
+SECTIONS = ("business_hours", "handoff", "ai_behavior", "identity", "social_comments", "sales", "media")
 DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 DAY_LABELS_AR = {"sun": "الأحد", "mon": "الإثنين", "tue": "الثلاثاء", "wed": "الأربعاء", "thu": "الخميس", "fri": "الجمعة", "sat": "السبت"}
 CURRENCIES = ("SAR", "AED", "KWD", "QAR", "BHD", "OMR", "EGP", "USD", "EUR")
@@ -261,6 +262,19 @@ class Sales(BaseModel):
 
 
 MODELS["sales"] = Sales
+
+
+class Media(BaseModel):
+    """Voice notes and images (phase 4). The defaults are conservative; `reviewed` becomes true when the office saves this page once (the go-live readiness page asks for it)."""
+    voice_enabled: bool = True                 # turn a voice note into text (still needs FEATURE_MULTIMODAL_VOICE + a provider key on the server)
+    image_enabled: bool = True                 # short description of an image (still needs FEATURE_MULTIMODAL_VISION + a vision model on the server)
+    retention: Literal["delete_after_processing", "keep_7_days"] = "delete_after_processing"
+    monthly_seconds_cap: int = Field(default_factory=lambda: get_settings().media_monthly_seconds_cap, ge=0, le=360_000)
+    monthly_image_cap: int = Field(default_factory=lambda: get_settings().media_monthly_image_cap, ge=0, le=10_000)
+    reviewed: bool = False
+
+
+MODELS["media"] = Media
 
 
 async def office_timezone(tenant_id: str | uuid.UUID | None) -> str:

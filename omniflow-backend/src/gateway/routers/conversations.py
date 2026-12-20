@@ -154,6 +154,7 @@ class MessageOut(BaseModel):
     latency_ms:      int | None   = None
     s3_media_url:    str | None   = None
     delivery_status: str | None  = None
+    transcribed:     bool = False          # text is a machine transcript of a voice note
 
     class Config:
         from_attributes = True
@@ -173,6 +174,7 @@ class MessageOut(BaseModel):
             latency_ms      = msg.latency_ms,
             s3_media_url     = msg.s3_media_url,
             delivery_status = msg.delivery_status,
+            transcribed     = bool(getattr(msg, "transcribed", False)),
         )
 
 

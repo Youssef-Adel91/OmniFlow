@@ -54,7 +54,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: React.ElementType; soon?
 
 // which dirty-flags belong to which section (a section can hold several independently saved cards)
 const DIRTY_OF: Record<SectionKey, string[]> = {
-  channels: ["display"], hours: ["hours", "handoff"], ai: ["persona", "behavior"], identity: ["name", "identity"],
+  channels: ["display"], hours: ["hours", "handoff"], ai: ["persona", "behavior", "media"], identity: ["name", "identity"],
   persona: [], team: [], notifications: ["notif"], privacy: [], billing: [], developers: [],
 };
 
@@ -161,7 +161,7 @@ export default function SettingsPage() {
           )}
           {active === "ai" && (
             <AiSection locale={locale} settings={settings} behavior={p?.ai_behavior ?? null} onSettings={applySettings} onBehavior={(b) => patchPrefs("ai_behavior", b)}
-              onDirtyPersona={flag("persona")} onDirtyBehavior={flag("behavior")} />
+              onDirtyPersona={flag("persona")} onDirtyBehavior={flag("behavior")} onDirtyMedia={flag("media")} />
           )}
           {active === "identity" && (
             <IdentitySection settings={settings} identity={p?.identity ?? null} currencies={prefs?.currencies ?? []} onSettings={applySettings} onIdentity={(i) => patchPrefs("identity", i)}

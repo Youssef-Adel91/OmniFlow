@@ -199,9 +199,21 @@ export interface SalesPrefs {
   followup_enabled: boolean; followup_delays_hours: number[]; followup_messages: string[]; whatsapp_followup_template: string; whatsapp_followup_template_lang: string; whatsapp_reminder_template: string;
   service_question_mode?: "confirm_and_notify" | "handoff_and_stop";
 }
-export type PrefSection = "business_hours" | "handoff" | "ai_behavior" | "identity" | "social_comments" | "sales";
+export interface MediaPrefs {
+  voice_enabled: boolean; image_enabled: boolean; retention: "delete_after_processing" | "keep_7_days"; monthly_seconds_cap: number; monthly_image_cap: number; reviewed: boolean;
+}
+export const DEFAULT_MEDIA: MediaPrefs = { voice_enabled: true, image_enabled: true, retention: "delete_after_processing", monthly_seconds_cap: 3600, monthly_image_cap: 100, reviewed: false };
+export type MediaReason = "ok" | "flag_off" | "no_key" | "no_model" | "office_off";
+export interface MediaStatus {
+  provider: string | null;
+  voice: { active: boolean; reason: MediaReason }; image: { active: boolean; reason: MediaReason };
+  usage: { seconds: number; seconds_cap: number; images: number; images_cap: number };
+  limits: { max_audio_seconds: number; max_audio_bytes: number; max_image_bytes: number };
+}
+export type PrefSection = "business_hours" | "handoff" | "ai_behavior" | "identity" | "social_comments" | "sales" | "media";
 export interface PreferencesResponse {
-  preferences: { business_hours: BusinessHours; handoff: HandoffPrefs; ai_behavior: AiBehavior; identity: IdentityPrefs; social_comments: SocialCommentsPrefs; sales?: SalesPrefs };
+  preferences: { business_hours: BusinessHours; handoff: HandoffPrefs; ai_behavior: AiBehavior; identity: IdentityPrefs; social_comments: SocialCommentsPrefs; sales?: SalesPrefs; media?: MediaPrefs };
+  media_status?: MediaStatus | null;
   features?: { social_comment_replies?: boolean; sales_closing?: boolean };
   configured: Record<PrefSection, boolean>;
   currencies: string[];

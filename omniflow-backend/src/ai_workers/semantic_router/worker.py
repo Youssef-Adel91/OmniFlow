@@ -176,8 +176,13 @@ class SemanticRouterWorker(BaseKafkaConsumer):
             "vcard_state": state["vcard_state"],
         })
 
+        # ── 3b. Voice notes / images: turn them into text BEFORE routing (see services/media/pipeline.py) ──
+        media_decision = None
+        if event.message_type in (MessageType.AUDIO, MessageType.IMAGE):
+            event, media_decision = await self._handle_media(event, tenant_id, session)
+
         # ── 4. Determine routing decision ─────────────────────────────────────
-        decision = await self._make_routing_decision(event, tenant_id, session)
+        decision = media_decision or await self._make_routing_decision(event, tenant_id, session)
 
         # ── 5. Publish RoutingDecision to appropriate topic ─────────────────────
         latency_ms = int((asyncio.get_event_loop().time() - start_ns) * 1000)
@@ -219,6 +224,31 @@ class SemanticRouterWorker(BaseKafkaConsumer):
             skip_llm=decision.skip_llm,
             latency_ms=latency_ms,
         )
+
+    async def _handle_media(self, event: CanonicalInboundEvent, tenant_id: uuid.UUID, session: dict[str, Any] | None) -> tuple[CanonicalInboundEvent, "RoutingDecision | None"]:
+        """(event to route, a ready decision when the AI must NOT answer). Never raises: a media problem becomes the polite fixed reply."""
+        from src.shared.services.consultation import service as consultation_service
+        from src.shared.services.media import pipeline, replies
+
+        try:
+            if event.message_type == MessageType.IMAGE and await consultation_service.load_pack(tenant_id) is not None:
+                return event, None                      # in a consultation a photo is evidence for the employee, never something to "read" (approved-reply behaviour unchanged)
+            outcome = await pipeline.process(event, tenant_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("semantic_router_media_pipeline_error", error=type(exc).__name__)
+            outcome = pipeline.Outcome("reply", event, "type_please", "pipeline_error")
+        if outcome.kind == "continue":
+            return outcome.event, None
+        base = RoutingDecision(
+            event=outcome.event, tenant_id=tenant_id,
+            session_state=session,
+            conversation_id=uuid.UUID(session["conversation_id"]) if session and session.get("conversation_id") else None,
+            customer_id=uuid.UUID(session["customer_id"]) if session and session.get("customer_id") else None,
+            target_tier=RoutingTier.L0_SEMANTIC_CACHE, route_reason=f"{replies.ROUTE_PREFIX}{outcome.reply_key}", skip_llm=True)
+        if outcome.kind == "handoff":
+            base.target_tier = RoutingTier.HUMAN_ESCALATION
+            base.route_reason = f"{replies.ROUTE_PREFIX}handoff:{outcome.reason}"[:200]
+        return outcome.event, base
 
     async def _make_routing_decision(
         self,

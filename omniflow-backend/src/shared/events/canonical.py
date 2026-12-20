@@ -114,6 +114,10 @@ class CanonicalInboundEvent(BaseModel):
         default=None,
         description="MIME type of the media file (audio/ogg, image/jpeg, etc.)",
     )
+    transcribed: bool = Field(
+        default=False,
+        description="True when text_content is a machine transcript of a voice note (set by the media pipeline, never by an adapter)",
+    )
     media_duration_seconds: float | None = Field(
         default=None,
         description="Duration of audio/video in seconds (for Whisper routing)",

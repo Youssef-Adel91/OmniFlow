@@ -377,6 +377,10 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                     await self._consultation_handoff(decision, flow.package_of(case, "unsettled"))
                     return
                 fallback = None
+                if (decision.route_reason or "").startswith("media:handoff"):
+                    from src.shared.services.media import replies as media_replies
+
+                    fallback = media_replies.HANDOFF        # the office's own handoff message wins (perform_handoff); this is only the fallback
                 if (decision.route_reason or "").startswith("tenant_handoff_keyword"):
                     from src.sales import intents
 
@@ -836,7 +840,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         try:
             from src.shared.services.handoff import perform_handoff
 
-            result = await perform_handoff(decision.tenant_id, decision.conversation_id, reason=reason)
+            result = await perform_handoff(decision.tenant_id, decision.conversation_id, reason=reason, required=reason.startswith("media:handoff"))      # a customer whose voice notes failed twice MUST reach a person, whatever the auto-escalate setting
             if result.applied:
                 await redis_mgr.publish_sse(
                     tenant_id=decision.tenant_id, event_type="conversation_update",
@@ -1012,6 +1016,11 @@ class LLMInvokerWorker(BaseKafkaConsumer):
     @staticmethod
     async def _get_l0_response(decision: RoutingDecision) -> str:
         """Return the pre-configured L0 deterministic response, tenant-aware."""
+        from src.shared.services.media import replies as media_replies
+
+        media_text = media_replies.text_for_route_reason(decision.route_reason)
+        if media_text:                                  # a voice note / image the bot could not use: fixed polite text, never a greeting
+            return media_text
         if "vcard" in decision.route_reason.lower():
             return _L0_RESPONSES["vcard_confirmation"]
 

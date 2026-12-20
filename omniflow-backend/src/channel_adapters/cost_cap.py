@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import case, update
+from sqlalchemy import case, func, update
 
 from src.channel_adapters.base import ChannelSendError
 from src.shared.db.session import get_system_session
@@ -29,8 +29,12 @@ async def reserve(model, tenant_id: uuid.UUID, cost_halalas: int, label: str, *,
     m = month_key(now)
     same = model.spent_month == m
     spent_now = case((same, model.spent_halalas), else_=0)
+    cap = model.monthly_cap_halalas
+    ceiling = await _plan_ceiling(tenant_id)
+    if ceiling is not None:                                  # the office's own cap can only LOWER what its plan allows (limit key xsms_spend_cap_halalas)
+        cap = func.least(cap, ceiling)
     async with get_system_session() as s:
-        res = await s.execute(update(model).where(model.tenant_id == tenant_id, spent_now + cost_halalas <= model.monthly_cap_halalas)
+        res = await s.execute(update(model).where(model.tenant_id == tenant_id, spent_now + cost_halalas <= cap)
                               .values(spent_halalas=spent_now + cost_halalas, spent_month=m).returning(model.tenant_id))
         ok = res.first() is not None
     if not ok:
@@ -39,6 +43,16 @@ async def reserve(model, tenant_id: uuid.UUID, cost_halalas: int, label: str, *,
         await app_metrics.bump("quota_exhausted_total", f"cost_cap_{model.__tablename__.removesuffix('_connections')}")
         await _notify_once(tenant_id, label, m)
         raise CapReached(label)
+
+
+async def _plan_ceiling(tenant_id: uuid.UUID) -> int | None:
+    """The plan's X/SMS spend ceiling in halalas, or None (no limit / exempt / billing enforcement off / the lookup failed: a billing hiccup must not stop an office's sends)."""
+    try:
+        from src.shared.services.billing import quotas
+
+        return await quotas.plan_limit(tenant_id, "xsms_spend_cap_halalas")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 async def release(model, tenant_id: uuid.UUID, cost_halalas: int, *, now: datetime | None = None) -> None:

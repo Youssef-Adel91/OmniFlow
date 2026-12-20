@@ -1,5 +1,6 @@
 {
   "_comment": "The ONE place plan prices and limits live. Amounts are halalas (1 SAR = 100), VAT-exclusive, yearly = 10 x monthly. Seeding NEVER makes a plan sellable: every priced plan stays is_placeholder=true until you set prices_final to true and run `finalize`. The prices below are TRIAL numbers (499 / 999 / 1,699) - not final. persona_tier: standard | signature | custom (which bot personas a plan may use); max_personas: custom personas an office may own. `retired` plans (business, enterprise) are no longer offered: existing subscriptions keep working, new purchases are closed.",
+  "_limits_comment": "ALL limit numbers are PROVISIONAL (phase 4): the owner decides them, see docs/pricing-decisions.md. Every non-retired plan must define every key in catalog.REQUIRED_PLAN_LIMIT_KEYS. media_seconds_per_month = voice-note seconds; xsms_spend_cap_halalas = ceiling for the X/SMS monthly spend cap; seats = staff users.",
   "prices_final": false,
   "plans": [
     {
@@ -18,7 +19,10 @@
         "whatsapp_numbers": 1,
         "properties": 200,
         "contacts": 1000,
-        "campaigns": false
+        "campaigns": false,
+        "channels": 2,
+        "media_seconds_per_month": 1800,
+        "xsms_spend_cap_halalas": 2000
       }
     },
     {
@@ -37,7 +41,10 @@
         "whatsapp_numbers": 1,
         "properties": 1000,
         "contacts": 10000,
-        "campaigns": true
+        "campaigns": true,
+        "channels": 4,
+        "media_seconds_per_month": 7200,
+        "xsms_spend_cap_halalas": 10000
       }
     },
     {
@@ -56,7 +63,10 @@
         "whatsapp_numbers": 2,
         "properties": 10000,
         "contacts": 50000,
-        "campaigns": true
+        "campaigns": true,
+        "channels": 8,
+        "media_seconds_per_month": 18000,
+        "xsms_spend_cap_halalas": 30000
       }
     },
     {
@@ -69,7 +79,17 @@
       "contact_sales": true,
       "persona_tier": "custom",
       "max_personas": 5,
-      "limits": {}
+      "limits": {
+        "messages_per_month": 50000,
+        "seats": 30,
+        "whatsapp_numbers": 4,
+        "properties": 20000,
+        "contacts": 100000,
+        "campaigns": true,
+        "channels": 12,
+        "media_seconds_per_month": 36000,
+        "xsms_spend_cap_halalas": 50000
+      }
     }
   ],
   "addons": [
@@ -93,5 +113,6 @@
   "retired_plans": [
     "business",
     "enterprise"
-  ]
+  ],
+  "limits_provisional": true
 }

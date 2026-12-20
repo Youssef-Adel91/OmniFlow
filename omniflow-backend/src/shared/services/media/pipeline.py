@@ -132,6 +132,17 @@ async def _fail(event: CanonicalInboundEvent, tenant_id: uuid.UUID, reason: str,
     return Outcome("reply", event, "retry", reason)
 
 
+async def _effective_cap(tenant_id: uuid.UUID, office_cap: int, plan_key: str) -> int:
+    """The office's own cap can only LOWER what its plan allows."""
+    try:
+        from src.shared.services.billing import quotas
+
+        plan_cap = await quotas.plan_limit(tenant_id, plan_key)
+    except Exception:  # noqa: BLE001 - a billing hiccup must not silence the assistant
+        plan_cap = None
+    return office_cap if plan_cap is None else min(office_cap, plan_cap)
+
+
 async def _notify_cap_once(tenant_id: uuid.UUID, what: str) -> None:
     if not await redis_mgr.set_if_absent(f"media_cap_alert:{tenant_id}:{usage.period_of()}:{what}", "1", ttl=_USAGE_TTL):
         return
@@ -201,7 +212,7 @@ async def _audio(event, tenant_id, office, provider) -> Outcome:
     cfg = get_settings()
     if not event.media_url:                                      # e.g. a Telegram voice already over our size/length limit: no reference was kept
         return await _fail(event, tenant_id, "too_large", soft=True)
-    cap = int(office.get("monthly_seconds_cap", cfg.media_monthly_seconds_cap))
+    cap = await _effective_cap(tenant_id, int(office.get("monthly_seconds_cap", cfg.media_monthly_seconds_cap)), "media_seconds_per_month")
     if await _counter(_sec_key(tenant_id)) >= cap:
         await _notify_cap_once(tenant_id, "seconds")
         return await _fail(event, tenant_id, "cap_reached", soft=True)

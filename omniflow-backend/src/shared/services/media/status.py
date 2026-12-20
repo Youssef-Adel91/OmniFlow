@@ -31,7 +31,7 @@ async def media_status(tenant_id: uuid.UUID, office: dict[str, Any]) -> dict[str
         "provider": prov.name if prov else None,
         "voice": {"active": voice == "ok", "reason": voice},
         "image": {"active": image == "ok", "reason": image},
-        "usage": {"seconds": used["seconds"], "seconds_cap": int(office.get("monthly_seconds_cap", cfg.media_monthly_seconds_cap)),
+        "usage": {"seconds": used["seconds"], "seconds_cap": await pipeline._effective_cap(tenant_id, int(office.get("monthly_seconds_cap", cfg.media_monthly_seconds_cap)), "media_seconds_per_month"),
                   "images": used["images"], "images_cap": int(office.get("monthly_image_cap", cfg.media_monthly_image_cap))},
         "limits": {"max_audio_seconds": cfg.media_max_audio_seconds, "max_audio_bytes": cfg.media_max_audio_bytes, "max_image_bytes": cfg.media_max_image_bytes},
     }

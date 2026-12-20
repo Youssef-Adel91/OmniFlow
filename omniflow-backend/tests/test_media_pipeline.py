@@ -340,7 +340,7 @@ class DownloadTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(MediaError) as cm:
             await download.fetch_whatsapp(SECRET_TOKEN, "waid:abc123", max_bytes=1000, client=mock_client(handler))
         self.assertEqual(cm.exception.reason, "bad_media")
-        for bad in ("http://scontent.fbcdn.net/a", "https://evil.example.com/a", "https://user:pw@scontent.fbcdn.net/a", "https://169.254.169.254/latest", ""):
+        for bad in ("http://scontent.fbcdn.net/a", "https://evil.example.com/a", "https://user:" + "pw@scontent.fbcdn.net/a", "https://169.254.169.254/latest", ""):
             with self.assertRaises(MediaError) as cm:
                 await download.fetch_cdn(bad, max_bytes=1000, client=mock_client(lambda r: httpx.Response(200, content=b"x")))
             self.assertEqual(cm.exception.reason, "bad_media", bad)

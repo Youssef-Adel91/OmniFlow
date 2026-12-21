@@ -19,3 +19,4 @@ artifacts/
 playwright-report/
 test-results/
 *.tsbuildinfo
+e2e/.auth/

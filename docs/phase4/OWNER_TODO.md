@@ -44,3 +44,8 @@
 ## 8) فحص الحمل
 - [ ] قبل أول عميل كبير: شغّل `loadtest/run_local.sh` على الخادم الحقيقي ضد قاعدة بيانات مؤقتة (ليس الإنتاج) وقارن بالأرقام في `docs/capacity.md`.
 - [ ] قرّر مع المطوّر: (أ) كاش لبحث رقم الواتساب ← المكتب، (ب) حفظ الرسالة قبل الرد 200، (ج) رفع `max_connections` في PostgreSQL إلى 200. الأسباب في `docs/capacity.md`.
+
+## 9) اختبارات المتصفح مع Clerk
+- [ ] أنشئ (أو افتح) نسخة **Development** من Clerk للـstaging، وأضف مستخدم اختبار (إيميل + كلمة سر) واجعله ADMIN لمكتب تجريبي.
+- [ ] ضع هذه المتغيرات في البيئة التي تشغّل الاختبارات (لا ترفعها للـGit): `CLERK_SECRET_KEY` (sk_test_…)، `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (pk_test_…)، `E2E_CLERK_EMAIL`، `E2E_CLERK_PASSWORD`، `E2E_BASE_URL`.
+- [ ] شغّل: `cd omniflow-frontend && npx playwright test --trace off`. الخطوات التفصيلية في `docs/e2e-clerk.md`.

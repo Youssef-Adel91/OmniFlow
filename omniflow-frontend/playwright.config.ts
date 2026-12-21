@@ -63,8 +63,13 @@ export default defineConfig({
   },
 
   projects: [
+    // Clerk: testing token + one sign-in, both skipped (not failed) when the keys are absent. Signed-in specs reuse e2e/.auth/user.json.
+    { name: 'clerk-global', testMatch: /global\.setup\.ts/ },
+    { name: 'clerk-auth', testMatch: /auth\.setup\.ts/, dependencies: ['clerk-global'], use: { ...devices['Desktop Chrome'] } },
     {
       name: 'chromium',
+      testIgnore: /\.setup\.ts/,
+      dependencies: ['clerk-auth'],
       use: {
         ...devices['Desktop Chrome'],
         /* Run headed if the env var HEADED=1 is set, otherwise headless */

@@ -93,6 +93,22 @@ export default function HoursHandoffSection({ hours, handoff, onSaved, onDirtyHo
             <Field label="مهلة الرد المستهدفة (SLA) بالدقائق" htmlFor="handoff-sla" hint="تُستخدم في لوحة التحكم لعدّ المحادثات التي تجاوزت زمن الرد المستهدف.">
               <input id="handoff-sla" type="number" min={1} max={1440} value={fd.sla_minutes} onChange={(e) => f.setDraft({ ...fd, sla_minutes: Math.min(1440, Math.max(1, Number(e.target.value) || 1)) })} className={`${inputClass} max-w-[10rem]`} dir="ltr" />
             </Field>
+            <fieldset className="space-y-3">
+              <Field label="إشعار الموظف خارج لوحة التحكم" htmlFor="handoff-notify-channel" hint="عند كل تحويل نرسل للموظف ملخصًا قصيرًا ورابط المحادثة، ونذكّره مرة واحدة إن لم يردّ أحد خلال مهلة الـ SLA. «بدون» = إشعار داخل اللوحة فقط.">
+                <select id="handoff-notify-channel" value={fd.notify_channel} onChange={(e) => f.setDraft({ ...fd, notify_channel: e.target.value as typeof fd.notify_channel, notify_destination: "" })} className={`${inputClass} max-w-[16rem]`}>
+                  <option value="none">بدون</option>
+                  <option value="whatsapp">واتساب</option>
+                  <option value="telegram">تيليجرام</option>
+                  <option value="email">بريد إلكتروني</option>
+                </select>
+              </Field>
+              {fd.notify_channel !== "none" && (
+                <Field label={fd.notify_channel === "whatsapp" ? "رقم واتساب الموظف (مثل +966501234567)" : fd.notify_channel === "telegram" ? "معرّف محادثة تيليجرام (رقم)" : "بريد الموظف"} htmlFor="handoff-notify-dest"
+                  hint={fd.notify_channel === "whatsapp" ? "تنبيه: واتساب لا يقبل رسالة نصية حرة إلا إذا راسل هذا الرقم رقم المكتب خلال آخر 24 ساعة." : fd.notify_channel === "telegram" ? "يجب أن يكون الموظف قد بدأ محادثة مع بوت المكتب أولًا." : undefined}>
+                  <input id="handoff-notify-dest" value={fd.notify_destination} onChange={(e) => f.setDraft({ ...fd, notify_destination: e.target.value })} className={`${inputClass} max-w-[20rem]`} dir="ltr" maxLength={254} />
+                </Field>
+              )}
+            </fieldset>
             <SaveBar dirty={f.dirty} saving={f.saving} error={f.error} savedAt={f.savedAt} onSave={() => void f.submit()} onReset={f.reset} />
           </div>
         )}

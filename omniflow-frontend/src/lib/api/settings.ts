@@ -162,6 +162,8 @@ export interface HandoffPrefs {
   round_robin: boolean;
   handoff_message: string;
   sla_minutes: number;
+  notify_channel: "none" | "whatsapp" | "telegram" | "email";
+  notify_destination: string;
 }
 export interface AiConstraints { no_price_without_inventory: boolean; no_legal_or_financial_advice: boolean; no_competitor_mentions: boolean; ask_budget_early: boolean }
 export interface AiBehavior {

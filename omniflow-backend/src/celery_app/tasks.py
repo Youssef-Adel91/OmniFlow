@@ -795,6 +795,14 @@ async def _billing_llm_rollup_async() -> dict[str, Any]:
     return {"rows": await llm_cost.rollup_daily()}
 
 
+@app.task(name="omniflow.handoff_delivery_sweep", bind=True, max_retries=1)
+def handoff_delivery_sweep(self) -> dict[str, Any]:  # noqa: ANN001
+    """Send / retry / acknowledge / remind staff notifications for handed-off conversations."""
+    from src.shared.services import handoff_delivery
+
+    return _run(handoff_delivery.sweep)
+
+
 @app.task(name="omniflow.billing_usage_flush", bind=True, max_retries=2)
 def billing_usage_flush(self) -> dict[str, Any]:  # noqa: ANN001
     """Persist the Redis AI-message counters and stamp the 80 % / 100 % alert times (delivery of the alert lands with notifications)."""

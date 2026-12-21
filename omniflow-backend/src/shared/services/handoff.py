@@ -87,6 +87,11 @@ async def perform_handoff(tenant_id: uuid.UUID, conversation_id: uuid.UUID, *, r
                    {"conversation_id": str(conversation_id), "reason": reason[:80] if reason and reason not in SILENT_REASONS else None,
                     "assigned_agent_id": str(agent_id) if agent_id else None})
 
+    if reason not in SILENT_REASONS:
+        from src.shared.services import handoff_delivery
+
+        await handoff_delivery.enqueue(tenant_id, conversation_id, handoff, reason=reason, now=now)
+
     open_now = prefs_svc.is_open(hours, now)
     text: str | None
     if reason in SILENT_REASONS:

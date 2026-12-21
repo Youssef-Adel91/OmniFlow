@@ -96,6 +96,12 @@ app.conf.beat_schedule = {
         "schedule": 60.0,  # every minute
         "options": {"expires": 55},  # drop if the previous run is still queued
     },
+    # Staff notification for handoffs: send / retry / acknowledge / one reminder.
+    "handoff-delivery-sweep": {
+        "task": "omniflow.handoff_delivery_sweep",
+        "schedule": 60.0,
+        "options": {"expires": 55},
+    },
     # VCard drip sequence: REMINDER_1 (1h) → REMINDER_2 (24h) → DORMANT (7d).
     "vcard-reminder-check": {
         "task": "omniflow.vcard_reminder_check",

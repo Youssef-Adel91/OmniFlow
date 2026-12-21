@@ -92,6 +92,25 @@ class Handoff(BaseModel):
     round_robin: bool = True
     handoff_message: str = Field(default=DEFAULT_HANDOFF_MESSAGE, max_length=1000)
     sla_minutes: int = Field(default=15, ge=1, le=1440)
+    # Who is told (outside the dashboard) when a conversation is handed to a person. "none" = in-app notification only.
+    notify_channel: Literal["none", "whatsapp", "telegram", "email"] = "none"
+    notify_destination: str = Field(default="", max_length=254)        # whatsapp: +E.164 · telegram: numeric chat id (the person must have started the bot) · email: address
+
+    @model_validator(mode="after")
+    def _notify(self) -> "Handoff":
+        d = self.notify_destination.strip()
+        self.notify_destination = d
+        if self.notify_channel == "none":
+            self.notify_destination = ""
+        elif not d:
+            raise ValueError("حدّد وجهة إشعار التحويل")
+        elif self.notify_channel == "whatsapp" and not re.fullmatch(r"\+\d{8,15}", d):
+            raise ValueError("رقم واتساب يجب أن يكون بصيغة دولية مثل +966501234567")
+        elif self.notify_channel == "telegram" and not re.fullmatch(r"-?\d{5,20}", d):
+            raise ValueError("معرّف محادثة تيليجرام يجب أن يكون رقمًا")
+        elif self.notify_channel == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", d):
+            raise ValueError("بريد إلكتروني غير صالح")
+        return self
 
     @field_validator("keywords")
     @classmethod

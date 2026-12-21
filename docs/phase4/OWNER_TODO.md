@@ -28,3 +28,9 @@
 - [ ] أنشئ حسابًا عند مزود ثانٍ (مثلاً Groq أو OpenRouter) وخذ مفتاح API.
 - [ ] في `.env.prod` ضع: `LLM_FALLBACK_API_KEY` و`LLM_FALLBACK_MODEL` (اسم النموذج) و`LLM_FALLBACK_BASE_URL` إن لم يكن Groq. بدون المفتاح يبقى الاحتياطي مطفأ.
 - [ ] اربط تنبيه `LlmAllProvidersFailing` بقناة Telegram/إيميل في Alertmanager (مهمة 7).
+
+## 6) الخصوصية والامتثال (PDPL)
+- [ ] اعرض على مستشارك القانوني: نص إشعار الموافقة (الإعدادات ← الخصوصية)، سياسة الخصوصية والشروط، ومدد الاحتفاظ. النص الحالي مؤقت.
+- [ ] بعد الاعتماد: فعّل إشعار الموافقة من الإعدادات، وحدّد مدد الاحتفاظ لكل مكتب.
+- [ ] لتفعيل الحذف التلقائي على الخادم: `RETENTION_ENABLED=true` ثم راقب تقرير الوضع التجريبي أسبوعًا، ثم `RETENTION_DRY_RUN=false`.
+- [ ] في لوحة مطوّري Meta ← إعدادات التطبيق: ضع رابط Data Deletion Request Callback: `https://<نطاقك>/api/v1/webhooks/meta/data-deletion` (لم نجرّبه مع Meta الحقيقية).

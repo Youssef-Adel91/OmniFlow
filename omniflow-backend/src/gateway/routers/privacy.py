@@ -88,3 +88,25 @@ async def anonymize(user: CurrentUser, session: AuthTenantSession, customer_id: 
         return await svc.anonymize_customer(session, user.tenant_id, customer_id, user.user_id, body.reason)
     except svc.PrivacyError as e:
         raise _err(e) from e
+
+
+@router.get("/conversations/{conversation_id}/export")
+async def export_conversation(user: CurrentUser, session: AuthTenantSession, conversation_id: Annotated[uuid.UUID, Path()]) -> Response:
+    _admin(user)
+    try:
+        data = await svc.export_conversation(session, user.tenant_id, conversation_id, user.user_id)
+    except svc.PrivacyError as e:
+        raise _err(e) from e
+    return Response(content=json.dumps(data, ensure_ascii=False, indent=2), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="conversation-{conversation_id}.json"', "Cache-Control": "private, no-store"})
+
+
+@router.post("/conversations/{conversation_id}/delete")
+async def delete_conversation(user: CurrentUser, session: AuthTenantSession, conversation_id: Annotated[uuid.UUID, Path()], body: AnonymizeBody) -> dict:
+    _admin(user)
+    if body.confirm.strip() != str(conversation_id):
+        raise HTTPException(status_code=422, detail={"code": "CONFIRMATION_MISMATCH", "message": "تأكيد غير مطابق. الحذف نهائي — أدخل معرّف المحادثة للتأكيد."})
+    try:
+        return await svc.delete_conversation(session, user.tenant_id, conversation_id, user.user_id, body.reason)
+    except svc.PrivacyError as e:
+        raise _err(e) from e

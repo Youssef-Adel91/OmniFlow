@@ -24,7 +24,7 @@ import structlog
 from sqlalchemy import delete, func, select
 
 from src.shared.core.config import Settings, get_settings
-from src.shared.db.models import ApiUsageLog, AuditLog, Conversation, Customer, CustomerReport, DataDeletionRequest, Tenant, WebhookDelivery
+from src.shared.db.models import ApiUsageLog, AuditLog, Conversation, Customer, CustomerReport, DataDeletionRequest, Message, Tenant, TenantPreferences, WebhookDelivery
 from src.shared.services import erasure_files, privacy
 
 logger = structlog.get_logger(__name__)
@@ -43,6 +43,8 @@ class TenantReport:
     anonymized: int = 0
     anonymize_failed: int = 0
     orphan_report_files: int = 0
+    office_conversations: int = 0          # conversations wiped by the office's own `privacy.conversation_retention_days`
+    office_media: int = 0                  # media pointers dropped by `privacy.media_retention_days`
     deleted: dict[str, int] = field(default_factory=dict)
     error: str | None = None
 
@@ -66,6 +68,31 @@ async def inactive_customer_ids(session, tenant_id: uuid.UUID, cutoff: datetime,
     if newer_than is not None:
         q = q.where(activity >= newer_than)
     return list((await session.scalars(q.order_by(activity).limit(limit))).all())
+
+
+async def office_retention(session, tenant_id: uuid.UUID, now: datetime, dry: bool, rep: TenantReport, batch: int) -> None:
+    from sqlalchemy import exists, update
+
+    from src.shared.services import tenant_prefs as prefs_svc
+
+    row = await session.scalar(select(TenantPreferences).where(TenantPreferences.tenant_id == tenant_id))
+    p = prefs_svc.with_defaults("privacy", getattr(row, "privacy", None) if row else None)
+    conv_days, media_days = int(p["conversation_retention_days"]), int(p["media_retention_days"])
+    if conv_days > 0:
+        cutoff = (now - timedelta(days=conv_days)).replace(tzinfo=None)         # conversations.last_message_at is naive UTC
+        has_content = exists().where(Message.conversation_id == Conversation.conversation_id, (Message.text_content.is_not(None)) | (Message.s3_media_url.is_not(None)))
+        ids = list((await session.scalars(select(Conversation.conversation_id).where(Conversation.tenant_id == tenant_id, Conversation.last_message_at < cutoff, has_content)
+                                          .order_by(Conversation.last_message_at).limit(batch))).all())
+        rep.office_conversations = len(ids)
+        if ids and not dry:
+            await privacy.wipe_conversations(session, tenant_id, ids)
+    if media_days > 0:
+        limit = now - timedelta(days=media_days)
+        where = (Message.tenant_id == tenant_id, Message.created_at < limit, Message.s3_media_url.is_not(None))
+        n = int(await session.scalar(select(func.count()).select_from(Message).where(*where)) or 0)
+        rep.office_media = n
+        if n and not dry:
+            await session.execute(update(Message).where(*where).values(s3_media_url=None))
 
 
 async def run_for_tenant(session, tenant_id: uuid.UUID, *, dry_run: bool | None = None, now: datetime | None = None, file_store=None,
@@ -101,6 +128,9 @@ async def run_for_tenant(session, tenant_id: uuid.UUID, *, dry_run: bool | None 
                     rep.anonymize_failed += 1
                     logger.warning("retention_anonymize_failed", tenant_id=str(tenant_id), customer_id=str(cid), error=type(exc).__name__)
 
+    # office-chosen retention (Settings > Privacy): conversations and media pointers older than the office's own number of days
+    await office_retention(session, tenant_id, now, dry, rep, cfg.retention_batch_limit)
+
     # 3a) files that survived an older erasure (report rows still pointing at a file)
     orphans = (await session.execute(select(CustomerReport).join(Customer, Customer.customer_id == CustomerReport.customer_id)
                                      .where(CustomerReport.tenant_id == tenant_id, Customer.erased_at.is_not(None), CustomerReport.s3_url.is_not(None)))).scalars().all()
@@ -129,9 +159,10 @@ async def run_for_tenant(session, tenant_id: uuid.UUID, *, dry_run: bool | None 
     await sweep("webhook_deliveries", WebhookDelivery, WebhookDelivery.created_at, cfg.retention_webhook_delivery_days, (WebhookDelivery.status != "pending",))
     await sweep("audit_logs", AuditLog, AuditLog.created_at, cfg.retention_audit_log_days)
 
-    if not dry and (rep.anonymized or sum(rep.deleted.values()) or rep.orphan_report_files):
+    if not dry and (rep.anonymized or sum(rep.deleted.values()) or rep.orphan_report_files or rep.office_conversations or rep.office_media):
         session.add(AuditLog(tenant_id=tenant_id, actor_user_id=None, action="retention.run", entity_type="tenant", entity_id=str(tenant_id),
-                             details={"anonymized": rep.anonymized, "deleted": rep.deleted, "orphan_files": rep.orphan_report_files}))
+                             details={"anonymized": rep.anonymized, "deleted": rep.deleted, "orphan_files": rep.orphan_report_files,
+                                     "office_conversations": rep.office_conversations, "office_media": rep.office_media}))
     return rep
 
 

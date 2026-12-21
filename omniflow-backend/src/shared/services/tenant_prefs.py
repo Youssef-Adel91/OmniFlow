@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from src.shared.core.config import get_settings
 from src.shared.services.bulk_import.text import norm_text
 
-SECTIONS = ("business_hours", "handoff", "ai_behavior", "identity", "social_comments", "sales", "media")
+SECTIONS = ("business_hours", "handoff", "ai_behavior", "identity", "social_comments", "sales", "media", "privacy")
 DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 DAY_LABELS_AR = {"sun": "الأحد", "mon": "الإثنين", "tue": "الثلاثاء", "wed": "الأربعاء", "thu": "الخميس", "fri": "الجمعة", "sat": "السبت"}
 CURRENCIES = ("SAR", "AED", "KWD", "QAR", "BHD", "OMR", "EGP", "USD", "EUR")
@@ -294,6 +294,28 @@ class Media(BaseModel):
 
 
 MODELS["media"] = Media
+
+
+# PLACEHOLDER wording — a lawyer must replace it before the notice is switched on (docs/phase4/OWNER_TODO.md, section 6).
+DEFAULT_CONSENT_NOTICE = "نستخدم المساعد الآلي للرد على رسائلك وقد يطّلع موظفونا عليها لخدمتك. بمتابعتك المحادثة فإنك توافق على معالجة بياناتك لهذا الغرض. للاستفسار أو لطلب حذف بياناتك راسلنا."
+
+
+class Privacy(BaseModel):
+    """Per-office data retention + the notice shown to customers. 0 days = keep (the default: nothing is deleted unless the office chooses)."""
+    conversation_retention_days: int = Field(default=0, ge=0, le=3650)   # delete conversations (and their messages) with no activity for this long; 0 = keep
+    media_retention_days: int = Field(default=0, ge=0, le=3650)          # drop stored media references / voice-note audio pointers older than this; 0 = keep
+    consent_notice_enabled: bool = False                                  # OFF until a lawyer approved the wording
+    consent_notice_text: str = Field(default=DEFAULT_CONSENT_NOTICE, max_length=1000)
+
+    @field_validator("conversation_retention_days", "media_retention_days")
+    @classmethod
+    def _min_days(cls, v: int) -> int:
+        if 0 < v < 7:
+            raise ValueError("أقل مدة احتفاظ مسموحة 7 أيام")
+        return v
+
+
+MODELS["privacy"] = Privacy
 
 
 async def office_timezone(tenant_id: str | uuid.UUID | None) -> str:

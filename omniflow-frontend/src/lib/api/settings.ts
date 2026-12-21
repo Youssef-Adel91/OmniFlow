@@ -204,6 +204,8 @@ export interface SalesPrefs {
 export interface MediaPrefs {
   voice_enabled: boolean; image_enabled: boolean; retention: "delete_after_processing" | "keep_7_days"; monthly_seconds_cap: number; monthly_image_cap: number; reviewed: boolean;
 }
+export interface PrivacyPrefs { conversation_retention_days: number; media_retention_days: number; consent_notice_enabled: boolean; consent_notice_text: string }
+export const DEFAULT_PRIVACY: PrivacyPrefs = { conversation_retention_days: 0, media_retention_days: 0, consent_notice_enabled: false, consent_notice_text: "" };
 export const DEFAULT_MEDIA: MediaPrefs = { voice_enabled: true, image_enabled: true, retention: "delete_after_processing", monthly_seconds_cap: 3600, monthly_image_cap: 100, reviewed: false };
 export type MediaReason = "ok" | "flag_off" | "no_key" | "no_model" | "office_off";
 export interface MediaStatus {
@@ -212,9 +214,9 @@ export interface MediaStatus {
   usage: { seconds: number; seconds_cap: number; images: number; images_cap: number };
   limits: { max_audio_seconds: number; max_audio_bytes: number; max_image_bytes: number };
 }
-export type PrefSection = "business_hours" | "handoff" | "ai_behavior" | "identity" | "social_comments" | "sales" | "media";
+export type PrefSection = "business_hours" | "handoff" | "ai_behavior" | "identity" | "social_comments" | "sales" | "media" | "privacy";
 export interface PreferencesResponse {
-  preferences: { business_hours: BusinessHours; handoff: HandoffPrefs; ai_behavior: AiBehavior; identity: IdentityPrefs; social_comments: SocialCommentsPrefs; sales?: SalesPrefs; media?: MediaPrefs };
+  preferences: { business_hours: BusinessHours; handoff: HandoffPrefs; ai_behavior: AiBehavior; identity: IdentityPrefs; social_comments: SocialCommentsPrefs; sales?: SalesPrefs; media?: MediaPrefs; privacy?: PrivacyPrefs };
   media_status?: MediaStatus | null;
   features?: { social_comment_replies?: boolean; sales_closing?: boolean };
   configured: Record<PrefSection, boolean>;

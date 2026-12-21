@@ -40,3 +40,7 @@
 - [ ] أسبوعيًا (cron أو systemd timer): `./restore-test.sh`.
 - [ ] نسخة خارج الخادم (مطفأة الآن): أنشئ remote في rclone (Backblaze/Google Drive/…)، ثم ضع في `.env.prod`: `OFFHOST_COMMAND='rclone copy "$BACKUP_ROOT" remote:omniflow-backups --max-age 2d'`.
 - [ ] وصول التنبيهات: أنشئ بوت تيليجرام من @BotFather، أضفه لمجموعة، خذ chat id، ضع `ALERT_TELEGRAM_BOT_TOKEN` و`ALERT_TELEGRAM_CHAT_ID` (أو متغيرات البريد) في `.env.prod`، ثم `./monitoring/render-alertmanager.sh` وضع `ALERTMANAGER_CONFIG=./monitoring/alertmanager.generated.yml` وأعد تشغيل alertmanager، وتأكد أن رسالة اختبار وصلت.
+
+## 8) فحص الحمل
+- [ ] قبل أول عميل كبير: شغّل `loadtest/run_local.sh` على الخادم الحقيقي ضد قاعدة بيانات مؤقتة (ليس الإنتاج) وقارن بالأرقام في `docs/capacity.md`.
+- [ ] قرّر مع المطوّر: (أ) كاش لبحث رقم الواتساب ← المكتب، (ب) حفظ الرسالة قبل الرد 200، (ج) رفع `max_connections` في PostgreSQL إلى 200. الأسباب في `docs/capacity.md`.

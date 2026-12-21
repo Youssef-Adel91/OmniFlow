@@ -312,6 +312,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             logger.info("llm_invoker_skipped_subscription_blocked", tenant_id=str(tenant_id), reason=block_reason)
             return
 
+        from src.shared.services import readiness
+
+        if not await readiness.bot_is_live(tenant_id):          # only when GO_LIVE_GATE_ENABLED: the office never activated its bot on the readiness page
+            logger.info("llm_invoker_skipped_not_activated", tenant_id=str(tenant_id))
+            return
+
         if decision.conversation_id:
             state = await load_conversation_state(tenant_id, decision.conversation_id)
             if state["is_human_active"] or state["is_processing_restricted"]:

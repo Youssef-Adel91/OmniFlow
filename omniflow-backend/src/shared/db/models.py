@@ -103,6 +103,10 @@ class Tenant(Base, TimestampMixin):
         comment="FAL license number — verified via REGA Broker Verification API",
     )
     onboarding_state: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"), comment="Checklist state: bot_tested_at, dismissed_at")
+    bot_activated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, comment="When the office switched its bot on (go-live readiness page); NULL = not live yet")
+    legal_accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    legal_accepted_version: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    legal_accepted_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     facebook_user_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, comment="Facebook user who connected the Page (for Meta data-deletion requests)")
     vat_number: Mapped[Optional[str]] = mapped_column(String(15), comment="Buyer VAT number for B2B e-invoices; empty = simplified (B2C) invoice")
     cr_number: Mapped[Optional[str]] = mapped_column(String(20))

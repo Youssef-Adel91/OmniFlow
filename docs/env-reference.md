@@ -339,3 +339,5 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 | `MEDIA_MONTHLY_SECONDS_CAP` | `3600` | Default per-office monthly cap on transcribed audio seconds (an office can lower/raise it in Settings -> AI -> media). Conservative placeholder: the owner decides the real number. |
 | `MEDIA_MONTHLY_IMAGE_CAP` | `100` | Default per-office monthly cap on image-understanding calls. Placeholder. |
 | `MEDIA_RETENTION_DEFAULT` | `delete_after_processing` | delete_after_processing (keep only the text) or keep_7_days. |
+| `GO_LIVE_GATE_ENABLED` | `false` | OFF: the bot answers regardless of the readiness page. ON: an office's bot stays silent until an admin activates it on the go-live readiness page (existing offices are treated as already activated by migration 0048). |
+| `LEGAL_VERSION` | `placeholder-1` | Version label of the terms/privacy text offices accept on the readiness page. Bump it when the lawyer approves new text: offices must accept again. |

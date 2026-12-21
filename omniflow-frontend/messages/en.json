@@ -9,7 +9,8 @@
     "broadcasts": "Broadcasts",
     "reports": "Reports",
     "settings": "Settings",
-    "support": "Support"
+    "support": "Support",
+    "readiness": "Go-live"
   },
   "header": {
     "search": "Search...",

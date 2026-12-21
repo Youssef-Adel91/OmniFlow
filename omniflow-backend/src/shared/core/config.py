@@ -451,6 +451,9 @@ class Settings(BaseSettings):
     media_failure_threshold: int = 2                           # consecutive media failures for one customer before a staff handoff
     media_monthly_seconds_cap: int = 3600                      # default per-office cap on transcribed audio seconds per month (an office can lower it in its media settings)
     media_monthly_image_cap: int = 100                         # default per-office cap on image-understanding calls per month
+    # ── Go-live readiness (phase 4) ──
+    go_live_gate_enabled: bool = False                         # OFF: the bot answers whatever the readiness page says. ON: an office's bot stays silent until it was activated there.
+    legal_version: str = "placeholder-1"                       # bump when the lawyer approves new terms/privacy text: offices must accept again
     media_retention_default: Literal["delete_after_processing", "keep_7_days"] = "delete_after_processing"
 
     # ── ElevenLabs TTS (Sprint 14 — Voice Notes) ─────────────────────────────

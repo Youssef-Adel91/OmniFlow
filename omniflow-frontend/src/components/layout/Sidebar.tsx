@@ -20,6 +20,7 @@ import {
   Loader2,
   X,
   KanbanSquare,
+  Rocket,
 } from "lucide-react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,7 @@ const PRIMARY_NAV: NavItem[] = [
 const PIPELINE_NAV: NavItem = { key: "pipeline", href: "/pipeline", icon: KanbanSquare };
 
 const SECONDARY_NAV: NavItem[] = [
+  { key: "readiness", href: "/readiness", icon: Rocket },
   { key: "settings", href: "/settings", icon: Settings },
   { key: "support",  href: "/support",  icon: HelpCircle },
 ];

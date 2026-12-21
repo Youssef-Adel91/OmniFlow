@@ -49,3 +49,6 @@
 - [ ] أنشئ (أو افتح) نسخة **Development** من Clerk للـstaging، وأضف مستخدم اختبار (إيميل + كلمة سر) واجعله ADMIN لمكتب تجريبي.
 - [ ] ضع هذه المتغيرات في البيئة التي تشغّل الاختبارات (لا ترفعها للـGit): `CLERK_SECRET_KEY` (sk_test_…)، `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (pk_test_…)، `E2E_CLERK_EMAIL`، `E2E_CLERK_PASSWORD`، `E2E_BASE_URL`.
 - [ ] شغّل: `cd omniflow-frontend && npx playwright test --trace off`. الخطوات التفصيلية في `docs/e2e-clerk.md`.
+
+## 10) تيك توك
+- [ ] قناة تيك توك مطفأة (`FEATURE_TIKTOK_CHANNEL=false`) ولم نتحقق من تفاصيلها من وثائق TikTok Business Messaging الرسمية (لم نستطع فتح الموقع). قبل التفعيل: افتح الوثائق الرسمية، أو اسمح لنا بالوصول إلى `developers.tiktok.com` و`business-api.tiktok.com` لنراجع الحقائق في الكود.

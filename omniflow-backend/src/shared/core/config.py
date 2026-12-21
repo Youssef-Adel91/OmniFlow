@@ -367,6 +367,13 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     groq_api_key: str = ""
     llm_free_only: bool = False
+    # ── Second LLM provider (fallback) — OFF unless a key AND model are set ─────────────────────────────────
+    llm_fallback_api_key: str = ""
+    llm_fallback_base_url: str = "https://api.groq.com/openai/v1"
+    llm_fallback_model: str = ""
+    llm_fallback_timeout_seconds: float = 20.0
+    llm_breaker_failure_threshold: int = 5
+    llm_breaker_cooldown_seconds: float = 60.0
     llm_base_url: str = Field(
         default="https://openrouter.ai/api/v1",
         description="Base URL for OpenAI-compatible API (OpenRouter or Groq). "

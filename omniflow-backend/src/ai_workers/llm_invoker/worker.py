@@ -536,21 +536,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         # One retry absorbs a transient blip; if that also fails, the customer
         # gets a real natural-language reply instead of nothing, and the
         # conversation is still escalated so a human follows up.
-        llm_response = None
-        last_exc: Exception | None = None
-        for attempt in range(2):
-            try:
-                llm_response = await gemini_client.generate_response(
-                    messages=gemini_messages,
-                    tier=tier,
-                    system_prompt=system_prompt,
-                    tenant_context=tenant_context,
-                    rag_context=rag_context,
-                )
-                break
-            except Exception as exc:
-                last_exc = exc
-                log.warning("llm_invoker_call_failed", attempt=attempt + 1, error=str(exc)[:200])
+        from src.shared.services import llm_resilience
+
+        # primary (behind a circuit breaker, 2 attempts) -> optional second provider -> None (canned reply + handoff below)
+        llm_response, last_exc = await llm_resilience.generate(
+            gemini_client.generate_response, messages=gemini_messages, tier=tier, system_prompt=system_prompt,
+            tenant_context=tenant_context, rag_context=rag_context)
 
         if llm_response is None and sales_match is not None and sales_match.listings:
             # The model failed (timeout, rate limit, outage) but the deterministic database match has the answer: send THAT — the customer gets his properties, not an apology.
@@ -571,7 +562,14 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                 llm_response=None,
                 latency_ms=int((asyncio.get_event_loop().time() - start_ns) * 1000),
             )
-            await self._publish_escalation_event(decision)
+            # every provider failed: the canned reply above told the customer someone will follow up; make that true (assign + notify staff)
+            try:
+                from src.shared.services.handoff import perform_handoff
+
+                await perform_handoff(decision.tenant_id, decision.conversation_id, reason="llm_unavailable", required=True)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("llm_unavailable_handoff_failed", error=type(exc).__name__)
+                await self._publish_escalation_event(decision)
             return
 
         # Handle safety block

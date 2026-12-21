@@ -341,3 +341,9 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 | `MEDIA_RETENTION_DEFAULT` | `delete_after_processing` | delete_after_processing (keep only the text) or keep_7_days. |
 | `GO_LIVE_GATE_ENABLED` | `false` | OFF: the bot answers regardless of the readiness page. ON: an office's bot stays silent until an admin activates it on the go-live readiness page (existing offices are treated as already activated by migration 0048). |
 | `LEGAL_VERSION` | `placeholder-1` | Version label of the terms/privacy text offices accept on the readiness page. Bump it when the lawyer approves new text: offices must accept again. |
+| `LLM_FALLBACK_API_KEY` | `` | Second LLM provider key (OpenAI-compatible). Empty = fallback OFF. |
+| `LLM_FALLBACK_BASE_URL` | `https://api.groq.com/openai/v1` | Base URL of the fallback provider. |
+| `LLM_FALLBACK_MODEL` | `` | Model id used on the fallback provider (required to enable it). |
+| `LLM_FALLBACK_TIMEOUT_SECONDS` | `20` | Timeout for one fallback call. |
+| `LLM_BREAKER_FAILURE_THRESHOLD` | `5` | Consecutive primary failures that open the circuit breaker. |
+| `LLM_BREAKER_COOLDOWN_SECONDS` | `60` | How long the breaker stays open before one probe call. |

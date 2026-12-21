@@ -4,7 +4,7 @@ Tool: **Locust** (pure Python, installs from PyPI: `pip install locust`). k6 was
 Nothing here is copied into a production image: this folder sits outside `omniflow-backend/` and `omniflow-frontend/` (the Docker build contexts).
 
 ```bash
-export DATABASE_URL=postgresql+asyncpg://postgres:PASSWORD@localhost:5432/omni_ci     # a THROW-AWAY database with the OmniFlow schema (alembic head)
+export DATABASE_URL="postgresql+asyncpg://<db-user>:<db-password>@localhost:5432/omni_ci"   # a THROW-AWAY database with the OmniFlow schema (alembic head)
 export PGBOUNCER_PORT=6432                                                              # optional: put a PgBouncer (transaction mode) in front, like production
 loadtest/run_local.sh --rate-limit off --stages "25 50 100 150 200 300" --seconds 25   # capacity numbers
 loadtest/run_local.sh --rate-limit on  --stages "100 300"                               # abuse protections switched on

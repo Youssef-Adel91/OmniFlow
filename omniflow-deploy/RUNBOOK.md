@@ -115,6 +115,11 @@ docker exec prod-postgres psql -U "$POSTGRES_USER" omniflow_restore -c "select c
 **Qdrant / MinIO:** `./restore.sh qdrant <collection> <snapshot-file>` و`./restore.sh minio <backup-bucket>/<timestamp>/<source-bucket> <destination-bucket>`.
 **تدريب:** `tests/restore_drill.sh` يختبر استرجاع Qdrant وMinIO فقط (على مكدّس تطوير فيه الحاويات، مع متغيرات الأسماء في رأس الملف) — **لم يُشغَّل في البيئة التي كُتب فيها هذا الدليل**، وكذلك لم يُجرَّب استرجاع PostgreSQL على الخادم الإنتاجي. افعل ذلك كل ربع سنة.
 
+## 12.4) اختبار الاسترجاع الأسبوعي وفحص الدخان بعد كل نشر
+- `./restore-test.sh` — يستعيد **أحدث** نسخة PostgreSQL إلى قاعدة مؤقتة `restore_test_<وقت>`، يقارن الإصدار وعدد الجداول وسياسات RLS مع الحية، ثم يحذف المؤقتة. القاعدة الحية لا تُمسّ. يفشل إن كانت أحدث نسخة أقدم من 30 ساعة (النسخ لا تعمل). `--dry-run` يطبع الخطة فقط. للتأكد من وجود نسخة خارج الخادم: `./restore-test.sh --offsite remote:omniflow-backups` (يحتاج rclone؛ النسخ الخارجي نفسه يتم عبر `OFFHOST_COMMAND` في `.env.prod` وهو **مُطفأ** افتراضيًا).
+- `./smoke.sh --base-url https://نطاقك` بعد كل `deploy.sh`/`update.sh`: الصحة، حدّ الدخول، ويب‌هوك وهمي موقَّع لكل قناة مفعّلة (يقرأ السر من `.env.prod` ولا يطبعه)، المايجريشن عند الـhead، وجود الخطط، القرص والذاكرة وحالة الحاويات. يخرج بـ 1 عند أي فشل. **لم يُشغَّل على خادم حقيقي بعد** (جُرّب محليًا على تطبيق FastAPI فقط).
+- وصول التنبيهات: عبّئ متغيرات `ALERT_*` في `.env.prod` ثم `./monitoring/render-alertmanager.sh` وضع `ALERTMANAGER_CONFIG=./monitoring/alertmanager.generated.yml` وأعد تشغيل alertmanager. تيليجرام و/أو بريد؛ الأسرار تُكتب في ملفات `monitoring/secrets/` بصلاحية 600.
+
 ## 12.5) تحديث روتيني بعد دمج كود جديد
 `./update.sh` (نسخة احتياطية ← `git merge --ff-only` ← `./deploy.sh`؛ يطبع الـ commit قبل وبعد، ويتوقف إن فشل الـ fast-forward). أضف `--seed` فقط عند تغيّر الخطط أو الـ personas. غير مجرَّب على خادم حقيقي بعد.
 

@@ -34,3 +34,9 @@
 - [ ] بعد الاعتماد: فعّل إشعار الموافقة من الإعدادات، وحدّد مدد الاحتفاظ لكل مكتب.
 - [ ] لتفعيل الحذف التلقائي على الخادم: `RETENTION_ENABLED=true` ثم راقب تقرير الوضع التجريبي أسبوعًا، ثم `RETENTION_DRY_RUN=false`.
 - [ ] في لوحة مطوّري Meta ← إعدادات التطبيق: ضع رابط Data Deletion Request Callback: `https://<نطاقك>/api/v1/webhooks/meta/data-deletion` (لم نجرّبه مع Meta الحقيقية).
+
+## 7) شبكة أمان النشر
+- [ ] على الخادم بعد كل نشر: `cd omniflow-deploy && ./smoke.sh --base-url https://نطاقك` وتأكد أن كل السطور PASS.
+- [ ] أسبوعيًا (cron أو systemd timer): `./restore-test.sh`.
+- [ ] نسخة خارج الخادم (مطفأة الآن): أنشئ remote في rclone (Backblaze/Google Drive/…)، ثم ضع في `.env.prod`: `OFFHOST_COMMAND='rclone copy "$BACKUP_ROOT" remote:omniflow-backups --max-age 2d'`.
+- [ ] وصول التنبيهات: أنشئ بوت تيليجرام من @BotFather، أضفه لمجموعة، خذ chat id، ضع `ALERT_TELEGRAM_BOT_TOKEN` و`ALERT_TELEGRAM_CHAT_ID` (أو متغيرات البريد) في `.env.prod`، ثم `./monitoring/render-alertmanager.sh` وضع `ALERTMANAGER_CONFIG=./monitoring/alertmanager.generated.yml` وأعد تشغيل alertmanager، وتأكد أن رسالة اختبار وصلت.

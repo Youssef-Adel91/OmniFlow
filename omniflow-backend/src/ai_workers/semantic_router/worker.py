@@ -78,6 +78,7 @@ class SemanticRouterWorker(BaseKafkaConsumer):
             retry_backoff_ms=500,
             batch_size=50,
         )
+        self.dedupe_by_event_id = True           # inbox recovery may publish a message again (same event_id)
         self._resolver = TenantResolver()
         self._classifier = SemanticClassifier(
             confidence_escalation_threshold=settings.ai_confidence_escalation_threshold

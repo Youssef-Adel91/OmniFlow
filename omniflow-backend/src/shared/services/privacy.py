@@ -16,6 +16,8 @@ from sqlalchemy import delete, select, update
 
 from src.shared.db.models import AuditLog, BroadcastDelivery, ConsultationLesson, Conversation, ConversationNote, Customer, Message
 
+from src.shared.services import inbox
+
 logger = structlog.get_logger(__name__)
 CONSENT_ACTIONS = ("customer.opt_in_granted", "customer.opt_out", "customer.created", "customer.merged", "customer.import_consent")
 ERASED_NAME = "عميل محذوف"
@@ -92,7 +94,11 @@ async def anonymize_customer(session, tenant_id: uuid.UUID, customer_id: uuid.UU
     except erasure_files.FilesNotDeleted as exc:
         raise PrivacyError("FILES_NOT_DELETED", f"تعذّر حذف {len(exc.failed)} ملف من التخزين؛ لم يُمحَ العميل. أعد المحاولة لاحقًا.", 502) from exc
     await erasure_files.forget_reports(session, tenant_id, targets.report_ids)
-    conv_ids = list((await session.execute(select(Conversation.conversation_id).where(Conversation.customer_id == customer_id, Conversation.tenant_id == tenant_id))).scalars())
+    conv_rows = (await session.execute(select(Conversation.conversation_id, Conversation.platform_conversation_id).where(Conversation.customer_id == customer_id, Conversation.tenant_id == tenant_id))).all()
+    conv_ids = [r[0] for r in conv_rows]
+    # messages still waiting (or dead-lettered) in the durable inbox hold the text too
+    senders = {r[1] for r in conv_rows if r[1]} | {v for v in (c.unified_phone, (c.unified_phone or "").lstrip("+"), *(c.channel_user_ids or {}).values()) if isinstance(v, str) and v}
+    await inbox.forget_sender(session, tenant_id, senders)
     wiped = 0
     if conv_ids:
         res = await session.execute(update(Message).where(Message.conversation_id.in_(conv_ids)).values(text_content=None, s3_media_url=None))

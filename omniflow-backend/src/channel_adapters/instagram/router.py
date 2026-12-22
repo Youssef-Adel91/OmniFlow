@@ -66,6 +66,8 @@ from src.shared.db.persistence import persist_inbound_message
 from src.shared.db.session import get_system_session
 from src.shared.events.canonical import CanonicalInboundEvent
 from src.shared.kafka.producer import kafka_producer
+from src.shared.services import inbox
+from src.shared.services.inbox import TenantLookupError
 from src.shared.security import verify_hmac_signature
 
 logger = structlog.get_logger(__name__)
@@ -241,8 +243,8 @@ async def verify_webhook(
     description=(
         "Receives POST payloads from Meta for Facebook Messenger DMs, "
         "Instagram Direct Messages, and Page/Feed Comments. "
-        "Validates payload structure, normalizes to CanonicalInboundEvent, "
-        "and publishes to Kafka via BackgroundTasks."
+        "Validates the signature, commits each event to the durable inbox, "
+        "then answers 200 (503 when it could not be stored)."
     ),
 )
 async def receive_meta_event(
@@ -261,8 +263,8 @@ async def receive_meta_event(
            a. messaging[] events → Messenger / Instagram DMs
            b. changes[] field="feed" → Facebook Page comments
            c. changes[] field="comments" → Instagram comments
-        4. Dispatch processing to BackgroundTasks (after 200 OK is sent).
-        5. Return {"status": "ok"} immediately — ALWAYS, even on errors.
+        4. Commit each actionable event to the durable inbox (services/inbox.py).
+        5. Return {"status": "ok"}; persist + publish run afterwards from the inbox row.
 
     Error handling:
         - Invalid signature: HTTP 403 immediately, before any parsing or
@@ -273,7 +275,8 @@ async def receive_meta_event(
         - Invalid JSON: log raw bytes + return 200 (avoid Meta retries).
         - Pydantic validation error: log + return 200.
         - Wrong object type: log + return 200.
-        - Per-entry processing errors: caught in background tasks, never raised here.
+        - The message could not be stored (database down): HTTP 503, Meta retries.
+        - Processing errors after the 200: the inbox row is kept and retried.
     """
     # ── Step 1: Read raw body and verify the Meta signature BEFORE anything
     # else — no logging, parsing, or processing of a payload we haven't
@@ -340,7 +343,40 @@ async def receive_meta_event(
 
     logger.info("meta_webhook_parsed", object=payload.object, entries=len(payload.entry))
 
-    # ── Step 6: Dispatch each entry ───────────────────────────────────────────
+    # ── Step 6: Commit every actionable event to the durable inbox BEFORE the 200 ──
+    try:
+        ids = await inbox.accept(await _inbox_items(payload, raw_body))
+    except Exception as exc:  # noqa: BLE001 - not stored, so Meta must retry
+        logger.error("inbox_write_failed", channel="meta", exc_type=type(exc).__name__)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="temporarily unavailable") from exc
+    if ids:
+        background_tasks.add_task(inbox.process_many, ids)
+
+    return JSONResponse(status_code=200, content={"status": "ok"})
+
+
+async def _inbox_items(payload: MetaWebhookPayload, raw_body: bytes) -> list[inbox.Item]:
+    """One inbox row per DM / postback / new comment that could lead to a reply. Receipts, echoes and our own messages are not stored."""
+    items: list[inbox.Item] = []
+    tenants: dict[str, uuid.UUID | None] = {}
+
+    async def tenant_of(entry_id: str) -> uuid.UUID | None:
+        if entry_id not in tenants:
+            try:
+                tid = await _resolve_tenant_id(entry_id)
+            except TenantLookupError:
+                raise
+            except ValueError:
+                tid = None
+            if tid is None or tid.int == 0:
+                logger.warning("meta_event_dropped_unknown_account", entry_id=entry_id)
+                tid = None
+            tenants[entry_id] = tid
+        return tenants[entry_id]
+
+    def add(tid: uuid.UUID, channel: Channel, entry_id: str, message_id: str, kind: str, body: dict[str, Any], sender: str) -> None:
+        items.append(inbox.Item(tid, channel.value, entry_id, message_id, kind, body, raw_body, sender))
+
     for entry in payload.entry:
         logger.info(
             "meta_webhook_entry",
@@ -349,76 +385,75 @@ async def receive_meta_event(
             messaging=len(entry.messaging),
             changes=len(entry.changes),
         )
+        dm_channel = Channel.MESSENGER if payload.object == "page" else Channel.INSTAGRAM
 
         # 1. Messenger / Instagram DMs (entry.messaging)
         for msg_event in entry.messaging:
-            # Skip delivery confirmations and read receipts — not actionable
+            sender = msg_event.sender.get("id", "")
+            msg = msg_event.message
             if msg_event.delivery is not None or msg_event.read is not None:
-                logger.info(
-                    "meta_messaging_receipt_skipped",
-                    object=payload.object,
-                    entry_id=entry.id,
-                    sender_id=msg_event.sender.get("id"),
-                )
+                logger.info("meta_messaging_receipt_skipped", object=payload.object, entry_id=entry.id, sender_id=sender)
                 continue
+            if not sender or sender == entry.id or (msg is not None and msg.is_echo) or (msg is None and msg_event.postback is None):
+                logger.info("meta_messaging_event_ignored", object=payload.object, entry_id=entry.id, sender_id=sender, reason="echo_or_unsupported")
+                continue
+            if msg is not None and not msg.text and not msg.attachments:
+                continue
+            tid = await tenant_of(entry.id)
+            if tid is None:
+                continue
+            message_id = (msg.mid or f"meta:{sender}:{msg_event.timestamp}") if msg else f"postback:{sender}:{msg_event.timestamp}"
+            add(tid, dm_channel, entry.id, message_id, "meta_dm", {"entry_id": entry.id, "object": payload.object, "event": msg_event.model_dump(mode="json")}, sender)
 
-            logger.info(
-                "meta_messaging_event_queued",
-                object=payload.object,
-                entry_id=entry.id,
-                sender_id=msg_event.sender.get("id"),
-                text_preview=_safe_preview(msg_event.message.text if msg_event.message else "", 80),
-            )
-            background_tasks.add_task(
-                _process_messaging_event, entry.id, msg_event, payload.object
-            )
-
-        # 2. Comments (entry.changes)
+        # 2. Comments (entry.changes): "feed" = Facebook Page, "comments" = Instagram
         for change in entry.changes:
-            if change.field == "feed":
-                # Facebook Page feed comments
-                if change.value.item == "comment" and change.value.verb == "add":
-                    logger.info(
-                        "meta_feed_comment_queued",
-                        object=payload.object,
-                        entry_id=entry.id,
-                        comment_id=change.value.comment_id,
-                    )
-                    background_tasks.add_task(
-                        _process_comment_event, entry.id, change.value
-                    )
-                else:
-                    logger.info(
-                        "meta_feed_change_ignored",
-                        entry_id=entry.id,
-                        item=change.value.item,
-                        verb=change.value.verb,
-                    )
-            elif change.field == "comments":
-                # Instagram post/reel comments
-                logger.info(
-                    "meta_ig_comment_queued",
-                    object=payload.object,
-                    entry_id=entry.id,
-                    comment_id=change.value.id,
-                )
-                background_tasks.add_task(
-                    _process_instagram_comment_event, entry.id, change.value
-                )
-            else:
-                logger.info(
-                    "meta_change_field_ignored",
-                    object=payload.object,
-                    entry_id=entry.id,
-                    field=change.field,
-                )
+            facebook = change.field == "feed" and change.value.item == "comment" and change.value.verb == "add"
+            if not (facebook or change.field == "comments"):
+                logger.info("meta_change_field_ignored", object=payload.object, entry_id=entry.id, field=change.field, item=change.value.item, verb=change.value.verb)
+                continue
+            comment_id = (change.value.comment_id if facebook else change.value.id) or ""
+            sender = str((change.value.from_user or {}).get("id", ""))
+            if not sender or not comment_policy.enabled():
+                logger.info("meta_comment_ignored", reason="feature_off_or_no_sender", comment_id=comment_id)
+                continue
+            tid = await tenant_of(entry.id)
+            if tid is None:
+                continue
+            add(tid, Channel.MESSENGER if facebook else Channel.INSTAGRAM, entry.id, comment_id, "meta_comment",
+                {"entry_id": entry.id, "field": change.field, "value": change.value.model_dump(mode="json", by_alias=True)}, sender)
+    return items
 
-    return JSONResponse(status_code=200, content={"status": "ok"})
+
+async def replay(payload: dict[str, Any]) -> None:
+    if inbox.current().kind == "meta_dm":
+        await _process_messaging_event(payload["entry_id"], MetaMessagingEvent.model_validate(payload["event"]), payload["object"])
+    else:
+        process = _process_comment_event if payload["field"] == "feed" else _process_instagram_comment_event
+        await process(payload["entry_id"], MetaFeedChangeValue.model_validate(payload["value"]))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Background processors — run after 200 OK is sent to Meta
+# Processors — run after the 200, from the inbox row
 # ══════════════════════════════════════════════════════════════════════════════
+
+async def _tenant_for(entry_id: str) -> uuid.UUID:
+    attempt = inbox.current()
+    return attempt.tenant_id if attempt else await _resolve_tenant_id(entry_id)
+
+
+async def _decide_comment(*, comment_id: str, tenant_id: uuid.UUID, platform: str, text: str, sender_name: str | None, post_id: str | None, **policy: Any) -> tuple[str, str, bool]:
+    """(action, reason, answer it?). Taken ONCE per inbox row: the public template / hide must not happen twice, and a retry would look like a duplicate to the policy."""
+    attempt = inbox.current()
+    if attempt and attempt.state:
+        return attempt.state["action"], "saved", attempt.state["queued"]
+    decision = await comment_policy.decide(tenant_id=tenant_id, comment_id=comment_id, text=text, platform=platform, **policy)
+    if inbox.is_retry() and decision.reason == "duplicate":
+        inbox.failed("comment_decision_lost", fatal=True)       # an earlier attempt died mid-decision: a person checks, we never post twice
+        return decision.action, decision.reason, False
+    queued = await comment_actions.handle_decision(decision, tenant_id=tenant_id, platform=platform, comment_id=comment_id, text=text, sender_name=sender_name, post_id=post_id)
+    await inbox.save_state({"action": decision.action, "queued": queued})
+    return decision.action, decision.reason, queued
+
 
 async def _process_messaging_event(
     entry_id: str,
@@ -458,7 +493,7 @@ async def _process_messaging_event(
         channel = Channel.MESSENGER if source_object == "page" else Channel.INSTAGRAM
 
         # ── Resolve tenant ────────────────────────────────────────────────────────
-        tenant_id = await _resolve_tenant_id(entry_id)
+        tenant_id = await _tenant_for(entry_id)
 
         # ── Normalize event ───────────────────────────────────────────────────────
         canonical = _normalize_messaging_event(
@@ -492,6 +527,7 @@ async def _process_messaging_event(
             log_label="meta_messaging",
         )
     except Exception as exc:
+        inbox.failed(exc)
         safe_exc = repr(exc).encode("ascii", "backslashreplace").decode("ascii")
         logger.exception(
             "meta_messaging_event_unhandled_error",
@@ -534,14 +570,13 @@ async def _process_comment_event(
             logger.info("meta_comment_ignored", reason="feature_off", comment_id=comment_id)
             return
 
-        tenant_id = await _resolve_tenant_id(page_id)
-        decision = await comment_policy.decide(
+        tenant_id = await _tenant_for(page_id)
+        action, reason, queued = await _decide_comment(
             tenant_id=tenant_id, comment_id=comment_id, sender_id=sender_id, own_ids=await _own_account_ids(tenant_id, page_id),
             thread_reply=comment_policy.is_thread_reply(parent_id=getattr(value, "parent_id", None), post_id=value.post_id), text=comment_text,
-            platform="facebook")
-        if not await comment_actions.handle_decision(decision, tenant_id=tenant_id, platform="facebook", comment_id=comment_id, text=comment_text,
-                                                     sender_name=sender_name, post_id=value.post_id):
-            logger.info("meta_comment_not_answered", action=decision.action, reason=decision.reason, page_id=page_id, comment_id=comment_id)
+            platform="facebook", sender_name=sender_name, post_id=value.post_id)
+        if not queued:
+            logger.info("meta_comment_not_answered", action=action, reason=reason, page_id=page_id, comment_id=comment_id)
             return
         post_url = comment_policy.facebook_post_url(value.post_id)
 
@@ -567,7 +602,7 @@ async def _process_comment_event(
             event_timestamp=event_ts,
             message_type=MessageType.TEXT,
             text_content=comment_text or None,
-            reply_target_type="comment_private" if decision.action in ("private_dm", "public_and_private") else "comment",
+            reply_target_type="comment_private" if action in ("private_dm", "public_and_private") else "comment",
             source_post_id=value.post_id,
             source_post_url=post_url,
         )
@@ -580,6 +615,7 @@ async def _process_comment_event(
             display_prefix=_post_prefix(post_url, value.post_id, "facebook"),
         )
     except Exception as exc:
+        inbox.failed(exc)
         safe_exc = repr(exc).encode("ascii", "backslashreplace").decode("ascii")
         logger.exception(
             "meta_comment_event_unhandled_error",
@@ -629,13 +665,12 @@ async def _process_instagram_comment_event(
             log.info("ig_comment_ignored", reason="feature_off")
             return
 
-        tenant_id = await _resolve_tenant_id(account_id)
-        decision = await comment_policy.decide(
+        tenant_id = await _tenant_for(account_id)
+        action, reason, queued = await _decide_comment(
             tenant_id=tenant_id, comment_id=comment_id, sender_id=sender_id, own_ids=await _own_account_ids(tenant_id, account_id),
-            thread_reply=comment_policy.is_thread_reply(parent_id=value.parent_id), text=text, platform="instagram")
-        if not await comment_actions.handle_decision(decision, tenant_id=tenant_id, platform="instagram", comment_id=comment_id, text=text,
-                                                     sender_name=username or None, post_id=media_id):
-            log.info("ig_comment_not_answered", action=decision.action, reason=decision.reason)
+            thread_reply=comment_policy.is_thread_reply(parent_id=value.parent_id), text=text, platform="instagram", sender_name=username or None, post_id=media_id)
+        if not queued:
+            log.info("ig_comment_not_answered", action=action, reason=reason)
             return
         log.info(
             "ig_comment_received",
@@ -654,7 +689,7 @@ async def _process_instagram_comment_event(
             event_timestamp=datetime.now(tz=timezone.utc),
             message_type=MessageType.TEXT,
             text_content=text,
-            reply_target_type="comment_private" if decision.action in ("private_dm", "public_and_private") else "instagram_comment",
+            reply_target_type="comment_private" if action in ("private_dm", "public_and_private") else "instagram_comment",
             source_post_id=media_id,
         )
 
@@ -666,6 +701,7 @@ async def _process_instagram_comment_event(
             display_prefix=_post_prefix(None, media_id, "instagram"),
         )
     except Exception as exc:
+        inbox.failed(exc)
         safe_exc = repr(exc).encode("ascii", "backslashreplace").decode("ascii")
         logger.exception(
             "meta_ig_comment_event_unhandled_error",
@@ -810,7 +846,7 @@ async def _persist_and_publish(
 ) -> None:
     """
     Persist the event to the DB and publish to Kafka.
-    Errors are logged but never re-raised — Meta must not retry.
+    Errors are logged but never re-raised: inside an inbox attempt they keep the row for another try.
     """
     conversation_id: uuid.UUID | None = None
 
@@ -827,7 +863,7 @@ async def _persist_and_publish(
             text_content=(display_prefix + canonical.text_content) if display_prefix and canonical.text_content else canonical.text_content,
             s3_media_url=canonical.media_url,
         )
-        if _msg_id == uuid.UUID(int=0):
+        if _msg_id == uuid.UUID(int=0) and not inbox.is_retry():
             # Meta delivered the same message again (it retries slow webhooks): it is already stored AND already published — publishing again would make the assistant answer twice.
             logger.info(f"{log_label}_duplicate_delivery_skipped", platform_msg_id=platform_msg_id)
             return
@@ -838,11 +874,15 @@ async def _persist_and_publish(
             error=str(exc),
             exc_type=type(exc).__name__,
         )
+        if inbox.current():
+            inbox.failed(exc)
+            return                  # the inbox keeps the message: publish only once it is stored
         # Intentional: continue to Kafka publish even if DB persist failed.
         # The AI worker will still process the event; conversation_id header
         # will be empty string ("") to signal missing DB record.
 
     # ── Publish to Kafka ──────────────────────────────────────────────────────
+    canonical = inbox.stamp(canonical)
     try:
         await kafka_producer.publish(
             topic=settings.kafka_topic_messages_incoming,
@@ -865,6 +905,7 @@ async def _persist_and_publish(
             conversation_id=str(conversation_id) if conversation_id else None,
         )
     except Exception as exc:
+        inbox.failed(exc)
         logger.error(
             f"{log_label}_kafka_publish_error",
             event_id=str(canonical.event_id),
@@ -914,6 +955,7 @@ async def _resolve_tenant_id(entry_id: str) -> uuid.UUID:
                     return row.tenant_id
         except Exception as exc:
             logger.error("meta_tenant_resolve_db_error", entry_id=entry_id, error=str(exc))
+            raise TenantLookupError("tenant lookup failed") from exc
 
     if settings.is_development:
         logger.warning(

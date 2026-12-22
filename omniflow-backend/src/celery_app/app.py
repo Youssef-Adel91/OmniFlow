@@ -136,6 +136,11 @@ app.conf.beat_schedule = {
         "schedule": 86400.0,
         "options": {"expires": 3600},
     },
+    "inbox-recovery": {                        # re-runs inbound messages stuck in the durable inbox, dead-letters, purges old done rows
+        "task": "omniflow.inbox_recovery",
+        "schedule": 60.0,
+        "options": {"expires": 55},
+    },
     "youtube-comments-poll": {                 # no-op without a connected channel; quota-guarded (youtube/poller.py)
         "task": "omniflow.youtube_poll",
         "schedule": 300.0,

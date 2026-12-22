@@ -48,7 +48,7 @@ echo "rate-limit=$RL stages=[$STAGES] ${SECONDS_PER}s each, 4 uvicorn workers; l
 for N in $STAGES; do
   OUT="$HERE/results/stage_${RL}_${N}"; BEFORE="$(wc -l < "$HERE/results/server.log")"
   (cd "$HERE" && locust -f locustfile.py --headless -u "$N" -r "$N" -t "${SECONDS_PER}s" --host "http://127.0.0.1:$PORT" --csv "$OUT" --only-summary $CLASSES >/dev/null 2>&1)
-  python "$HERE/summarize.py" "$OUT" "$N" "$(tail -n +"$((BEFORE+1))" "$HERE/results/server.log" | grep -cE 'unhandled_exception|persist_error|cold_path_error')"
+  python "$HERE/summarize.py" "$OUT" "$N" "$(tail -n +"$((BEFORE+1))" "$HERE/results/server.log" | grep -cE 'unhandled_exception|persist_error|cold_path_error|inbox_write_failed|inbox_claim_failed|inbox_status_write_failed')"
 done
 kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; sleep 2    # stop the gateway first: late background tasks would re-create rows
 # cleanup: the throw-away office and everything the run created for it

@@ -17,6 +17,7 @@ from src.gateway.routers import channel_connect as cc
 from src.shared.security.crypto import decrypt_secret
 from src.shared.services import channel_health
 from src.shared.events.outbound import OutboundMessage
+from tests.inbox_fake import fake_inbox
 
 TENANT = uuid.uuid4()
 CONN = uuid.uuid4()
@@ -32,6 +33,7 @@ class WebhookRouteTests(unittest.TestCase):
         app.include_router(tg_router.router, prefix="/api/v1")
         self.client = TestClient(app)
         self.url = f"/api/v1/webhooks/telegram/{CONN}"
+        fake_inbox(self)
 
     def run_post(self, headers, payload=UPDATE, found=(TENANT, SECRET), persist=None):
         persist = persist or AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4(), True))

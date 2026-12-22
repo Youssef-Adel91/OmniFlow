@@ -2345,3 +2345,27 @@ class HandoffDelivery(Base):
     acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     reminder_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class InboundEvent(Base):
+    """Durable inbox: a customer message is committed here before the webhook answers 200 (services/inbox.py). Tenant RLS."""
+    __tablename__ = "inbound_events"
+    __table_args__ = (UniqueConstraint("channel", "connection_key", "provider_message_id", name="uq_inbound_events_provider"),
+                      Index("ix_inbound_events_status", "status", "updated_at"))
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False)
+    channel: Mapped[str] = mapped_column(String(16), nullable=False)
+    connection_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider_message_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[Optional[dict]] = mapped_column(JSONB)
+    state: Mapped[Optional[dict]] = mapped_column(JSONB)
+    sender_ref: Mapped[Optional[str]] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="received", server_default="received", comment="received | processing | done | dead")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_error: Mapped[Optional[str]] = mapped_column(String(80))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    processed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))

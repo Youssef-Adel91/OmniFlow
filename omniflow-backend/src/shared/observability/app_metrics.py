@@ -11,7 +11,7 @@ import time
 
 from src.shared.redis_client import redis_mgr
 
-_C, _T = "om:c:", "om:t:"
+_C, _T, _G = "om:c:", "om:t:", "om:g:"
 _SAFE = re.compile(r"[^a-z0-9_:.-]")
 
 
@@ -33,10 +33,17 @@ async def stamp(name: str, label: str = "") -> None:
         pass
 
 
+async def gauge(name: str, value: int, label: str = "") -> None:
+    try:
+        await redis_mgr.set_raw(f"{_G}{_part(name)}|{_part(label)}", str(int(value)), ttl=7 * 86400)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def render() -> str:
     """Prometheus text exposition of everything recorded so far."""
     lines: list[str] = []
-    for prefix, suffix, kind in ((_C, "", "counter"), (_T, "_timestamp_seconds", "gauge")):
+    for prefix, suffix, kind in ((_C, "", "counter"), (_T, "_timestamp_seconds", "gauge"), (_G, "", "gauge")):
         seen: set[str] = set()
         for key, value in sorted((await redis_mgr.scan_counters(f"{prefix}*")).items()):
             name, _, label = key[len(prefix):].partition("|")

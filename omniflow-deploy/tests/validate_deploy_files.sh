@@ -25,7 +25,7 @@ printf 'ALERT_TELEGRAM_BOT_TOKEN=1:fake\nALERT_TELEGRAM_CHAT_ID=-5\n' > "$RENDER
 cp -r monitoring "$RENDER_TMP/monitoring"; bash "$RENDER_TMP/monitoring/render-alertmanager.sh" --env-file "$RENDER_TMP/env" --out "$RENDER_TMP/am.yml" >/dev/null || fail "render-alertmanager.sh"
 grep -q 'fake' "$RENDER_TMP/am.yml" && fail "render-alertmanager.sh put a secret into the YAML"
 if command -v amtool >/dev/null 2>&1; then sed "s#/etc/alertmanager/secrets#$RENDER_TMP/monitoring/secrets#" "$RENDER_TMP/am.yml" > "$RENDER_TMP/am_local.yml"; amtool check-config "$RENDER_TMP/am_local.yml" >/dev/null 2>&1 || fail "amtool check-config"; echo "PASS: amtool check-config on the rendered file"; else echo "SKIP: amtool not installed"; fi
-if command -v promtool >/dev/null 2>&1; then promtool check rules monitoring/rules/omniflow-alerts.yml >/dev/null && (cd monitoring && promtool test rules tests/llm-alerts.test.yml >/dev/null) || fail "promtool"; echo "PASS: promtool check + test rules"; else echo "SKIP: promtool not installed"; fi
+if command -v promtool >/dev/null 2>&1; then promtool check rules monitoring/rules/omniflow-alerts.yml >/dev/null && (cd monitoring && promtool test rules tests/llm-alerts.test.yml tests/inbox-alerts.test.yml >/dev/null) || fail "promtool"; echo "PASS: promtool check + test rules"; else echo "SKIP: promtool not installed"; fi
 echo "PASS: smoke.sh / restore-test.sh / render-alertmanager.sh checks"
 grep -q -- '--dry-run' bootstrap-server.sh || fail "bootstrap-server.sh has no --dry-run"
 for port in 80 443 3306; do grep -q "p==$port" bootstrap-server.sh || fail "bootstrap-server.sh does not check port $port"; done

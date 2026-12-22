@@ -19,6 +19,7 @@ from src.channel_adapters.instagram import router as meta
 from src.shared.core.config import get_settings
 from src.shared.events.outbound import OutboundMessage
 from src.shared.security.crypto import encrypt_secret
+from tests.inbox_fake import fake_inbox
 
 PAGE_ID = "112233445566778"
 IG_ACCOUNT_ID = "17841400000000000"
@@ -96,6 +97,7 @@ class WebhookIngestionTests(unittest.IsolatedAsyncioTestCase):
         self.app.include_router(meta.router)
         self.resolve = AsyncMock(return_value=self.tenant_id)
         self.publish = AsyncMock()
+        fake_inbox(self)
         for p in (
             patch.object(meta, "_resolve_tenant_id", self.resolve),
             patch.object(meta, "persist_inbound_message", AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4(), True))),
@@ -392,6 +394,7 @@ class WebhookToGraphChainTests(unittest.IsolatedAsyncioTestCase):
 
         graph_post = AsyncMock(return_value=httpx.Response(200, json={"id": "x", "message_id": "mid.out", "recipient_id": "r"}))
         store = {}
+        fake_inbox(self)
 
         async def get_raw(key):
             return store.get(key)

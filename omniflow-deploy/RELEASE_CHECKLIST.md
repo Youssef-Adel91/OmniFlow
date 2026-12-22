@@ -14,6 +14,7 @@ The current working tree is a verified local development milestone, not an appro
 
 ## Changes since PR #60 — do these before the next release
 
+- **Migration 0051 (durable inbox) must run before the new code**, and `celery-worker` + `celery-beat` must be up (they re-run unfinished inbound messages). See `docs/durable-webhooks.md`.
 - **Migrations 0037 → 0039 must run before the new code.** `0038` adds `messages.tenant_id` and makes the unique key `(tenant_id, platform_message_id)`. It **stops with a message** if one tenant already holds the same platform message id twice: resolve those rows first (nothing is deleted for you), then re-run. Take a backup first; downgrade refuses if two tenants now share an id. `0039` marks starter/pro/business as placeholder prices.
 - **Plans and prices.** Edit `src/shared/services/billing/plans_config.json` with the real prices, set `"prices_final": true`, then run in the `migrate` service: `python -m src.shared.services.billing.plan_seed seed` and `... finalize --yes` (use `--dry-run` first). Until then billing returns `PLACEHOLDER_PRICING` for paid plans in production, by design.
 - **Database role.** Backend, every Kafka worker and Celery now refuse to start in production when connected as a superuser or BYPASSRLS role. Confirm `APP_POSTGRES_USER` is the role created by `provision-app-role.sql`; `/health/ready` reports the same.

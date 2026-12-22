@@ -1,28 +1,17 @@
 """
 channel_adapters/whatsapp/router.py — WhatsApp Cloud API Webhook Router
 
-Implements the two Meta-required webhook endpoints:
-
   GET  /webhooks/whatsapp  — Hub challenge verification (one-time setup)
   POST /webhooks/whatsapp  — Inbound message ingestion (every message)
 
-CRITICAL SLA: The POST handler MUST return HTTP 200 OK within 200ms.
-If Meta does not receive 200 within the timeout, it will:
-  1. Retry the delivery (causing duplicate processing)
-  2. Eventually disable the webhook if failures persist
-
-Implementation strategy:
-  1. HMAC signature check        — done by dependency BEFORE handler runs
-  2. Parse raw JSON payload       — ~0.1ms
-  3. Extract message(s)           — loop, normalize to CanonicalInboundEvent
-  4. publish() to Kafka           — async, ~5-20ms with local Redpanda
-  5. Return 200 OK               — total < 50ms (well within 200ms SLA)
-
-We do NOT use BackgroundTasks for Kafka publish because:
-  - AIOKafkaProducer.send_and_wait() is already async and fast
-  - BackgroundTasks run AFTER the response is sent, losing errors
-  - If Kafka is unavailable, we want to return 200 anyway (Meta must not retry)
-    and log the error for our own alerting
+POST order (docs/durable-webhooks.md):
+  1. HMAC signature check (dependency, before the handler)
+  2. parse, resolve the office from phone_number_id
+  3. commit each message to the durable inbox (services/inbox.py) — no LLM, no media download, no Kafka
+  4. answer 200
+  5. in the background: persist Customer + Conversation + Message, publish to Kafka; the inbox row is done only when both worked
+If step 2 or 3 fails nothing was stored, so the answer is 503 and Meta retries. A retry of a stored message is a no-op (unique provider id).
+Delivery-status updates are not customer messages: they are processed after the 200 as before.
 
 Reference: SRS §5 — WhatsApp Channel Adapter
 """
@@ -34,7 +23,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, BackgroundTasks, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, status
 from sqlalchemy import select
 
 from src.channel_adapters.whatsapp.security import VerifiedWebhookBody
@@ -45,6 +34,8 @@ from src.shared.db.persistence import persist_inbound_message, update_message_de
 from src.shared.db.session import get_system_session
 from src.shared.events.canonical import CanonicalInboundEvent
 from src.shared.kafka.producer import kafka_producer
+from src.shared.services import inbox
+from src.shared.services.inbox import TenantLookupError
 
 logger = structlog.get_logger(__name__)
 settings = get_settings()
@@ -110,42 +101,20 @@ async def verify_webhook(
     summary="WhatsApp Inbound Message Webhook",
     description=(
         "Receives signed POST payloads from Meta WhatsApp Cloud API. "
-        "Validates HMAC signature, normalizes to CanonicalInboundEvent, "
-        "and publishes to Kafka in < 50ms."
+        "Validates the HMAC signature, commits each message to the durable inbox, then answers 200 (503 when it could not be stored)."
     ),
 )
 async def receive_whatsapp_message(
     raw_body: VerifiedWebhookBody,
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
-    """
-    Core ingestion handler.
-
-    Flow:
-        1. raw_body is already verified by the HMAC dependency.
-        2. Parse JSON payload — Meta batches multiple events per POST.
-        3. For each message entry, call _process_entry() → publishes to Kafka.
-        4. Return {"status": "ok"} immediately.
-
-    Error handling strategy:
-        - JSON parse errors: log + return 200 (malformed payloads from Meta
-          should not cause retries — they will always be malformed).
-        - Kafka publish errors: log + continue (return 200 so Meta doesn't retry;
-          use Kafka's own replication for durability).
-        - Unexpected errors: log + return 200 (same reason).
-
-    Meta batching:
-        Meta may batch multiple messages in one POST (e.g., rapid typing).
-        We process ALL entries in the batch before responding.
-    """
-    # ── Parse payload ─────────────────────────────────────────────────────────
+    """A malformed payload answers 200 (it would be malformed on every retry); a message we could not store answers 503."""
     try:
         payload: dict[str, Any] = json.loads(raw_body)
     except json.JSONDecodeError as exc:
         logger.error("whatsapp_payload_json_error", error=str(exc))
         return {"status": "ok"}  # Return 200 — malformed payloads won't self-heal
 
-    # ── Validate top-level structure ──────────────────────────────────────────
     if payload.get("object") != "whatsapp_business_account":
         logger.warning(
             "whatsapp_unexpected_object_type",
@@ -153,30 +122,58 @@ async def receive_whatsapp_message(
         )
         return {"status": "ok"}
 
-    # ── Process each entry (Meta may batch multiple) ───────────────────────────
-    for entry in payload.get("entry", []):
-        for change in entry.get("changes", []):
-            if change.get("field") != "messages":
-                continue
-            value = change.get("value", {})
-            background_tasks.add_task(_process_whatsapp_value, value)
+    values = [change.get("value", {}) for entry in payload.get("entry", []) for change in entry.get("changes", []) if change.get("field") == "messages"]
+    try:
+        ids = await inbox.accept([item for value in values for item in await _inbox_items(value, raw_body)])
+    except Exception as exc:  # noqa: BLE001
+        logger.error("inbox_write_failed", channel="whatsapp", exc_type=type(exc).__name__)
+        raise HTTPException(status_code=503, detail="temporarily unavailable") from exc
+    if ids:
+        background_tasks.add_task(inbox.process_many, ids)
+    for value in values:
+        if value.get("statuses"):
+            background_tasks.add_task(_process_whatsapp_value, {"metadata": value.get("metadata", {}), "statuses": value["statuses"]})
 
     return {"status": "ok"}
 
 
+async def _inbox_items(value: dict[str, Any], raw_body: bytes) -> list[inbox.Item]:
+    """One row per supported message. Its payload is a one-message `value` block, which is what `replay` processes."""
+    messages = value.get("messages") or []
+    if not messages:
+        return []
+    metadata = value.get("metadata", {})
+    phone_number_id = metadata.get("phone_number_id", "")
+    tenant_id = await _resolve_tenant_id(phone_number_id)
+    if tenant_id.int == 0:
+        # No office owns this number: there is nobody to store it for (and a nil tenant is the system sentinel, RLS off).
+        logger.warning("whatsapp_message_dropped_unknown_number", phone_number_id=phone_number_id, count=len(messages))
+        return []
+    items = []
+    for msg in messages:
+        try:
+            if _normalize_message(msg, {}, tenant_id) is None:
+                continue
+        except Exception as exc:  # noqa: BLE001 - malformed: it would be malformed on every retry
+            logger.error("whatsapp_message_processing_error", msg_id=msg.get("id"), exc_type=type(exc).__name__)
+            continue
+        one = {"metadata": metadata, "contacts": [c for c in value.get("contacts", []) if c.get("wa_id") == msg.get("from")], "messages": [msg]}
+        items.append(inbox.Item(tenant_id, Channel.WHATSAPP.value, phone_number_id, msg.get("id", ""), "whatsapp", one, raw_body, msg.get("from")))
+    return items
+
+
+async def replay(payload: dict[str, Any]) -> None:
+    await _process_whatsapp_value(payload)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
-# Internal processing — runs in BackgroundTask (after 200 is sent)
+# Internal processing — runs after the 200, from the inbox row
 # ══════════════════════════════════════════════════════════════════════════════
 
 async def _process_whatsapp_value(value: dict[str, Any]) -> None:
     """
-    Process one WhatsApp 'value' block from the webhook payload.
-
-    Called via BackgroundTasks so the 200 OK is sent to Meta first,
-    then this runs. This is safe because:
-      - HMAC is already verified (done synchronously before 200 is sent)
-      - Kafka publish is durable (broker replication)
-      - Failures are logged for alerting — not retried by Meta
+    Process one WhatsApp 'value' block: messages (replayed from the inbox) or delivery statuses.
+    Inside an inbox attempt an error keeps the row for another try (`inbox.failed`).
 
     Value block structure (simplified):
         {
@@ -194,7 +191,8 @@ async def _process_whatsapp_value(value: dict[str, Any]) -> None:
     # We check the configured phone_number_id first (fast path for single-tenant
     # dev mode) and fall back to a system-session DB query for future
     # multi-tenant support. In both cases we never use a hardcoded UUID.
-    tenant_id = await _resolve_tenant_id(phone_number_id)
+    attempt = inbox.current()
+    tenant_id = attempt.tenant_id if attempt else await _resolve_tenant_id(phone_number_id)
 
     # ── Extract contact info ──────────────────────────────────────────────────
     contacts = value.get("contacts", [])
@@ -232,7 +230,7 @@ async def _process_whatsapp_value(value: dict[str, Any]) -> None:
                     text_content=event.text_content,
                     s3_media_url=event.media_url,
                 )
-                if _msg_id == uuid.UUID(int=0):
+                if _msg_id == uuid.UUID(int=0) and not inbox.is_retry():
                     # Meta delivered the same wamid again (it retries slow webhooks): already stored AND already published — publishing again would make the assistant answer twice.
                     logger.info("whatsapp_duplicate_delivery_skipped", platform_message_id=event.platform_message_id)
                     continue
@@ -249,7 +247,12 @@ async def _process_whatsapp_value(value: dict[str, Any]) -> None:
                     error=str(persist_exc),
                     exc_type=type(persist_exc).__name__,
                 )
+                if attempt:
+                    inbox.failed(persist_exc)
+                    continue                # the inbox keeps the message: publish only once it is stored
                 conversation_id = None  # Proceed without persistence — don't drop
+
+            event = inbox.stamp(event)
 
             await kafka_producer.publish(
                 topic=settings.kafka_topic_messages_incoming,
@@ -276,7 +279,8 @@ async def _process_whatsapp_value(value: dict[str, Any]) -> None:
             )
 
         except Exception as exc:
-            # Log but don't re-raise — Meta must not retry
+            # Log but don't re-raise: the inbox row carries the retry
+            inbox.failed(exc)
             logger.error(
                 "whatsapp_message_processing_error",
                 msg_id=msg.get("id"),
@@ -335,26 +339,10 @@ async def _process_whatsapp_value(value: dict[str, Any]) -> None:
 
 async def _resolve_tenant_id(phone_number_id: str) -> uuid.UUID:
     """
-    Resolve the real tenant_id for an inbound WhatsApp phone_number_id.
-
-    Resolution order (fastest first):
-      1. Settings fast-path — if phone_number_id matches the configured
-         META_WHATSAPP_PHONE_NUMBER_ID, return the single-tenant UUID from
-         the DB immediately (avoids full table scan in single-tenant setups).
-      2. DB query — SELECT tenant_id FROM tenants WHERE
-         whatsapp_phone_number_id = ? AND status IN ('active','trial').
-      3. Dev fallback — if nothing is found and we are in development mode,
-         log a warning and return a zero UUID so the pipeline continues;
-         this prevents message loss during local testing with unregistered
-         phone IDs.
-
-    NOTE: In production a missing phone_number_id should return an error and
-    the message should be dropped.  We keep the dev fallback to allow the
-    simulate_whatsapp.py script to work out-of-the-box.
+    The office that owns this phone_number_id (status active / trial), or the nil UUID when none does (the caller then stores nothing).
+    A database error raises TenantLookupError: "unknown" and "cannot tell" must not look the same, or the message is acknowledged and lost.
     """
-    # Fast path: configured single-tenant phone number
-    if phone_number_id and phone_number_id == settings.meta_whatsapp_phone_number_id:
-        # Look up the exact tenant that owns this phone_number_id
+    if phone_number_id:
         try:
             async with get_system_session() as session:
                 result = await session.scalars(
@@ -368,35 +356,11 @@ async def _resolve_tenant_id(phone_number_id: str) -> uuid.UUID:
                     return tid
         except Exception as exc:
             logger.error(
-                "whatsapp_tenant_resolve_db_error",
-                phone_number_id=phone_number_id,
-                error=str(exc),
-            )
-
-    # Cold path: full table scan (multi-tenant future)
-    if phone_number_id:
-        try:
-            async with get_system_session() as session:
-                result = await session.scalars(
-                    select(Tenant.tenant_id).where(
-                        Tenant.whatsapp_phone_number_id == phone_number_id,
-                        Tenant.status.in_(["active", "trial"]),  # type: ignore[attr-defined]
-                    )
-                )
-                tid = result.first()
-                if tid is not None:
-                    logger.info(
-                        "whatsapp_tenant_resolved_from_db",
-                        phone_number_id=phone_number_id,
-                        tenant_id=str(tid),
-                    )
-                    return tid
-        except Exception as exc:
-            logger.error(
                 "whatsapp_tenant_resolve_cold_path_error",
                 phone_number_id=phone_number_id,
                 error=str(exc),
             )
+            raise TenantLookupError("tenant lookup failed") from exc
 
     # Dev fallback — unknown phone_number_id; log loudly and continue
     logger.warning(
@@ -405,7 +369,7 @@ async def _resolve_tenant_id(phone_number_id: str) -> uuid.UUID:
         configured=settings.meta_whatsapp_phone_number_id,
         tip="Register the phone_number_id in the tenants table to resolve correctly.",
     )
-    # Use zero UUID so the pipeline can continue in development
+    # Nil UUID = no owner
     return uuid.UUID("00000000-0000-0000-0000-000000000000")
 
 

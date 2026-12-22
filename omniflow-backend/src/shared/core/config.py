@@ -535,6 +535,13 @@ class Settings(BaseSettings):
     social_comment_rate_per_minute: int = 30       # max comment replies per tenant per minute (public or private)
     feature_sales_closing: bool = False            # OFF: qualification questions, viewing booking, hand-off rules and follow-ups run only when this is on AND the tenant enables Settings → Sales
 
+    # ── Durable inbox (services/inbox.py): a webhook answers 200 only after the message is committed ──
+    inbox_write_timeout_seconds: float = 5.0       # the insert takes longer -> 503, the platform retries
+    inbox_process_concurrency: int = 10            # messages one gateway process handles at once after answering
+    inbox_stale_seconds: int = 120                 # a row untouched this long (x attempts) is re-run by omniflow.inbox_recovery
+    inbox_max_attempts: int = 8                    # then it is dead-lettered (kept, alerted). 8 attempts at 120 s span about an hour
+    inbox_retention_days: int = 30                 # done rows are deleted after this (0 = never); dead rows are never deleted automatically
+
     # ── Data retention (night 2 #7). OFF and DRY-RUN by default; the numbers are conservative placeholders pending legal review ──
     retention_enabled: bool = False                # master switch for the scheduled job (it does nothing while False)
     retention_dry_run: bool = True                 # report only; set False explicitly to let the job delete / anonymise

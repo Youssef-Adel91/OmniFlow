@@ -138,9 +138,9 @@ class PollTests(unittest.IsolatedAsyncioTestCase):
             async def __aenter__(s): return s
             async def __aexit__(s, *a): return False
             async def scalar(s, *a): return row
-        ingest = AsyncMock(return_value=1)
+        ingest = AsyncMock(side_effect=lambda tenant, events, key: [e.platform_message_id for e in events])
         with patch.object(service, "get_system_session", lambda: S()), patch.object(service.oauth_connection, "usable_token", AsyncMock(return_value=TOKEN)), \
-                patch.object(XAdapter, "fetch_dms", AsyncMock(return_value=DMS)), patch.object(service.inbound, "ingest", ingest):
+                patch.object(XAdapter, "fetch_dms", AsyncMock(return_value=DMS)), patch.object(service.inbound, "accept", ingest), patch.object(service.inbox, "process_many", AsyncMock()):
             return await service._poll_one(T), ingest
 
     async def test_first_run_only_sets_the_watermark_then_only_newer_dms_are_ingested(self):
@@ -148,7 +148,7 @@ class PollTests(unittest.IsolatedAsyncioTestCase):
         n, ingest = await self.run_poll(row)
         self.assertEqual((n, row.since_id), (0, "20")); ingest.assert_not_awaited()          # nothing old is answered
         n, ingest = await self.run_poll(row)
-        self.assertEqual(n, 1); self.assertEqual(ingest.await_args.args[1], [])                # same page again: nothing new
+        self.assertEqual(n, 0); self.assertEqual(ingest.await_args.args[1], [])                # same page again: nothing new
         row = self.row(since="10")
         n, ingest = await self.run_poll(row)
         self.assertEqual([e.platform_message_id for e in ingest.await_args.args[1]], ["x:20"]); self.assertEqual(row.since_id, "20")

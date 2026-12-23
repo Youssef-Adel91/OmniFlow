@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Download, Loader2, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { fetchCustomers, type Customer } from "@/lib/api/customers";
 import { anonymizeCustomer, CONSENT_LABEL, canConfirmErase, exportCustomer, fetchConsents, fetchPrivacySummary, type ConsentEvent, type PrivacySummary } from "@/lib/api/privacy";
+import RetentionCard from "./RetentionCard";
 import { LoadError, SectionHeader, SectionSkeleton, cardClass, inputClass } from "./common";
 
 const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "—");
@@ -67,6 +68,8 @@ export default function PrivacySection() {
         )}
         <p className="text-sm text-navy-900">الصفحتان العامتان: <Link className="underline text-[#A8873F]" href={`/${locale}/privacy`}>سياسة الخصوصية</Link> · <Link className="underline text-[#A8873F]" href={`/${locale}/terms`}>الشروط والأحكام</Link> (نصّان مؤقتان بانتظار المراجعة القانونية).</p>
       </div>
+
+      <RetentionCard />
 
       <div className={cardClass}>
         <h3 className="text-lg font-bold text-navy-900">طلب من عميل</h3>

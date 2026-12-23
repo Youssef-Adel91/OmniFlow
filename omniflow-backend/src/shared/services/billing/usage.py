@@ -16,6 +16,7 @@ from src.shared.redis_client import redis_mgr
 logger = structlog.get_logger(__name__)
 _TTL = 45 * 86400
 _KEY_RE = re.compile(r"^usage:([0-9a-f-]{36}):(\d{4}-\d{2})$")
+_MEDIA_RE = re.compile(r"^media:([0-9a-f-]{36}):(\d{4}-\d{2}):(sec|img)$")
 
 
 def period_of(now: datetime | None = None) -> str:
@@ -73,3 +74,19 @@ async def flush(session, limits_by_tenant: dict[uuid.UUID, int | None], now: dat
             alerts.append({"tenant_id": tid, "period": period, "level": 80, "used": row.ai_messages})
     await session.flush()
     return alerts
+
+
+async def flush_media(session) -> int:
+    """System session. Persist the per-office media counters (transcribed seconds / image calls, written to Redis by services/media/pipeline.py). Idempotent (GREATEST)."""
+    n = 0
+    for key, value in (await redis_mgr.scan_counters("media:*")).items():
+        m = _MEDIA_RE.match(key)
+        if not m:
+            continue
+        col = "media_seconds" if m.group(3) == "sec" else "image_calls"
+        await session.execute(text(
+            f"INSERT INTO usage_counters (tenant_id, period, {col}, updated_at) VALUES (:t, :p, :v, now()) "
+            f"ON CONFLICT (tenant_id, period) DO UPDATE SET {col} = GREATEST(usage_counters.{col}, EXCLUDED.{col}), updated_at = now()"),
+            {"t": uuid.UUID(m.group(1)), "p": m.group(2), "v": value})
+        n += 1
+    return n

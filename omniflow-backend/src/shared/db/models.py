@@ -103,6 +103,10 @@ class Tenant(Base, TimestampMixin):
         comment="FAL license number — verified via REGA Broker Verification API",
     )
     onboarding_state: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"), comment="Checklist state: bot_tested_at, dismissed_at")
+    bot_activated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, comment="When the office switched its bot on (go-live readiness page); NULL = not live yet")
+    legal_accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    legal_accepted_version: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    legal_accepted_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     facebook_user_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, comment="Facebook user who connected the Page (for Meta data-deletion requests)")
     vat_number: Mapped[Optional[str]] = mapped_column(String(15), comment="Buyer VAT number for B2B e-invoices; empty = simplified (B2C) invoice")
     cr_number: Mapped[Optional[str]] = mapped_column(String(20))
@@ -747,6 +751,10 @@ class Message(Base, TimestampMixin):
         String(1000),
         nullable=True,
         comment="S3 URL for audio/image/video/document payloads",
+    )
+    transcribed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false"),
+        comment="True when text_content is a machine transcript of a voice note",
     )
     platform_message_id: Mapped[Optional[str]] = mapped_column(
         String(200),
@@ -1549,6 +1557,8 @@ class TenantPreferences(Base):
     identity: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     social_comments: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     sales: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    media: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    privacy: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
@@ -1963,6 +1973,8 @@ class UsageCounter(Base):
                                                  comment="RLS partition key — must match app.current_tenant_id")
     period: Mapped[str] = mapped_column(String(7), primary_key=True)
     ai_messages: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    media_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    image_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     alerted_80_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     alerted_100_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -2313,3 +2325,47 @@ class ConsultationLesson(Base):
     reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     reply_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("approved_replies.reply_id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class HandoffDelivery(Base):
+    """One staff notification for a handoff (WhatsApp / Telegram / email), retried until sent, acknowledged when a person answers, reminded once. Tenant RLS."""
+    __tablename__ = "handoff_deliveries"
+
+    delivery_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("conversations.conversation_id", ondelete="CASCADE"), nullable=False)
+    channel: Mapped[str] = mapped_column(String(12), nullable=False)
+    destination: Mapped[str] = mapped_column(String(254), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="pending", server_default="pending", comment="pending | sent | failed | acked")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    last_error: Mapped[Optional[str]] = mapped_column(String(60))
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    reminder_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class InboundEvent(Base):
+    """Durable inbox: a customer message is committed here before the webhook answers 200 (services/inbox.py). Tenant RLS."""
+    __tablename__ = "inbound_events"
+    __table_args__ = (UniqueConstraint("channel", "connection_key", "provider_message_id", name="uq_inbound_events_provider"),
+                      Index("ix_inbound_events_status", "status", "updated_at"))
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False)
+    channel: Mapped[str] = mapped_column(String(16), nullable=False)
+    connection_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider_message_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[Optional[dict]] = mapped_column(JSONB)
+    state: Mapped[Optional[dict]] = mapped_column(JSONB)
+    sender_ref: Mapped[Optional[str]] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="received", server_default="received", comment="received | processing | done | dead")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_error: Mapped[Optional[str]] = mapped_column(String(80))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    processed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))

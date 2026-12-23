@@ -86,6 +86,7 @@ class BaseKafkaConsumer(ABC):
         self.max_retries = max_retries
         self.retry_backoff_ms = retry_backoff_ms
         self.batch_size = batch_size
+        self.dedupe_by_event_id = False          # True: a second record carrying an already-processed event_id is skipped (a re-published inbound message)
 
         self._consumer: AIOKafkaConsumer | None = None
         self._dlq_producer: AIOKafkaProducer | None = None
@@ -243,7 +244,8 @@ class BaseKafkaConsumer(ABC):
 
         # ── Idempotency guard ─────────────────────────────────────────────────
         processed_key = f"processed:{self.group_id}:{record.topic}:{record.partition}:{record.offset}"
-        if await redis_mgr.get_raw(processed_key):
+        event_key = f"processed:{self.group_id}:{record.topic}:event:{event_id}" if self.dedupe_by_event_id and event_id else None
+        if await redis_mgr.get_raw(processed_key) or (event_key and await redis_mgr.get_raw(event_key)):
             logger.debug(
                 "kafka_consumer_duplicate_skipped",
                 event_id=event_id,
@@ -260,6 +262,8 @@ class BaseKafkaConsumer(ABC):
             try:
                 await self.process_message(record)
                 await redis_mgr.set_raw(processed_key, "1", ttl=7 * 24 * 60 * 60)
+                if event_key:
+                    await redis_mgr.set_raw(event_key, "1", ttl=7 * 24 * 60 * 60)
                 await self._commit_offset(record)
                 return
 

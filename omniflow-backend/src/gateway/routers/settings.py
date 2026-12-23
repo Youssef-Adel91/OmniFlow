@@ -433,7 +433,15 @@ from src.shared.services import whatsapp_credentials  # noqa: E402
 @router.get("/preferences", summary="Business hours, handoff, AI behaviour and identity preferences")
 async def get_preferences(user: CurrentUser, session: AuthTenantSession) -> dict[str, Any]:
     row = await session.scalar(select(TenantPreferences).where(TenantPreferences.tenant_id == user.tenant_id))
+    from src.shared.services.media.status import media_status
+
+    media_cfg = prefs_svc.with_defaults("media", getattr(row, "media", None) if row else None)
+    try:
+        media = await media_status(user.tenant_id, media_cfg)
+    except Exception:  # noqa: BLE001 - the page must open even when Redis is down
+        media = None
     return {
+        "media_status": media,
         "preferences": {s: prefs_svc.with_defaults(s, getattr(row, s) if row else None) for s in prefs_svc.SECTIONS},
         "configured": {s: bool(row and getattr(row, s)) for s in prefs_svc.SECTIONS},
         "defaults": prefs_svc.all_defaults(),

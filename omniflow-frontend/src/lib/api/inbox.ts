@@ -64,6 +64,7 @@ export function mapMessage(item: Record<string, any>): Message {
     isRead: item.is_read ?? item.isRead ?? false,
     latencyMs: item.latency_ms ?? item.latencyMs,
     deliveryStatus: item.delivery_status ?? item.deliveryStatus,
+    transcribed: Boolean(item.transcribed),
     tier: item.tier, model: item.model,
   };
 }

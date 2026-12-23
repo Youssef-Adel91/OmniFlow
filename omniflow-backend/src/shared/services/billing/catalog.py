@@ -7,7 +7,12 @@ Limit keys inside `plans.limits` (a missing key = unlimited):
     properties           property listings
     contacts             customer records
     campaigns            False = broadcast campaigns not available on the plan
-    channels             number of connected channel groups (WhatsApp / Meta page) — trial only
+    channels             number of connected channel groups (WhatsApp / Meta page)
+    media_seconds_per_month   voice-note seconds the assistant may transcribe per month (phase 4; the office's own cap can only LOWER it)
+    xsms_spend_cap_halalas    ceiling for the monthly spend cap of the paid X / SMS channels, in halalas (the office's own cap can only lower it; 0 = those channels may not send)
+
+EVERY non-retired plan must define EVERY key in REQUIRED_PLAN_LIMIT_KEYS (plan_seed.validate refuses the config otherwise; a test guards it). The numbers are PROVISIONAL:
+the owner decides the real ones (docs/pricing-decisions.md). A missing key still means "unlimited" at runtime, which is exactly why the plans may no longer omit one.
 """
 from __future__ import annotations
 
@@ -19,7 +24,16 @@ LABELS_AR = {
     "whatsapp_numbers": "أرقام الواتساب",
     "campaigns": "الحملات التسويقية",
     "messages_per_month": "ردود الذكاء الاصطناعي",
+    "media_seconds_per_month": "دقائق الرسائل الصوتية",
+    "xsms_spend_cap_halalas": "سقف إنفاق X والرسائل النصية",
 }
+LABELS_EN = {
+    "properties": "Properties", "contacts": "Contacts", "seats": "Team seats", "channels": "Channels", "whatsapp_numbers": "WhatsApp numbers",
+    "campaigns": "Marketing campaigns", "messages_per_month": "AI replies", "media_seconds_per_month": "Voice-note minutes", "xsms_spend_cap_halalas": "X / SMS spend cap",
+}
+
+# Every non-retired plan in plans_config.json must set all of these (explicit, even when large): see the module docstring.
+REQUIRED_PLAN_LIMIT_KEYS = ("messages_per_month", "seats", "whatsapp_numbers", "properties", "contacts", "campaigns", "channels", "media_seconds_per_month", "xsms_spend_cap_halalas")
 
 # Free trial (no card): 14 days (billing_trial_days), see PRICING_STUDY. `contacts` is deliberately unset (not specified by the owner).
 TRIAL_LIMITS: dict = {
@@ -28,6 +42,8 @@ TRIAL_LIMITS: dict = {
     "seats": 2,
     "properties": 50,
     "campaigns": False,
+    "media_seconds_per_month": 300,           # PROVISIONAL: 5 minutes of voice notes during the trial
+    "xsms_spend_cap_halalas": 0,              # the paid X / SMS channels cannot send during the trial
 }
 
 ADDON_LIMIT_KEYS = {"seats": "addon_seats", "whatsapp_numbers": "addon_whatsapp_numbers"}

@@ -55,7 +55,22 @@ export interface SubscriptionInfo {
 }
 
 export interface CreditBalance { remaining: number; packs: { pack_code: string; remaining: number; total: number; expires_at: string }[] }
-export interface QuotaSnapshot { unlimited: boolean; resources: Record<string, { used: number; limit: number; label_ar: string; over: boolean }>; campaigns?: boolean }
+export interface QuotaResource { used: number; limit: number; label_ar: string; label_en?: string; over: boolean; remaining?: number; unit?: "seconds" | "halalas" }
+export interface QuotaBlock { resource: string; code: "limit_reached" | "not_in_plan"; message_ar: string; message_en: string }
+export interface QuotaSnapshot { unlimited: boolean; resources: Record<string, QuotaResource>; extras?: Record<string, QuotaResource>; blocks?: QuotaBlock[]; campaigns?: boolean }
+
+/** "12 min" / "12 دقيقة" for the voice allowance, "SAR 20.00" for the X/SMS ceiling, a plain count otherwise. Pure (unit-tested). */
+export function formatQuotaValue(v: number, unit: QuotaResource["unit"] | undefined, lang: "ar" | "en"): string {
+  if (unit === "seconds") { const m = Math.floor(v / 60); return lang === "ar" ? `${m} دقيقة` : `${m} min`; }
+  if (unit === "halalas") return lang === "ar" ? `${(v / 100).toFixed(2)} ر.س` : `SAR ${(v / 100).toFixed(2)}`;
+  return v.toLocaleString("en-US");
+}
+
+/** One line telling the owner how much is left and (when blocked) why, in the chosen language. */
+export function quotaLine(r: QuotaResource, lang: "ar" | "en"): string {
+  const left = Math.max(0, r.limit - r.used);
+  return lang === "ar" ? `المتبقي: ${formatQuotaValue(left, r.unit, lang)} من ${formatQuotaValue(r.limit, r.unit, lang)}` : `Remaining: ${formatQuotaValue(left, r.unit, lang)} of ${formatQuotaValue(r.limit, r.unit, lang)}`;
+}
 export interface QuotaSettings { quota_exhausted_action: "handoff" | "stop"; auto_topup_enabled: boolean; auto_topup_pack: string | null }
 export interface VatPrice { subtotal_halalas: number; vat_halalas: number; total_halalas: number }
 export interface TopupPack extends VatPrice { code: string; replies: number; validity_months: number }

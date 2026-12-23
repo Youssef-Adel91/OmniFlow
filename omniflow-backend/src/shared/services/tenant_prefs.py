@@ -24,9 +24,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from src.shared.core.config import get_settings
 from src.shared.services.bulk_import.text import norm_text
 
-SECTIONS = ("business_hours", "handoff", "ai_behavior", "identity", "social_comments", "sales")
+SECTIONS = ("business_hours", "handoff", "ai_behavior", "identity", "social_comments", "sales", "media", "privacy")
 DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 DAY_LABELS_AR = {"sun": "الأحد", "mon": "الإثنين", "tue": "الثلاثاء", "wed": "الأربعاء", "thu": "الخميس", "fri": "الجمعة", "sat": "السبت"}
 CURRENCIES = ("SAR", "AED", "KWD", "QAR", "BHD", "OMR", "EGP", "USD", "EUR")
@@ -91,6 +92,25 @@ class Handoff(BaseModel):
     round_robin: bool = True
     handoff_message: str = Field(default=DEFAULT_HANDOFF_MESSAGE, max_length=1000)
     sla_minutes: int = Field(default=15, ge=1, le=1440)
+    # Who is told (outside the dashboard) when a conversation is handed to a person. "none" = in-app notification only.
+    notify_channel: Literal["none", "whatsapp", "telegram", "email"] = "none"
+    notify_destination: str = Field(default="", max_length=254)        # whatsapp: +E.164 · telegram: numeric chat id (the person must have started the bot) · email: address
+
+    @model_validator(mode="after")
+    def _notify(self) -> "Handoff":
+        d = self.notify_destination.strip()
+        self.notify_destination = d
+        if self.notify_channel == "none":
+            self.notify_destination = ""
+        elif not d:
+            raise ValueError("حدّد وجهة إشعار التحويل")
+        elif self.notify_channel == "whatsapp" and not re.fullmatch(r"\+\d{8,15}", d):
+            raise ValueError("رقم واتساب يجب أن يكون بصيغة دولية مثل +966501234567")
+        elif self.notify_channel == "telegram" and not re.fullmatch(r"-?\d{5,20}", d):
+            raise ValueError("معرّف محادثة تيليجرام يجب أن يكون رقمًا")
+        elif self.notify_channel == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", d):
+            raise ValueError("بريد إلكتروني غير صالح")
+        return self
 
     @field_validator("keywords")
     @classmethod
@@ -261,6 +281,41 @@ class Sales(BaseModel):
 
 
 MODELS["sales"] = Sales
+
+
+class Media(BaseModel):
+    """Voice notes and images (phase 4). The defaults are conservative; `reviewed` becomes true when the office saves this page once (the go-live readiness page asks for it)."""
+    voice_enabled: bool = True                 # turn a voice note into text (still needs FEATURE_MULTIMODAL_VOICE + a provider key on the server)
+    image_enabled: bool = True                 # short description of an image (still needs FEATURE_MULTIMODAL_VISION + a vision model on the server)
+    retention: Literal["delete_after_processing", "keep_7_days"] = "delete_after_processing"
+    monthly_seconds_cap: int = Field(default_factory=lambda: get_settings().media_monthly_seconds_cap, ge=0, le=360_000)
+    monthly_image_cap: int = Field(default_factory=lambda: get_settings().media_monthly_image_cap, ge=0, le=10_000)
+    reviewed: bool = False
+
+
+MODELS["media"] = Media
+
+
+# PLACEHOLDER wording — a lawyer must replace it before the notice is switched on (docs/phase4/OWNER_TODO.md, section 6).
+DEFAULT_CONSENT_NOTICE = "نستخدم المساعد الآلي للرد على رسائلك وقد يطّلع موظفونا عليها لخدمتك. بمتابعتك المحادثة فإنك توافق على معالجة بياناتك لهذا الغرض. للاستفسار أو لطلب حذف بياناتك راسلنا."
+
+
+class Privacy(BaseModel):
+    """Per-office data retention + the notice shown to customers. 0 days = keep (the default: nothing is deleted unless the office chooses)."""
+    conversation_retention_days: int = Field(default=0, ge=0, le=3650)   # delete conversations (and their messages) with no activity for this long; 0 = keep
+    media_retention_days: int = Field(default=0, ge=0, le=3650)          # drop stored media references / voice-note audio pointers older than this; 0 = keep
+    consent_notice_enabled: bool = False                                  # OFF until a lawyer approved the wording
+    consent_notice_text: str = Field(default=DEFAULT_CONSENT_NOTICE, max_length=1000)
+
+    @field_validator("conversation_retention_days", "media_retention_days")
+    @classmethod
+    def _min_days(cls, v: int) -> int:
+        if 0 < v < 7:
+            raise ValueError("أقل مدة احتفاظ مسموحة 7 أيام")
+        return v
+
+
+MODELS["privacy"] = Privacy
 
 
 async def office_timezone(tenant_id: str | uuid.UUID | None) -> str:

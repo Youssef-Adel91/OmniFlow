@@ -9,10 +9,11 @@ import structlog
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import Response
 
-from src.channel_adapters.inbound import ingest
+from src.channel_adapters import inbound
 from src.channel_adapters.sms import service
 from src.channel_adapters.sms.adapter import SmsAdapter
 from src.shared.core.config import get_settings
+from src.shared.services import inbox
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/webhooks/sms", tags=["SMS Webhook"])
@@ -30,6 +31,7 @@ async def receive_sms(connection_id: uuid.UUID, request: Request, background: Ba
         raise HTTPException(status_code=401, detail="invalid signature")
     tenant_id = found[0]
     events = SmsAdapter().parse(dict(parse_qsl(raw.decode("utf-8", "replace"), keep_blank_values=True)), tenant_id)
-    if events:
-        background.add_task(ingest, tenant_id, events, "sms")
+    ids = await inbound.accept_or_503(tenant_id, events, str(connection_id), raw)          # committed BEFORE the 200
+    if ids:
+        background.add_task(inbox.process_many, ids)
     return Response(_EMPTY_TWIML, media_type="application/xml")

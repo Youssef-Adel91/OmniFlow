@@ -16,6 +16,8 @@ from sqlalchemy import delete, select, update
 
 from src.shared.db.models import AuditLog, BroadcastDelivery, ConsultationLesson, Conversation, ConversationNote, Customer, Message
 
+from src.shared.services import inbox
+
 logger = structlog.get_logger(__name__)
 CONSENT_ACTIONS = ("customer.opt_in_granted", "customer.opt_out", "customer.created", "customer.merged", "customer.import_consent")
 ERASED_NAME = "عميل محذوف"
@@ -92,7 +94,11 @@ async def anonymize_customer(session, tenant_id: uuid.UUID, customer_id: uuid.UU
     except erasure_files.FilesNotDeleted as exc:
         raise PrivacyError("FILES_NOT_DELETED", f"تعذّر حذف {len(exc.failed)} ملف من التخزين؛ لم يُمحَ العميل. أعد المحاولة لاحقًا.", 502) from exc
     await erasure_files.forget_reports(session, tenant_id, targets.report_ids)
-    conv_ids = list((await session.execute(select(Conversation.conversation_id).where(Conversation.customer_id == customer_id, Conversation.tenant_id == tenant_id))).scalars())
+    conv_rows = (await session.execute(select(Conversation.conversation_id, Conversation.platform_conversation_id).where(Conversation.customer_id == customer_id, Conversation.tenant_id == tenant_id))).all()
+    conv_ids = [r[0] for r in conv_rows]
+    # messages still waiting (or dead-lettered) in the durable inbox hold the text too
+    senders = {r[1] for r in conv_rows if r[1]} | {v for v in (c.unified_phone, (c.unified_phone or "").lstrip("+"), *(c.channel_user_ids or {}).values()) if isinstance(v, str) and v}
+    await inbox.forget_sender(session, tenant_id, senders)
     wiped = 0
     if conv_ids:
         res = await session.execute(update(Message).where(Message.conversation_id.in_(conv_ids)).values(text_content=None, s3_media_url=None))
@@ -132,3 +138,52 @@ async def summary(session, tenant_id: uuid.UUID) -> dict[str, int]:
     opted = await session.scalar(select(func.count()).select_from(Customer).where(Customer.tenant_id == tenant_id, Customer.marketing_opt_in.is_(True))) or 0
     restricted = await session.scalar(select(func.count()).select_from(Customer).where(Customer.tenant_id == tenant_id, Customer.is_processing_restricted.is_(True))) or 0
     return {"customers": total, "erased": erased, "marketing_opt_in": opted, "processing_restricted": restricted}
+
+
+# ── per-conversation tools (office admin) and the office retention job ────────────────────────────────────────────────
+async def _conversation(session, tenant_id: uuid.UUID, conversation_id: uuid.UUID) -> Conversation:
+    conv = await session.scalar(select(Conversation).where(Conversation.conversation_id == conversation_id, Conversation.tenant_id == tenant_id))
+    if conv is None:
+        raise PrivacyError("NOT_FOUND", "المحادثة غير موجودة.", 404)
+    return conv
+
+
+async def export_conversation(session, tenant_id: uuid.UUID, conversation_id: uuid.UUID, actor_id: uuid.UUID | None) -> dict[str, Any]:
+    conv = await _conversation(session, tenant_id, conversation_id)
+    msgs = (await session.execute(select(Message).where(Message.conversation_id == conversation_id).order_by(Message.created_at))).scalars().all()
+    session.add(AuditLog(tenant_id=tenant_id, actor_user_id=actor_id, action="privacy.export_conversation", entity_type="conversation",
+                         entity_id=str(conversation_id), details={"messages": len(msgs)}))
+    await session.flush()
+    return {"exported_at": datetime.now(timezone.utc).isoformat(), "conversation_id": str(conversation_id), "customer_id": str(conv.customer_id),
+            "channel": str(getattr(conv.channel, "value", conv.channel)), "status": str(getattr(conv.status, "value", conv.status)), "created_at": _iso(conv.created_at),
+            "messages": [{"at": _iso(m.created_at), "from": m.sender_type, "type": str(getattr(m.message_type, "value", m.message_type)), "text": m.text_content,
+                          "transcribed": bool(getattr(m, "transcribed", False)), "has_media": bool(m.s3_media_url)} for m in msgs]}
+
+
+async def wipe_conversations(session, tenant_id: uuid.UUID, conv_ids: list[uuid.UUID]) -> int:
+    """Remove the content of these conversations (message text, media pointers, consultation notes). Rows stay so counts/analytics keep working. Returns messages wiped."""
+    if not conv_ids:
+        return 0
+    res = await session.execute(update(Message).where(Message.conversation_id.in_(conv_ids)).values(text_content=None, s3_media_url=None))
+    await session.execute(update(Conversation).where(Conversation.conversation_id.in_(conv_ids), Conversation.tenant_id == tenant_id).values(status="closed", consultation=None))
+    from src.shared.services.consultation.service import NOTE_PREFIX
+
+    await session.execute(delete(ConsultationLesson).where(ConsultationLesson.tenant_id == tenant_id, ConsultationLesson.conversation_id.in_(conv_ids)))
+    await session.execute(delete(ConversationNote).where(ConversationNote.tenant_id == tenant_id, ConversationNote.conversation_id.in_(conv_ids),
+                                                         ConversationNote.body.startswith(NOTE_PREFIX)))
+    try:
+        from src.shared.redis_client import redis_mgr
+        for cid in conv_ids:
+            await redis_mgr.clear_conversation_history(tenant_id, cid)
+    except Exception:  # noqa: BLE001 - cache only
+        logger.warning("privacy_redis_clear_failed")
+    return res.rowcount or 0
+
+
+async def delete_conversation(session, tenant_id: uuid.UUID, conversation_id: uuid.UUID, actor_id: uuid.UUID | None, reason: str = "") -> dict[str, int]:
+    await _conversation(session, tenant_id, conversation_id)
+    wiped = await wipe_conversations(session, tenant_id, [conversation_id])
+    session.add(AuditLog(tenant_id=tenant_id, actor_user_id=actor_id, action="privacy.delete_conversation", entity_type="conversation",
+                         entity_id=str(conversation_id), details={"messages_wiped": wiped, "reason": reason[:200]}))
+    await session.flush()
+    return {"messages_wiped": wiped}

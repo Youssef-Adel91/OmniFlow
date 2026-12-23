@@ -19,6 +19,7 @@ from src.channel_adapters.instagram import router as meta
 from src.shared.core.config import get_settings
 from src.shared.events.outbound import OutboundMessage
 from src.shared.services import tenant_prefs
+from tests.inbox_fake import fake_inbox
 from tests.test_instagram_webhook import (CUSTOMER_IGSID, IG_ACCOUNT_ID, PAGE_ID, PATH, comment_patches, feed_comment_payload, ig_comment_payload,
                                           sign)
 
@@ -52,6 +53,7 @@ class PolicyUnitTests(unittest.TestCase):
 
 class IngestionTestCase(unittest.IsolatedAsyncioTestCase):
     def start(self, **kw):
+        fake_inbox(self)
         self.counters = {}
         self.tenant_id = uuid.uuid4()
         self.app = FastAPI()

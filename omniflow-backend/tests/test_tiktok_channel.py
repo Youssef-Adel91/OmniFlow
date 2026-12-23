@@ -22,6 +22,7 @@ from src.channel_adapters.tiktok import service
 from src.channel_adapters.tiktok.adapter import TikTokAdapter
 from src.gateway.routers import channel_connect as cc
 from src.shared.core.enums import Channel
+from tests.inbox_fake import fake_inbox
 
 SECRET = "-".join(["tiktok", "client", "secret", "for", "tests"])
 KEY = "ck-test-key"
@@ -85,6 +86,7 @@ class WebhookTests(unittest.TestCase):
         app.include_router(tt_router.router, prefix="/api/v1")
         raw = json.dumps(body or EVENT).encode()
         persist = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4(), True))
+        fake_inbox(self)
         with patch.object(tt_router, "get_settings", lambda: cfg(feature_tiktok_channel=flag)), patch.object(service, "tenant_for_account", AsyncMock(return_value=tenant)), \
                 patch.object(inbound, "persist_inbound_message", persist), patch.object(inbound.kafka_producer, "publish", AsyncMock()) as pub:
             r = TestClient(app).post("/api/v1/webhooks/tiktok", content=raw, headers={"TikTok-Signature": header if header is not None else sign(raw)})

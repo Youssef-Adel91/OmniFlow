@@ -96,6 +96,12 @@ app.conf.beat_schedule = {
         "schedule": 60.0,  # every minute
         "options": {"expires": 55},  # drop if the previous run is still queued
     },
+    # Staff notification for handoffs: send / retry / acknowledge / one reminder.
+    "handoff-delivery-sweep": {
+        "task": "omniflow.handoff_delivery_sweep",
+        "schedule": 60.0,
+        "options": {"expires": 55},
+    },
     # VCard drip sequence: REMINDER_1 (1h) → REMINDER_2 (24h) → DORMANT (7d).
     "vcard-reminder-check": {
         "task": "omniflow.vcard_reminder_check",
@@ -129,6 +135,11 @@ app.conf.beat_schedule = {
         "task": "omniflow.retention_run",
         "schedule": 86400.0,
         "options": {"expires": 3600},
+    },
+    "inbox-recovery": {                        # re-runs inbound messages stuck in the durable inbox, dead-letters, purges old done rows
+        "task": "omniflow.inbox_recovery",
+        "schedule": 60.0,
+        "options": {"expires": 55},
     },
     "youtube-comments-poll": {                 # no-op without a connected channel; quota-guarded (youtube/poller.py)
         "task": "omniflow.youtube_poll",

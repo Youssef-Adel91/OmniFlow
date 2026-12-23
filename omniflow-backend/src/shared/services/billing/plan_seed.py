@@ -22,10 +22,11 @@ from typing import Any
 from sqlalchemy import select
 
 from src.shared.db.models import Plan, PlanAddon
+from src.shared.services.billing import catalog
 
 CONFIG_PATH = Path(__file__).with_name("plans_config.json")
 PERSONA_TIERS = frozenset({"standard", "signature", "custom"})
-_LIMIT_KEYS = {"messages_per_month", "seats", "whatsapp_numbers", "properties", "contacts", "campaigns", "channels"}
+_LIMIT_KEYS = set(catalog.REQUIRED_PLAN_LIMIT_KEYS)
 
 
 class PlanConfigError(ValueError):
@@ -66,6 +67,17 @@ def validate(cfg: dict[str, Any]) -> list[str]:
         unknown = set(p.get("limits") or {}) - _LIMIT_KEYS
         if unknown:
             out.append(f"{code}: unknown limit keys {sorted(unknown)}")
+        if code not in (cfg.get("retired_plans") or []):
+            missing = [k for k in catalog.REQUIRED_PLAN_LIMIT_KEYS if k not in (p.get("limits") or {})]
+            if missing:
+                out.append(f"{code}: missing limit keys {missing} (every active plan must set every limit explicitly)")
+            for k in catalog.REQUIRED_PLAN_LIMIT_KEYS:
+                v = (p.get("limits") or {}).get(k)
+                if k == "campaigns":
+                    if k in (p.get("limits") or {}) and not isinstance(v, bool):
+                        out.append(f"{code}: limit campaigns must be true/false")
+                elif k in (p.get("limits") or {}) and (not isinstance(v, int) or isinstance(v, bool) or v < 0):
+                    out.append(f"{code}: limit {k} must be a whole number >= 0")
     for a in cfg.get("addons", []):
         if not isinstance(a.get("price_monthly_halalas"), int) or a["price_monthly_halalas"] < 0:
             out.append(f"add-on {a.get('code')}: price_monthly_halalas must be a whole number >= 0")

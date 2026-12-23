@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import tests  # noqa: F401
+from src.channel_adapters import inbound
 from src.channel_adapters import cost_cap, outbound
 from src.channel_adapters.base import ChannelSendError
 from src.channel_adapters.sms import router as sms_router
@@ -21,6 +22,7 @@ from src.channel_adapters.sms import service
 from src.channel_adapters.sms.adapter import SmsAdapter, signature
 from src.gateway.routers import channel_connect as cc
 from src.shared.core.enums import Channel
+from tests.inbox_fake import fake_inbox
 
 T, CID = uuid.uuid4(), uuid.uuid4()
 SID = "AC" + "a" * 32
@@ -122,8 +124,9 @@ class WebhookTests(unittest.TestCase):
         app.include_router(sms_router.router, prefix="/api/v1")
         raw = urlencode(form).encode()
         ingest = AsyncMock()
+        fake_inbox(self)
         with patch.object(sms_router, "get_settings", lambda: cfg(feature_sms_channel=flag)), patch.object(service, "get_settings", lambda: cfg()), \
-                patch.object(service, "connection_for_webhook", AsyncMock(return_value=found)), patch.object(sms_router, "ingest", ingest):
+                patch.object(service, "connection_for_webhook", AsyncMock(return_value=found)), patch.object(inbound, "ingest", ingest):
             r = TestClient(app).post(f"/api/v1/webhooks/sms/{CID}", content=raw, headers={"Content-Type": "application/x-www-form-urlencoded", "X-Twilio-Signature": sig if sig is not None else signature(TOKEN, URL, form)})
         return r, ingest
 

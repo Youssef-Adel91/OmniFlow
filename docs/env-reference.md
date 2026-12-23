@@ -97,6 +97,11 @@ Generated from `omniflow-backend/src/shared/core/config.py` (the `Settings` clas
 | `IMPORT_BATCH_SIZE` | int | optional | no |  |
 | `IMPORT_MAX_FILE_MB` | int | optional | yes |  |
 | `IMPORT_MAX_ROWS` | int | optional | no |  |
+| `INBOX_MAX_ATTEMPTS` | int | optional | yes |  |
+| `INBOX_PROCESS_CONCURRENCY` | int | optional | yes |  |
+| `INBOX_RETENTION_DAYS` | int | optional | yes |  |
+| `INBOX_STALE_SECONDS` | int | optional | yes |  |
+| `INBOX_WRITE_TIMEOUT_SECONDS` | float | optional | yes |  |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | int | optional | yes |  |
 | `JWT_ALGORITHM` | str | optional | yes |  |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | int | optional | yes |  |
@@ -325,3 +330,25 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 | `SMS_API_BASE` | `https://api.twilio.com` | SMS provider API host. |
 | `SMS_MESSAGE_COST_HALALAS` | `75` | PLACEHOLDER estimate of one SMS in halalas, counted against the office's monthly cap. UNVERIFIED: set it from the real provider bill. The sender ID is NOT an env var: each office enters its own (empty = cannot send). |
 | `RATE_LIMIT_CHANNEL_HOOK_PER_MIN` | `600` | TikTok / SMS / Telegram webhooks per client IP per minute. Generous on purpose (providers share IP pools): only a flood is stopped. |
+| `MEDIA_PROVIDER` | `groq` | Speech-to-text / image-understanding backend: groq (uses GROQ_API_KEY) or none. Needs FEATURE_MULTIMODAL_VOICE / FEATURE_MULTIMODAL_VISION=true to take effect. |
+| `MEDIA_STT_MODEL` | `whisper-large-v3-turbo` | Groq speech model. Not verified against Groq's current model list from the build environment: check console.groq.com before enabling. |
+| `MEDIA_VISION_MODEL` | `` | Groq vision model id. EMPTY = image understanding is not configured (images are acknowledged politely, never read). Set a vision-capable model from Groq's current list to turn it on. |
+| `MEDIA_MAX_AUDIO_BYTES` | `5000000` | Largest voice note downloaded/transcribed (bytes), checked before the provider call and while streaming. |
+| `MEDIA_MAX_AUDIO_SECONDS` | `180` | Longest voice note transcribed (seconds), checked before the provider call. |
+| `MEDIA_MAX_IMAGE_BYTES` | `4000000` | Largest image sent to the vision provider (bytes). |
+| `MEDIA_HTTP_TIMEOUT_SECONDS` | `20` | Timeout per download / provider request. |
+| `MEDIA_MAX_RETRIES` | `2` | Extra attempts after the first for a provider timeout / 5xx, with exponential backoff. |
+| `MEDIA_MIN_TRANSCRIPT_CHARS` | `2` | A transcript shorter than this counts as empty (the customer is asked to resend or type). |
+| `MEDIA_MIN_CONFIDENCE` | `0.35` | 0..1. A transcript scoring below this is NOT used (derived from Whisper avg_logprob / no_speech_prob). |
+| `MEDIA_FAILURE_THRESHOLD` | `2` | Consecutive media failures for one customer before a staff handoff is created. |
+| `MEDIA_MONTHLY_SECONDS_CAP` | `3600` | Default per-office monthly cap on transcribed audio seconds (an office can lower/raise it in Settings -> AI -> media). Conservative placeholder: the owner decides the real number. |
+| `MEDIA_MONTHLY_IMAGE_CAP` | `100` | Default per-office monthly cap on image-understanding calls. Placeholder. |
+| `MEDIA_RETENTION_DEFAULT` | `delete_after_processing` | delete_after_processing (keep only the text) or keep_7_days. |
+| `GO_LIVE_GATE_ENABLED` | `false` | OFF: the bot answers regardless of the readiness page. ON: an office's bot stays silent until an admin activates it on the go-live readiness page (existing offices are treated as already activated by migration 0048). |
+| `LEGAL_VERSION` | `placeholder-1` | Version label of the terms/privacy text offices accept on the readiness page. Bump it when the lawyer approves new text: offices must accept again. |
+| `LLM_FALLBACK_API_KEY` | `` | Second LLM provider key (OpenAI-compatible). Empty = fallback OFF. |
+| `LLM_FALLBACK_BASE_URL` | `https://api.groq.com/openai/v1` | Base URL of the fallback provider. |
+| `LLM_FALLBACK_MODEL` | `` | Model id used on the fallback provider (required to enable it). |
+| `LLM_FALLBACK_TIMEOUT_SECONDS` | `20` | Timeout for one fallback call. |
+| `LLM_BREAKER_FAILURE_THRESHOLD` | `5` | Consecutive primary failures that open the circuit breaker. |
+| `LLM_BREAKER_COOLDOWN_SECONDS` | `60` | How long the breaker stays open before one probe call. |

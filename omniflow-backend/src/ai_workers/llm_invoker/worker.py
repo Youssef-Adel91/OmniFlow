@@ -312,6 +312,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
             logger.info("llm_invoker_skipped_subscription_blocked", tenant_id=str(tenant_id), reason=block_reason)
             return
 
+        from src.shared.services import readiness
+
+        if not await readiness.bot_is_live(tenant_id):          # only when GO_LIVE_GATE_ENABLED: the office never activated its bot on the readiness page
+            logger.info("llm_invoker_skipped_not_activated", tenant_id=str(tenant_id))
+            return
+
         if decision.conversation_id:
             state = await load_conversation_state(tenant_id, decision.conversation_id)
             if state["is_human_active"] or state["is_processing_restricted"]:
@@ -377,6 +383,10 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                     await self._consultation_handoff(decision, flow.package_of(case, "unsettled"))
                     return
                 fallback = None
+                if (decision.route_reason or "").startswith("media:handoff"):
+                    from src.shared.services.media import replies as media_replies
+
+                    fallback = media_replies.HANDOFF        # the office's own handoff message wins (perform_handoff); this is only the fallback
                 if (decision.route_reason or "").startswith("tenant_handoff_keyword"):
                     from src.sales import intents
 
@@ -526,21 +536,12 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         # One retry absorbs a transient blip; if that also fails, the customer
         # gets a real natural-language reply instead of nothing, and the
         # conversation is still escalated so a human follows up.
-        llm_response = None
-        last_exc: Exception | None = None
-        for attempt in range(2):
-            try:
-                llm_response = await gemini_client.generate_response(
-                    messages=gemini_messages,
-                    tier=tier,
-                    system_prompt=system_prompt,
-                    tenant_context=tenant_context,
-                    rag_context=rag_context,
-                )
-                break
-            except Exception as exc:
-                last_exc = exc
-                log.warning("llm_invoker_call_failed", attempt=attempt + 1, error=str(exc)[:200])
+        from src.shared.services import llm_resilience
+
+        # primary (behind a circuit breaker, 2 attempts) -> optional second provider -> None (canned reply + handoff below)
+        llm_response, last_exc = await llm_resilience.generate(
+            gemini_client.generate_response, messages=gemini_messages, tier=tier, system_prompt=system_prompt,
+            tenant_context=tenant_context, rag_context=rag_context)
 
         if llm_response is None and sales_match is not None and sales_match.listings:
             # The model failed (timeout, rate limit, outage) but the deterministic database match has the answer: send THAT — the customer gets his properties, not an apology.
@@ -561,7 +562,14 @@ class LLMInvokerWorker(BaseKafkaConsumer):
                 llm_response=None,
                 latency_ms=int((asyncio.get_event_loop().time() - start_ns) * 1000),
             )
-            await self._publish_escalation_event(decision)
+            # every provider failed: the canned reply above told the customer someone will follow up; make that true (assign + notify staff)
+            try:
+                from src.shared.services.handoff import perform_handoff
+
+                await perform_handoff(decision.tenant_id, decision.conversation_id, reason="llm_unavailable", required=True)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("llm_unavailable_handoff_failed", error=type(exc).__name__)
+                await self._publish_escalation_event(decision)
             return
 
         # Handle safety block
@@ -836,7 +844,7 @@ class LLMInvokerWorker(BaseKafkaConsumer):
         try:
             from src.shared.services.handoff import perform_handoff
 
-            result = await perform_handoff(decision.tenant_id, decision.conversation_id, reason=reason)
+            result = await perform_handoff(decision.tenant_id, decision.conversation_id, reason=reason, required=reason.startswith("media:handoff"))      # a customer whose voice notes failed twice MUST reach a person, whatever the auto-escalate setting
             if result.applied:
                 await redis_mgr.publish_sse(
                     tenant_id=decision.tenant_id, event_type="conversation_update",
@@ -1012,6 +1020,11 @@ class LLMInvokerWorker(BaseKafkaConsumer):
     @staticmethod
     async def _get_l0_response(decision: RoutingDecision) -> str:
         """Return the pre-configured L0 deterministic response, tenant-aware."""
+        from src.shared.services.media import replies as media_replies
+
+        media_text = media_replies.text_for_route_reason(decision.route_reason)
+        if media_text:                                  # a voice note / image the bot could not use: fixed polite text, never a greeting
+            return media_text
         if "vcard" in decision.route_reason.lower():
             return _L0_RESPONSES["vcard_confirmation"]
 

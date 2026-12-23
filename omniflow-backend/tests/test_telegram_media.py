@@ -18,6 +18,7 @@ from src.channel_adapters.telegram import media
 from src.channel_adapters.telegram import router as tg_router
 from src.channel_adapters.telegram.adapter import TelegramAdapter
 from src.shared.core.enums import MessageType
+from tests.inbox_fake import fake_inbox
 
 TOKEN = ":".join(["123456789", "B" * 35])                 # built, not a literal (detect-secrets)
 FID = "AgACAgQAAxkBAAIB" + "x" * 20
@@ -135,6 +136,7 @@ class FetchTests(unittest.IsolatedAsyncioTestCase):
 
 class WebhookStoresReferenceTests(unittest.TestCase):
     def test_voice_and_photo_are_persisted_with_the_reference_and_published(self):
+        fake_inbox(self)
         app = FastAPI()
         app.include_router(tg_router.router, prefix="/api/v1")
         c = TestClient(app)
@@ -142,7 +144,7 @@ class WebhookStoresReferenceTests(unittest.TestCase):
             persist = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4(), True))
             with patch.object(tg_router, "_load", AsyncMock(return_value=(T, SECRET))), patch.object(tg_router, "persist_inbound_message", persist), \
                     patch.object(tg_router.kafka_producer, "publish", AsyncMock()) as publish:
-                r = c.post(f"/api/v1/webhooks/telegram/{uuid.uuid4()}", json={"update_id": 1, **msg(**extra)}, headers={HDR: SECRET})
+                r = c.post(f"/api/v1/webhooks/telegram/{uuid.uuid4()}", json={"update_id": 1, **msg(message_id=1 if mtype == MessageType.AUDIO else 2, **extra)}, headers={HDR: SECRET})
             self.assertEqual(r.status_code, 200)
             self.assertEqual((persist.await_args.kwargs["message_type"], persist.await_args.kwargs["s3_media_url"]), (mtype, f"tgfile:{FID}"))
             publish.assert_awaited_once()

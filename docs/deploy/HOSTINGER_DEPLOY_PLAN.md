@@ -28,7 +28,8 @@ It exits with an error (and changes nothing) if nginx, apache2, mysql or mariadb
    `docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps migrate python -m src.shared.services.billing.plan_seed seed`
    then the same with `python -m src.shared.services.personas seed --update`.
 7. Backups: set `OFFHOST_COMMAND`, run `./backup.sh` by hand once, check `./backup-status.sh` says OK, enable the systemd timers (`omniflow-deploy/systemd`).
-8. Monitoring stack and a real alert receiver (`monitoring/alertmanager.yml`).
+8. Monitoring stack and a real alert receiver: fill the `ALERT_*` values in `.env.prod`, run `monitoring/render-alertmanager.sh`, set `ALERTMANAGER_CONFIG=./monitoring/alertmanager.generated.yml`, restart alertmanager (Telegram and/or email; nothing is sent until you do).
+8.5. Safety net: `./smoke.sh --base-url https://your-domain` after every deploy, `./restore-test.sh` weekly (restores the newest backup into a throw-away database and compares it with the live one). Optional off-server copy: set `OFFHOST_COMMAND` (rclone example in `.env.prod.example`); it is OFF by default.
 9. Acceptance tests in MANUAL_STEPS.md section D (Clerk sign-in, payment sandbox, a real WhatsApp message, a restore drill).
 
 ## 2. Changing things after the first upload
@@ -43,6 +44,7 @@ It exits with an error (and changes nothing) if nginx, apache2, mysql or mariadb
 Tag every release (`git tag -a vX.Y.Z`) so a rollback target exists.
 
 ## 3. Known gaps
+- `smoke.sh`, `restore-test.sh` and `render-alertmanager.sh` were exercised only locally (smoke.sh against a local FastAPI process with a throw-away secret; the alertmanager file was checked with `amtool check-config`; `restore-test.sh` only `--dry-run`/argument handling because no Docker daemon was available). None has run on a real VPS.
 - `bootstrap-server.sh` and `update.sh` are new: the dry-run was exercised in a throwaway Ubuntu 24.04 container and shellchecked, but neither has run on a real VPS yet.
 - No load test; compose sets no CPU or memory limits on purpose.
 - The Meta app (Live mode, App Review, data-deletion URL) is a separate track, see docs/go-live-checklist.md section D.

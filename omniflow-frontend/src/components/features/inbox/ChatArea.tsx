@@ -205,8 +205,11 @@ function MessageBubble({ msg }: { msg: Message }) {
               isCustomer={isCustomer}
             />
           ) : (
-            // Plain text message
-            msg.text
+            // Plain text message (a voice-note transcript is labelled: it is machine-written and may contain mistakes)
+            <>
+              {msg.transcribed && <span className="block text-2xs opacity-70 mb-1" data-testid="transcribed-label">🎤 نص آلي من رسالة صوتية — قد يحتوي أخطاء</span>}
+              {msg.text}
+            </>
           )}
         </div>
 

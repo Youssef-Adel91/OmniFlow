@@ -111,6 +111,13 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "أكثر من نصف ردود قناة {{ $labels.label }} تفشل — العملاء لا يستلمون ردودًا"
+      - alert: LlmAllProvidersFailing
+        expr: sum(increase(omniflow_llm_all_failed_total[10m])) > 3
+        for: 0m
+        labels: {severity: critical}
+        annotations:
+          summary: "كل مزودي الذكاء الاصطناعي فشلوا — العملاء يستلمون رد اعتذار ويُحوَّلون لموظف"
+          description: "المزود الأساسي (والاحتياطي إن وُجد) فشلا أكثر من 3 مرات في 10 دقائق. افحص مفتاح/رصيد المزود وحالته؛ راجع RUNBOOK.md ← «البوت لا يرد»."
       - alert: QuotaOrCostCapExhausted
         expr: sum by (label) (increase(omniflow_quota_exhausted_total[1h])) > 0
         for: 0m
@@ -125,6 +132,13 @@ groups:
         annotations:
           summary: "مكتب واحد على الأقل تحتاج قناة {{ $labels.label }} عنده إعادة ربط"
           description: "بطاقة القناة عنده تعرض «تحتاج تجديد» وأُرسل له إشعار. لا إجراء عندك إلا إن تكرّر عند عدة مكاتب (قد يكون خطأ منصة)."
+      - alert: InboundDeadLetters
+        expr: max(omniflow_inbox_dead_letters) > 0
+        for: 0m
+        labels: {severity: critical}
+        annotations:
+          summary: "رسائل عملاء استُلمت ولم تُعالَج بعد كل المحاولات (dead letter)"
+          description: "الرسائل محفوظة في جدول inbound_events بحالة dead ولا تُحذف تلقائيًا. راجع last_error ثم أعد تشغيلها: docs/durable-webhooks.md."
       - alert: AppMetricsDown
         expr: up{job="omniflow-app"} == 0
         for: 10m

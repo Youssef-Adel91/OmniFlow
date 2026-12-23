@@ -1,0 +1,23 @@
+# promtool test rules tests/inbox-alerts.test.yml   (run from this directory)
+rule_files:
+  - ../rules/omniflow-alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'omniflow_inbox_dead_letters{label=""}'
+        values: '0 0 0 2 2 2 0 0 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: InboundDeadLetters
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: InboundDeadLetters
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "رسائل عملاء استُلمت ولم تُعالَج بعد كل المحاولات (dead letter)"
+              description: "الرسائل محفوظة في جدول inbound_events بحالة dead ولا تُحذف تلقائيًا. راجع last_error ثم أعد تشغيلها: docs/durable-webhooks.md."
+      - eval_time: 7m
+        alertname: InboundDeadLetters
+        exp_alerts: []

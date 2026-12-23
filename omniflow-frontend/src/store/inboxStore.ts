@@ -75,6 +75,8 @@ export interface Message {
   model?:         string;   // gemini-flash, etc.
   latencyMs?:     number;
   deliveryStatus?: string;
+  /** text is a machine transcript of a voice note (the audio file itself is not kept by default) */
+  transcribed?: boolean;
 }
 
 // ── Store shape ───────────────────────────────────────────────────────────────

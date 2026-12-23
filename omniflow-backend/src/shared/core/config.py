@@ -367,6 +367,13 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     groq_api_key: str = ""
     llm_free_only: bool = False
+    # ── Second LLM provider (fallback) — OFF unless a key AND model are set ─────────────────────────────────
+    llm_fallback_api_key: str = ""
+    llm_fallback_base_url: str = "https://api.groq.com/openai/v1"
+    llm_fallback_model: str = ""
+    llm_fallback_timeout_seconds: float = 20.0
+    llm_breaker_failure_threshold: int = 5
+    llm_breaker_cooldown_seconds: float = 60.0
     llm_base_url: str = Field(
         default="https://openrouter.ai/api/v1",
         description="Base URL for OpenAI-compatible API (OpenRouter or Groq). "
@@ -435,6 +442,26 @@ class Settings(BaseSettings):
     vision_llm_model: str = "gpt-4o"
     media_voice_retention_hours: int = 24
     media_image_retention_days: int = 7
+
+    # ── Media pipeline: voice notes -> text, images -> short description (phase 4) ──
+    # Both need FEATURE_MULTIMODAL_VOICE / FEATURE_MULTIMODAL_VISION = true AND a provider key. Otherwise the customer gets the polite "please type" reply.
+    media_provider: Literal["groq", "none"] = "groq"           # which speech-to-text / vision backend (key: GROQ_API_KEY). "none" = never call an external service
+    media_stt_model: str = "whisper-large-v3-turbo"            # Groq speech model (NOT verified against Groq's current list from this environment: change here if Groq renames it)
+    media_vision_model: str = ""                               # empty = image understanding is not configured (images are acknowledged politely, never "read")
+    media_max_audio_bytes: int = 5_000_000                     # checked BEFORE the provider call (declared size) and while streaming the download
+    media_max_audio_seconds: int = 180                         # checked BEFORE the provider call (declared or measured duration)
+    media_max_image_bytes: int = 4_000_000
+    media_http_timeout_seconds: float = 20.0                   # per provider / download request
+    media_max_retries: int = 2                                 # extra attempts after the first, with exponential backoff
+    media_min_transcript_chars: int = 2                        # a transcript shorter than this is treated as empty
+    media_min_confidence: float = 0.35                         # 0..1 (from Whisper's avg_logprob / no_speech_prob); below it the transcript is NOT used
+    media_failure_threshold: int = 2                           # consecutive media failures for one customer before a staff handoff
+    media_monthly_seconds_cap: int = 3600                      # default per-office cap on transcribed audio seconds per month (an office can lower it in its media settings)
+    media_monthly_image_cap: int = 100                         # default per-office cap on image-understanding calls per month
+    # ── Go-live readiness (phase 4) ──
+    go_live_gate_enabled: bool = False                         # OFF: the bot answers whatever the readiness page says. ON: an office's bot stays silent until it was activated there.
+    legal_version: str = "placeholder-1"                       # bump when the lawyer approves new terms/privacy text: offices must accept again
+    media_retention_default: Literal["delete_after_processing", "keep_7_days"] = "delete_after_processing"
 
     # ── ElevenLabs TTS (Sprint 14 — Voice Notes) ─────────────────────────────
     # Set ELEVENLABS_API_KEY=mock (or leave blank) to enable Mock Mode.
@@ -507,6 +534,13 @@ class Settings(BaseSettings):
     feature_social_comment_replies: bool = False   # OFF: Facebook/Instagram post comments are ignored until this is on AND the tenant enables it
     social_comment_rate_per_minute: int = 30       # max comment replies per tenant per minute (public or private)
     feature_sales_closing: bool = False            # OFF: qualification questions, viewing booking, hand-off rules and follow-ups run only when this is on AND the tenant enables Settings → Sales
+
+    # ── Durable inbox (services/inbox.py): a webhook answers 200 only after the message is committed ──
+    inbox_write_timeout_seconds: float = 5.0       # the insert takes longer -> 503, the platform retries
+    inbox_process_concurrency: int = 10            # messages one gateway process handles at once after answering
+    inbox_stale_seconds: int = 120                 # a row untouched this long (x attempts) is re-run by omniflow.inbox_recovery
+    inbox_max_attempts: int = 8                    # then it is dead-lettered (kept, alerted). 8 attempts at 120 s span about an hour
+    inbox_retention_days: int = 30                 # done rows are deleted after this (0 = never); dead rows are never deleted automatically
 
     # ── Data retention (night 2 #7). OFF and DRY-RUN by default; the numbers are conservative placeholders pending legal review ──
     retention_enabled: bool = False                # master switch for the scheduled job (it does nothing while False)

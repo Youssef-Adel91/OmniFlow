@@ -1,0 +1,23 @@
+# promtool test rules tests/llm-alerts.test.yml   (run from this directory)
+rule_files:
+  - ../rules/omniflow-alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'omniflow_llm_all_failed_total{label=""}'
+        values: '0 0 0 2 5 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LlmAllProvidersFailing
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: LlmAllProvidersFailing
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "كل مزودي الذكاء الاصطناعي فشلوا — العملاء يستلمون رد اعتذار ويُحوَّلون لموظف"
+              description: "المزود الأساسي (والاحتياطي إن وُجد) فشلا أكثر من 3 مرات في 10 دقائق. افحص مفتاح/رصيد المزود وحالته؛ راجع RUNBOOK.md ← «البوت لا يرد»."
+      - eval_time: 20m
+        alertname: LlmAllProvidersFailing
+        exp_alerts: []

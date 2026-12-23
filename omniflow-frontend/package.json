@@ -34,6 +34,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",
+    "@clerk/testing": "^2.3.22",
     "@playwright/test": "^1.61.0",
     "@types/node": "^20.14.2",
     "@types/react": "^19.3.0",

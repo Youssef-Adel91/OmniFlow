@@ -40,8 +40,9 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable, TypeVar
+from typing import Any, AsyncIterator, Awaitable, Callable, TypeVar
 
 import structlog
 from sqlalchemy import and_, exists, func, or_, select, update
@@ -692,6 +693,7 @@ async def _media_cleanup_check_async() -> dict[str, Any]:
 
 
 __all__ = [
+    "inbox_recovery",
     "sla_escalation_check",
     "vcard_reminder_check",
     "vip_followup_check",
@@ -795,6 +797,14 @@ async def _billing_llm_rollup_async() -> dict[str, Any]:
     return {"rows": await llm_cost.rollup_daily()}
 
 
+@app.task(name="omniflow.handoff_delivery_sweep", bind=True, max_retries=1)
+def handoff_delivery_sweep(self) -> dict[str, Any]:  # noqa: ANN001
+    """Send / retry / acknowledge / remind staff notifications for handed-off conversations."""
+    from src.shared.services import handoff_delivery
+
+    return _run(handoff_delivery.sweep)
+
+
 @app.task(name="omniflow.billing_usage_flush", bind=True, max_retries=2)
 def billing_usage_flush(self) -> dict[str, Any]:  # noqa: ANN001
     """Persist the Redis AI-message counters and stamp the 80 % / 100 % alert times (delivery of the alert lands with notifications)."""
@@ -818,6 +828,7 @@ async def _billing_usage_flush_async() -> dict[str, Any]:
             limits = {s.tenant_id: (catalog.effective_limits(s, plans.get(s.plan_code)) or {}).get("messages_per_month")
                       for s in (await session.execute(_select(Subscription))).scalars()}
             alerts = await usage.flush(session, limits)
+            await usage.flush_media(session)
         for a in alerts:
             logger.warning("billing_usage_threshold", tenant_id=str(a["tenant_id"]), period=a["period"], level=a["level"], used=a["used"])
             async with get_system_session() as ns:
@@ -896,6 +907,46 @@ async def _x_poll_async() -> dict[str, Any]:
     from src.channel_adapters.x import service
     from src.shared.observability import app_metrics
 
-    result = await service.poll_all()
-    await app_metrics.stamp("poll_last_run", "x")
+    async with _inbound_pipeline():          # a DM that cannot be published now stays in the inbox for omniflow.inbox_recovery
+        result = await service.poll_all()
+        await app_metrics.stamp("poll_last_run", "x")
     return result
+
+
+@asynccontextmanager
+async def _inbound_pipeline() -> AsyncIterator[bool]:
+    """Redis + Kafka producer for code that processes inbound messages in a worker. Yields False when Kafka cannot be reached."""
+    from src.shared.kafka.producer import kafka_producer
+    from src.shared.redis_client import redis_mgr
+
+    await redis_mgr.start()
+    try:
+        try:
+            await kafka_producer.start()
+            ready = True
+        except Exception as exc:  # noqa: BLE001
+            logger.error("inbound_pipeline_kafka_unavailable", exc_type=type(exc).__name__)
+            ready = False
+        try:
+            yield ready
+        finally:
+            await kafka_producer.stop()
+    finally:
+        await redis_mgr.stop()
+
+
+@app.task(name="omniflow.inbox_recovery", bind=True, max_retries=0)
+def inbox_recovery(self) -> dict[str, Any]:  # noqa: ANN001
+    return _run(_inbox_recovery_async)
+
+
+async def _inbox_recovery_async() -> dict[str, Any]:
+    from src.shared.observability import app_metrics
+    from src.shared.services import inbox
+
+    async with _inbound_pipeline() as ready:
+        stats = await inbox.recover(run=ready)
+        await app_metrics.gauge("inbox_dead_letters", stats["dead_total"])
+        await app_metrics.stamp("poll_last_run", "inbox_recovery")          # PollTaskStale fires if this stops running
+    return stats
+

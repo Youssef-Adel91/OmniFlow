@@ -6,9 +6,10 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, CreditCard, Download, FileText, Loader2, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useLocale } from "next-intl";
 import {
   billingError, buyAddon, buyTopup, cancelSubscription, downloadCreditNote, downloadInvoice, fetchCreditNotes, fetchInvoices, fetchPlans, fetchSubscription,
-  fetchTopupCatalog, fetchTransactions, formatSar, INTERVAL_LABEL, KIND_LABEL, planAction, planFeatureLines, priceOf, QUOTA_ACTION_LABEL, quotaTone,
+  fetchTopupCatalog, fetchTransactions, formatSar, quotaLine, INTERVAL_LABEL, KIND_LABEL, planAction, planFeatureLines, priceOf, QUOTA_ACTION_LABEL, quotaTone,
   removeAddon, resumeSubscription, saveQuotaSettings, startCheckout, STATUS_LABEL, topupLabel, TXN_STATUS_LABEL, USAGE_LABEL, usagePercent, yearlySavingPercent,
   type CreditNoteRow, type Interval, type InvoiceRow, type Plan, type SubscriptionInfo, type TopupCatalog, type Txn,
 } from "@/lib/api/billing";
@@ -18,6 +19,7 @@ const fmtDate = (iso: string | null | undefined) =>
   iso ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "medium", timeZone: "Asia/Riyadh" }).format(new Date(iso)) : "—";
 
 export default function BillingSection() {
+  const lang: "ar" | "en" = useLocale() === "en" ? "en" : "ar";
   const [sub, setSub] = useState<SubscriptionInfo | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [vatBp, setVatBp] = useState(1500);
@@ -145,6 +147,24 @@ export default function BillingSection() {
                 </div>
               );
             })}
+          </div>
+        )}
+        {sub.quotas && !sub.quotas.unlimited && (
+          <div className="space-y-3" data-testid="quota-extras" dir={lang === "en" ? "ltr" : "rtl"}>
+            {Object.entries(sub.quotas.extras ?? {}).map(([key, r]) => {
+              const w = r.limit > 0 ? Math.min(100, Math.round((r.used / r.limit) * 100)) : 100;
+              return (
+                <div key={key}>
+                  <div className="flex justify-between text-sm text-navy-900 mb-1"><span>{lang === "en" ? r.label_en ?? r.label_ar : r.label_ar}</span><span>{quotaLine(r, lang)}</span></div>
+                  <div className="h-2 rounded-full bg-cream-200 overflow-hidden" role="progressbar" aria-valuenow={w} aria-valuemin={0} aria-valuemax={100} aria-label={r.label_ar}>
+                    <div className={`h-full ${r.over ? "bg-red-400" : w >= 80 ? "bg-amber-300" : "bg-emerald-400"}`} style={{ width: `${w}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+            {(sub.quotas.blocks ?? []).map((b) => (
+              <p key={b.resource} role="alert" className="text-sm text-warning rounded-lg bg-amber-500/10 px-3 py-2" data-testid={`quota-block-${b.resource}`}>{lang === "en" ? b.message_en : b.message_ar}</p>
+            ))}
           </div>
         )}
       </div>

@@ -85,6 +85,17 @@ jobs:
       - run: python -m pip install detect-secrets
       - run: python omniflow-backend/scripts/ci_check_detect_secrets.py
 
+  deploy-files:
+    # Cheap static check of the deployment scripts (shellcheck + compose config + alert rules). Linux runners only (needs bash, docker CLI, shellcheck).
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'self-hosted' }}
+    timeout-minutes: 10
+    # The `runner` context does not exist in a job-level `if`: gate on the same expression `runs-on` uses (skipped, never queued, on self-hosted).
+    if: (inputs.runner || vars.CI_RUNNER || 'self-hosted') == 'ubuntu-latest'
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pyyaml
+      - run: bash omniflow-deploy/tests/validate_deploy_files.sh
+
   backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'

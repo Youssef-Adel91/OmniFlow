@@ -12,6 +12,7 @@ from src.channel_adapters.base import ChannelSendError
 from src.shared.core.config import get_settings
 from src.shared.db.models import XConnection
 from src.shared.db.session import get_system_session
+from src.shared.services import inbox
 
 logger = structlog.get_logger(__name__)
 HEALTH = "x"
@@ -96,7 +97,9 @@ async def _poll_one(tenant_id: uuid.UUID) -> int:
                 row.since_id = str(newest)                         # first run: remember where we are, answer nothing old
             return 0
         fresh = [e for e in events if e.platform_message_id[2:].isdigit() and int(e.platform_message_id[2:]) > since]
-        n = await inbound.ingest(tenant_id, fresh, "x")
+        ids = await inbound.accept(tenant_id, fresh, row.account_id)          # raises -> the watermark below does not move, the DMs are read again
+        await inbox.process_many(ids)
+        n = len(ids)
         if newest is not None and newest > since:
             row.since_id = str(newest)
         return n

@@ -89,7 +89,8 @@ jobs:
     # Cheap static check of the deployment scripts (shellcheck + compose config + alert rules). Linux runners only (needs bash, docker CLI, shellcheck).
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'self-hosted' }}
     timeout-minutes: 10
-    if: runner.os == 'Linux'
+    # The `runner` context does not exist in a job-level `if`: gate on the same expression `runs-on` uses (skipped, never queued, on self-hosted).
+    if: (inputs.runner || vars.CI_RUNNER || 'self-hosted') == 'ubuntu-latest'
     steps:
       - uses: actions/checkout@v4
       - run: pip install pyyaml

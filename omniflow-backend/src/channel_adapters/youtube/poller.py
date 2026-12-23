@@ -30,6 +30,8 @@ class CommentState(Protocol):
     async def fail(self, cid: str) -> int: ...                        # attempts so far (arms the backoff)
     async def pending(self, cid: str) -> dict | None: ...             # the decided reply, kept so a retry does not re-decide
     async def set_pending(self, cid: str, plan: dict) -> None: ...
+    async def since(self) -> str | None: ...                          # newest comment time already covered (RFC3339), the watermark between polls
+    async def set_since(self, iso: str) -> None: ...
 
 
 class OfficeShareExhausted(QuotaExhausted):
@@ -57,6 +59,15 @@ class QuotaGuard:
 
 
 MAX_ATTEMPTS = 5
+MAX_PAGES = 10                       # 50 threads per page, so at most 500 new threads per pass. ponytail: more than that between two polls (5 min) loses the oldest; raise if ever seen (`capped` in the stats)
+FIRST_RUN_WINDOW = timedelta(hours=24)   # a freshly connected channel answers only the last day, never its whole history
+
+
+def _ts(raw: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
+    except ValueError:
+        return None
 
 
 @dataclass(frozen=True)
@@ -76,16 +87,38 @@ async def poll_once(*, adapter: YouTubeAdapter, token: str, channel_id: str, gua
     """One pass over the newest page. Own comments, already-answered threads and handled comments are skipped. `decide(comment_id, text)` returns the plan or None (skip).
     A failed reply is retried on later passes with backoff (MAX_ATTEMPTS) and is never posted twice (`claim` before the call, `release` only when nothing was posted).
     QuotaExhausted / auth errors propagate: the caller stops this office (or everybody) instead of looping."""
-    stats = {"seen": 0, "replied": 0, "skipped": 0, "failed": 0}
-    await guard.spend(COST_LIST)
-    try:
-        page = await adapter.list_threads(token, channel_id)
-    except CommentsDisabled:
-        return stats
-    for item in page.get("items", []):
+    stats = {"seen": 0, "replied": 0, "skipped": 0, "failed": 0, "pages": 0, "capped": 0}
+    since = _ts(await state.since()) or (datetime.now(timezone.utc) - FIRST_RUN_WINDOW)
+    newest, items, page_token = None, [], None
+    for _ in range(MAX_PAGES):                      # newest first: stop at the first thread older than the watermark
+        await guard.spend(COST_LIST)
+        try:
+            page = await adapter.list_threads(token, channel_id, page_token=page_token)
+        except CommentsDisabled:
+            return stats
+        stats["pages"] += 1
+        batch, done = page.get("items", []), False
+        for item in batch:
+            when = _ts((((item.get("snippet") or {}).get("topLevelComment") or {}).get("snippet") or {}).get("publishedAt"))
+            if when is not None:
+                newest = when if newest is None or when > newest else newest
+                if when < since:
+                    done = True
+                    break
+            items.append(item)
+        page_token = page.get("nextPageToken")
+        if done or not page_token or not batch:
+            break
+    else:
+        stats["capped"] = 1
+    unfinished = False                              # a reply failed / is backing off: keep the watermark so the next pass lists these threads again
+    for item in items:
         top = (item.get("snippet") or {}).get("topLevelComment") or {}
         cid, sn = top.get("id"), top.get("snippet") or {}
-        if not cid or await state.seen(cid) or await state.deferred(cid):
+        if not cid or await state.seen(cid):
+            continue
+        if await state.deferred(cid):
+            unfinished = True
             continue
         stats["seen"] += 1
         author = (sn.get("authorChannelId") or {}).get("value")
@@ -103,6 +136,7 @@ async def poll_once(*, adapter: YouTubeAdapter, token: str, channel_id: str, gua
         if not raw:
             await state.set_pending(cid, _plan_dict(plan))
         if not await state.claim(cid):
+            unfinished = True
             continue                                # another pass owns it, or it was posted already
         try:
             await guard.spend(COST_WRITE)           # before the call: a failed reply still costs quota
@@ -117,9 +151,13 @@ async def poll_once(*, adapter: YouTubeAdapter, token: str, channel_id: str, gua
             stats["failed"] += 1
             if await state.fail(cid) >= MAX_ATTEMPTS:
                 await state.mark(cid)               # give up quietly: the office sees it in the activity list
+            else:
+                unfinished = True
             continue
         await state.mark(cid)
         stats["replied" if action in ("public_reply", "hide") else "skipped"] += 1
         if on_done and action != "ignore":
             await on_done(cid, text, plan)
+    if newest is not None and not unfinished:
+        await state.set_since(newest.isoformat())
     return stats

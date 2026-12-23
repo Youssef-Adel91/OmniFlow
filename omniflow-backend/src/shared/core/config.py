@@ -283,6 +283,27 @@ class Settings(BaseSettings):
     # YouTube comments (Google OAuth 2.0 web-server flow). Empty = "not configured": the connect endpoint answers a clear error. Never put real values in code.
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
+    # TikTok Business Messaging (OFF until the owner has TikTok's approval; the API is beta and its details are UNVERIFIED: docs/channels.md). Empty client key/secret = not configured.
+    feature_tiktok_channel: bool = False
+    tiktok_client_key: str = ""
+    tiktok_client_secret: str = ""
+    tiktok_scopes: str = "user.info.basic"        # add the messaging scope TikTok grants after approval (comma separated)
+    tiktok_api_base: str = "https://business-api.tiktok.com"      # UNVERIFIED host of the Business Messaging API
+    # X (Twitter) DMs, polled. OFF by default. PAID per use: every send is checked against the office's own monthly cap (halalas) BEFORE the call. The prices below are PLACEHOLDER estimates,
+    # UNVERIFIED against X's current price list: set them from the owner's real X bill before turning the flag on (docs/channels.md).
+    feature_x_channel: bool = False
+    x_client_id: str = ""
+    x_client_secret: str = ""
+    x_scopes: str = "dm.read dm.write tweet.read users.read offline.access"
+    x_api_base: str = "https://api.x.com"
+    x_dm_send_cost_halalas: int = 20
+    # (every office starts with a SAR 20 / 2000 halalas monthly cap: the column default of x_connections, editable per office on its card)
+    # SMS (Twilio-style API: X-Twilio-Signature webhooks, Basic-auth sends). OFF by default. PAID per message: the per-office monthly cap (default 2000 halalas) is checked before every send.
+    # The price is a PLACEHOLDER (UNVERIFIED; Saudi SMS is dearer than the USD price lists suggest): set it from the real provider bill. The sender name (sender ID) is NOT set here: each office
+    # enters its own (an empty setting means "cannot send yet"); registering a sender ID with Saudi carriers takes about two weeks and is the owner's task.
+    feature_sms_channel: bool = False
+    sms_api_base: str = "https://api.twilio.com"
+    sms_message_cost_halalas: int = 75
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_graph_api_version: str = "v21.0"
@@ -507,6 +528,7 @@ class Settings(BaseSettings):
     # ── Rate Limiting ─────────────────────────────────────────────────────────
     rate_limit_enabled: bool = True
     rate_limit_webhook_per_min: int = 300
+    rate_limit_channel_hook_per_min: int = 600   # TikTok / SMS / Telegram webhooks per client IP: only a flood stops, providers share IP pools
     rate_limit_api_per_min: int = 300         # per bearer token per minute (generous: an import wizard alone polls 40/min); nginx limit_req is the strict layer
     rate_limit_llm_per_min: int = 60
 

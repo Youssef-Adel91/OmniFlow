@@ -28,12 +28,12 @@ TMP_ENV="$(mktemp)"; trap 'rm -f "$TMP_ENV" .env.prod.validate' EXIT
 python3 - "$TMP_ENV" <<'PY'
 import re, sys
 out = []
-for line in open(".env.prod.example"):
+for line in open(".env.prod.example", encoding="utf-8"):
     m = re.match(r"^([A-Z_0-9]+)=(.*)$", line.rstrip("\n"))
     if m:
         v = re.sub(r"\s+#.*$", "", m.group(2))
         out.append(f"{m.group(1)}={'dummyvalue' if (v == '' or v.startswith('<REQUIRED')) else v}")
-open(sys.argv[1], "w").write("\n".join(out) + "\n")
+open(sys.argv[1], "w", encoding="utf-8").write("\n".join(out) + "\n")
 PY
 DUP="$(awk -F= '/^[A-Z_0-9]+=/{c[$1]++} END{for(k in c) if(c[k]>1) print k}' .env.prod.example)"
 [ -z "$DUP" ] || fail ".env.prod.example has duplicate keys: $DUP"
@@ -55,8 +55,8 @@ PY
 python3 - <<'PY'
 import yaml
 for f in ("monitoring/prometheus.yml", "monitoring/rules/omniflow-alerts.yml", "monitoring/blackbox.yml", "monitoring/alertmanager.yml"):
-    yaml.safe_load(open(f))
-rules = yaml.safe_load(open("monitoring/rules/omniflow-alerts.yml"))
+    yaml.safe_load(open(f, encoding="utf-8"))
+rules = yaml.safe_load(open("monitoring/rules/omniflow-alerts.yml", encoding="utf-8"))
 names = [r["alert"] for g in rules["groups"] for r in g["rules"]]
 assert len(names) == len(set(names)), "duplicate alert names"
 print("PASS: monitoring YAML parses;", len(names), "alert rules")

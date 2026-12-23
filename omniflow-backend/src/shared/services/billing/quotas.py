@@ -23,6 +23,8 @@ from src.shared.services.billing import catalog
 
 # Channels that never count toward the plan's `channels` limit (owner decision: Telegram is free for now). One line to change later.
 # `channels_in_use` counts only WhatsApp + Instagram/Messenger page, so a channel listed here must also stay out of that count.
+# Channels linked through their own connection table (YouTube, TikTok, X, SMS): COUNTED by default; owner decision pending for the new ones (add the name to UNCOUNTED_CHANNELS to make one free).
+CONNECTION_MODELS = {"youtube": "YoutubeConnection", "tiktok": "TiktokConnection", "x": "XConnection", "sms": "SmsConnection"}
 UNCOUNTED_CHANNELS = frozenset({"telegram"})   # YouTube is COUNTED by default (like Meta channels); to make it free add "youtube" here (one line)
 
 
@@ -92,11 +94,17 @@ async def channels_in_use(session, tenant_id: uuid.UUID) -> int:
     if t is None:
         return 0
     n = int(bool(t.whatsapp_phone_number_id)) + int(bool(t.instagram_page_id))
-    if "youtube" not in UNCOUNTED_CHANNELS:
-        from src.shared.db.models import YoutubeConnection
-
-        n += int(bool(await session.scalar(select(YoutubeConnection.connection_id).where(YoutubeConnection.tenant_id == tenant_id))))
+    for kind in CONNECTION_MODELS:
+        if kind not in UNCOUNTED_CHANNELS and await _has_connection(session, tenant_id, kind):
+            n += 1
     return n
+
+
+async def _has_connection(session, tenant_id: uuid.UUID, kind: str) -> bool:
+    from src.shared.db import models
+
+    model = getattr(models, CONNECTION_MODELS[kind], None)            # a channel whose table does not exist in this build simply is not there
+    return bool(model is not None and await session.scalar(select(model.connection_id).where(model.tenant_id == tenant_id)))
 
 
 async def remaining(session, tenant_id: uuid.UUID, resource: str) -> int | None:
@@ -134,10 +142,8 @@ async def ensure_channel_slot(session, tenant_id: uuid.UUID, kind: str) -> None:
     if limits is None or not limits.get("channels"):
         return
     t = await session.scalar(select(Tenant).where(Tenant.tenant_id == tenant_id))
-    if kind == "youtube":
-        from src.shared.db.models import YoutubeConnection
-
-        already = bool(await session.scalar(select(YoutubeConnection.connection_id).where(YoutubeConnection.tenant_id == tenant_id)))
+    if kind in CONNECTION_MODELS:
+        already = await _has_connection(session, tenant_id, kind)
     else:
         already = bool(t and (t.whatsapp_phone_number_id if kind == "whatsapp" else t.instagram_page_id))
     if already:

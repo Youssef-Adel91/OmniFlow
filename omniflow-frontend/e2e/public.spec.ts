@@ -36,7 +36,7 @@ test.describe('content honesty', () => {
 
   test('pricing shows VAT, Meta fees and the four plans', async ({ page }) => {
     await page.goto('/ar/pricing');
-    for (const code of ['starter', 'pro', 'business', 'enterprise']) await expect(page.getByTestId(`plan-${code}`)).toBeVisible();
+    for (const code of ['starter', 'pro', 'signature_ahmed', 'custom_persona']) await expect(page.getByTestId(`plan-${code}`)).toBeVisible();
     const text = await page.locator('main').innerText();
     expect(text).toContain('ضريبة');
     expect(text).toContain('Meta');
@@ -119,7 +119,7 @@ test.describe('keyboard', () => {
 
   test('FAQ items open and close from the keyboard', async ({ page }) => {
     await page.goto('/ar#faq');
-    const first = page.locator('details').first();
+    const first = page.locator('#faq details').first();
     await first.locator('summary').focus();
     await page.keyboard.press('Enter');
     await expect(first).toHaveAttribute('open', '');

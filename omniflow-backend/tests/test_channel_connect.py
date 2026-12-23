@@ -50,7 +50,7 @@ class CardStateTests(unittest.TestCase):
     def test_cards_for_an_empty_office(self):
         with patch.object(cc, "get_settings", return_value=settings()), patch.object(creds, "get_settings", return_value=settings()):
             cards = cc.build_cards(tenant(), failing={}, open_requests={})
-        self.assertEqual([c["channel"] for c in cards], ["whatsapp", "instagram", "messenger", "telegram", "youtube"])
+        self.assertEqual([c["channel"] for c in cards], ["whatsapp", "instagram", "messenger", "telegram"])         # Google OAuth not configured: no YouTube card
         self.assertTrue(all(c["state"] == "not_connected" and c["name"] is None for c in cards))
 
     def test_connected_cards_carry_names(self):
@@ -204,7 +204,7 @@ class DispatcherFailureReasonTests(unittest.TestCase):
         reason = dispatcher._auth_failure_reason(exc)
         self.assertIn("HTTP 401", reason)
         self.assertIn("Graph code 190", reason)
-        self.assertNotIn("EAAB1234567890abcdefghij", reason)
+        self.assertNotIn("EAAB1234567890abcdefghij", reason)  # pragma: allowlist secret (fake test token)
         self.assertLessEqual(len(reason), 500)
 
 

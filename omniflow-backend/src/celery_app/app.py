@@ -135,6 +135,11 @@ app.conf.beat_schedule = {
         "schedule": 300.0,
         "options": {"expires": 280},
     },
+    "x-dm-poll": {                             # no-op while FEATURE_X_CHANNEL is off or no office is connected (x/service.py)
+        "task": "omniflow.x_poll",
+        "schedule": 300.0,
+        "options": {"expires": 280},
+    },
     "deliver-webhooks": {                      # outgoing webhooks (Developers v1): signed POSTs with retry/back-off
         "task": "omniflow.deliver_webhooks",
         "schedule": 15.0,

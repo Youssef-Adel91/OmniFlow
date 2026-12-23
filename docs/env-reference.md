@@ -299,3 +299,29 @@ Test-only (Playwright): `E2E_BASE_URL`, `E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`,
 
 ## Production file
 `omniflow-deploy/.env.prod.example` is the template for the server; every variable introduced in night 2 was added to it with the safe default.
+
+## Remaining variables (generated; all optional unless the Where column says otherwise)
+
+| Variable | Default | Where to get it / what it does |
+|---|---|---|
+| `FEATURE_SALES_CLOSING` | `false` | tuning or provider setting; the default is safe, change only when you know why |
+| `FEATURE_VCARD_REMINDERS` | `false` | tuning or provider setting; the default is safe, change only when you know why |
+| `GOOGLE_OAUTH_CLIENT_ID` | `` | YouTube channel: Google Cloud Console > APIs & Services > Credentials > OAuth client (Web). See docs/youtube-comments-setup.md. Empty = the YouTube card is hidden from offices. |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | `` | same OAuth client as above. SECRET. |
+| `LLM_RATE_LIMIT_FALLBACK_MODEL` | `` | tuning or provider setting; the default is safe, change only when you know why |
+| `QDRANT_COLLECTION_SUFFIX` | `_ml` | tuning or provider setting; the default is safe, change only when you know why |
+| `FEATURE_TIKTOK_CHANNEL` | `false` | TikTok channel switch. OFF by default; the card stays hidden until it is on AND the keys below are set. |
+| `TIKTOK_CLIENT_KEY` | `` | TikTok developer-app client key (public). |
+| `TIKTOK_CLIENT_SECRET` | `` | TikTok developer-app client secret. SECRET. |
+| `TIKTOK_SCOPES` | `user.info.basic` | comma-separated OAuth scopes; the messaging scope name is UNVERIFIED - confirm in TikTok's console. |
+| `TIKTOK_API_BASE` | `https://business-api.tiktok.com` | TikTok API host; endpoint paths are UNVERIFIED. |
+| `FEATURE_X_CHANNEL` | `false` | X (Twitter) DM channel switch. OFF by default; the card stays hidden until it is on AND the client id/secret are set. PAID per use: read docs/channels.md first. |
+| `X_CLIENT_ID` | `` | X developer-app OAuth 2.0 client id. |
+| `X_CLIENT_SECRET` | `` | X developer-app OAuth 2.0 client secret. SECRET. |
+| `X_SCOPES` | `dm.read dm.write tweet.read users.read offline.access` | space-separated OAuth scopes (offline.access = refresh token; UNVERIFIED name). |
+| `X_API_BASE` | `https://api.x.com` | X API host. |
+| `X_DM_SEND_COST_HALALAS` | `20` | PLACEHOLDER estimate of what one sent DM costs, in halalas; counted against the office's monthly cap. Set it from the real X bill before enabling. |
+| `FEATURE_SMS_CHANNEL` | `false` | SMS channel switch (Twilio-style provider). OFF by default. PAID per message: each office has its own monthly cap. Read docs/channels.md first. |
+| `SMS_API_BASE` | `https://api.twilio.com` | SMS provider API host. |
+| `SMS_MESSAGE_COST_HALALAS` | `75` | PLACEHOLDER estimate of one SMS in halalas, counted against the office's monthly cap. UNVERIFIED: set it from the real provider bill. The sender ID is NOT an env var: each office enters its own (empty = cannot send). |
+| `RATE_LIMIT_CHANNEL_HOOK_PER_MIN` | `600` | TikTok / SMS / Telegram webhooks per client IP per minute. Generous on purpose (providers share IP pools): only a flood is stopped. |

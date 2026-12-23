@@ -453,6 +453,10 @@ def _register_routers(app: FastAPI) -> None:
 
     # ── Sprint 4: WhatsApp Ingestion ──────────────────────────────────────────
     from src.channel_adapters.telegram import router as telegram_router
+    from src.channel_adapters.tiktok import router as tiktok_router
+    from src.channel_adapters.sms import router as sms_router
+    app.include_router(tiktok_router.router, prefix="/api/v1")           # /api/v1/webhooks/tiktok — signature + 404 while FEATURE_TIKTOK_CHANNEL is off
+    app.include_router(sms_router.router, prefix="/api/v1")              # /api/v1/webhooks/sms/{connection_id}: per-office signature + 404 while FEATURE_SMS_CHANNEL is off
     app.include_router(telegram_router.router, prefix="/api/v1")        # /api/v1/webhooks/telegram/{connection_id} — authenticated by the secret header
     app.include_router(whatsapp_router.router, prefix="/api/v1")
 

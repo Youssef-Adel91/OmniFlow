@@ -3,7 +3,8 @@ POST /api/v1/webhooks/telegram/{connection_id} — Telegram Bot API updates.
 
 Same pipeline as WhatsApp: authenticate (secret header, constant time, fail closed) → normalise → persist → Kafka. Tenant resolution: the opaque connection id in the URL
 selects the office's stored secret; the URL alone proves nothing (the header must match). Telegram retries any non-2xx, so everything after authentication returns 200.
-Only private-chat TEXT is answered: voice/photo/document updates are acknowledged and logged but not processed (no media download yet).
+Private-chat text, voice notes and photos are stored and published; a voice/photo is kept as a reference `tgfile:<file_id>` (like WhatsApp's `waid:`), never downloaded here (see media.py).
+Video/document updates are acknowledged and logged but not processed.
 """
 from __future__ import annotations
 
@@ -65,13 +66,13 @@ async def _process(adapter: TelegramAdapter, payload: dict[str, Any], tenant_id:
         return
     for event in events:
         try:
-            if event.message_type != MessageType.TEXT:
+            if event.message_type not in (MessageType.TEXT, MessageType.AUDIO, MessageType.IMAGE):
                 logger.info("telegram_media_not_supported", message_type=str(event.message_type))
                 continue
             conversation_id, message_id, _new = await persist_inbound_message(
                 tenant_id=tenant_id, customer_phone=event.platform_user_id, customer_display_name=event.customer_display_name, channel=event.channel,
                 platform_conversation_id=event.platform_conversation_id, platform_message_id=event.platform_message_id,
-                message_type=event.message_type, text_content=event.text_content)
+                message_type=event.message_type, text_content=event.text_content, s3_media_url=event.media_url)
             if message_id == uuid.UUID(int=0):
                 logger.info("telegram_duplicate_delivery_skipped", platform_message_id=event.platform_message_id)
                 continue

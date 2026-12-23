@@ -18,6 +18,7 @@ class Channel(StrEnum):
     WEB = "web"
     TELEGRAM = "telegram"
     YOUTUBE = "youtube"          # comments only (polled); no conversations
+    SMS = "sms"                  # Twilio-style SMS (flag FEATURE_SMS_CHANNEL, off by default)
 
 
 class MessageType(StrEnum):
